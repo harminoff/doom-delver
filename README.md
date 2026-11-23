@@ -7,7 +7,7 @@ A mod for [Delver](https://store.steampowered.com/app/249630/Delver/) (Steam app
 | Path | What it is |
 |---|---|
 | `mod/DoomDelver/` | The mod itself. This folder is what the game loads and what gets uploaded to the Workshop. |
-| `java-src/` | Source for code mods (optional). Compiled into `mod/DoomDelver/java/` by `tools/build-java.ps1`. |
+| `java-src/` | Source for code-mod experiments (optional). `tools/build-java.ps1` compiles it into `mod/DoomDelver/java/`. Only DelvEdit loads these classes; the game does not. |
 | `tools/` | Setup and build scripts. |
 | `reference/` | Local reference material, git-ignored. Rebuild it with `tools/setup-reference.ps1`. |
 | `reference/base-game/` | Every asset from the installed `delver.jar`: `data/*.dat`, textures, levels, audio, generator rooms. Copy from here to override. |
@@ -31,8 +31,169 @@ The game searches `.` (the base game), then each folder in `<Delver>\mods\`, the
 - **Merged data files:** these files in `data/` are merged with the base game rather than replacing it, so a mod only needs the entries it adds or changes: `entities.dat`, `items.dat`, `monsters.dat`, `spritesheets.dat`, `tiles.dat`, `shaders.dat`, `animations.dat`, `strings.dat`, `game.dat`, `hud.dat`.
 - **Removing base files:** list paths in `data/excludes.dat` (a JSON array).
 - **Levels and rooms:** edit them with `DelvEdit.exe` in the game folder.
-- **Code:** precompiled `.class` files under `<mod>/java/<package path>/` are added to the classpath and sandboxed. Refer to the classes from `.dat` files by their `"class"` name.
+- **Code: editor only.** The engine can load precompiled `.class` files from `<mod>/java/<package path>/`, but only `DelvEdit.exe` turns that loader on, and only when it is started with the argument `enable-mod-classes=true`. The game itself (`delver.exe`) never does, so players never get Java code mods. Workshop mods have to work with data and assets alone.
 - **Workshop metadata:** `modInfo.json` (`{workshopId, title, image}`) and `modPreview.png` sit at the mod root.
+
+## Converting community maps: `wad2delver` (prototype)
+
+`tools/wad2delver.ps1` converts maps from a community-made Doom PWAD into Delver levels inside the mod. It builds the converter (`tools/wad2delver/src`) against `delver.jar` and runs it on the game's own Java 8, so levels are saved by the game's own code.
+
+```powershell
+.\tools\wad2delver.ps1 some.wad                        # convert every map in the WAD
+.\tools\wad2delver.ps1 some.wad MAP01 MAP03            # convert only these maps
+.\tools\wad2delver.ps1 some.wad -List                  # list the maps in a WAD
+.\tools\wad2delver.ps1 some.wad -PreviewDir previews   # also write a top-down PNG per map
+.\tools\wad2delver.ps1 some.wad -Skill easy            # monsters and items for Doom's easy skill (default medium)
+.\tools\wad2delver.ps1 some.wad -NoThings              # layout only: no monsters, items or set pieces
+.\tools\wad2delver.ps1 -Check                         # check the mod (see Checking the mod)
+.\tools\wad2delver.ps1 -WriteTestWad testmap.wad       # our own original test WAD (3 maps; MAP03 is a UDMF stub)
+```
+
+Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks another mod) and appended to the mod's `data\dungeons.dat`, so the game plays the maps in order:
+- Entries already in `dungeons.dat` are left as they are, so hand edits survive, and re-running doesn't add duplicates.
+- `-NoDungeons` skips this step.
+- A map that fails to convert, such as one in an unsupported format, is reported and the rest still convert.
+
+**In-game map selector:** after converting, the tool rebuilds a hub level and makes it the first entry in `dungeons.dat`, so a new game starts there. The hub is `levels/map-select.bin` with its menu in `data/map-select.json`, both built by `HubBuilder.java` and `MenuStory.java`.
+- **The menu** is Delver's own dialogue window (`TriggeredDialogue`), which needs no code mod, so it works from the Workshop. It shows "MAP SELECT" and one clickable line per level in `dungeons.dat`, plus Close. Longer lists are split into pages of eight with "More maps" and "Back".
+- **The story file:** the window runs an Ink story. `MenuStory` writes it as compiled Ink JSON (format 20, the version of the Ink runtime in `delver.jar`).
+- **How a choice works:** each map choice calls the game's `fireTrigger` with the id of a hidden `TriggeredWarp` in the hub. The game is paused while the window is open, and triggers act on the next level tick, so the warp starts as soon as the window closes. After clicking a map, click through "Entering <map>..." to close the window.
+- **The room:** a small lit room, with braziers either side of a map board.
+  - **On arrival** you stand on a lit pad, and the menu opens by itself.
+  - **When the menu closes**, any way at all, a `TriggeredTeleportPlayer` moves you off the pad to stand facing the board, so it doesn't reopen at once. Use on the board (**E** or the right mouse button) opens it again.
+- **Getting back:** each converted map has a "BACK TO MAP SELECT" portal next to its start. It's an exit warp that returns to the hub and puts you back on the pad (warp marker `hub-arrival`), so the menu opens again after about a second.
+- **Rebuilding:** after editing `dungeons.dat` by hand, run `.\tools\wad2delver.ps1 -HubOnly`.
+- **My Maps slots:** the hub also reserves 30 hidden warps to `levels/mymaps-01.bin` … `-30.bin`, and a placeholder for a MY MAPS board on the west wall. Players fill them with the importer (below).
+- **Turning parts off:** `-NoHub` skips the hub, and `-NoReturn` leaves out the return portals.
+- **Checked offline, not in game:** `-Check` plays the menu in the game's own Ink runtime, following every choice and page, and confirms each trigger it fires exists in the hub. The window's look, the pop-up on the pad and the step-back haven't been seen in game yet. Choices respond to mouse clicks; keyboard or gamepad selection isn't confirmed.
+
+**Players' own maps: the importer and My Maps.** `mod/DoomDelver/importer/` ships with the mod.
+- **Running it:** players double-click `Import Maps.bat`. It finds Delver (next to the mod folder, via the Workshop folder, or Steam's registry path) and runs `DoomDelverImporter.jar` on Delver's own Java with `delver.jar` on the class path, so players install nothing.
+- **What it does:** it imports PWADs (players' own maps or community ones, never IWADs), and levels made in DelvEdit, into a separate local mod, `<Delver>\mods\DoomDelver-MyMaps`.
+  - The Workshop copy of Doom Delver is managed by Steam and loads after local mods, so player maps can't live in it.
+  - The My Maps mod only uses file names Doom Delver never ships: `levels/mymaps-NN.bin`, `data/mymaps.json` (its menu) and `data/mymaps-list.json`.
+  - Its `data/entities.dat` defines the MY MAPS board, which fills the hub's placeholder (entity data merges across mods, whatever the load order).
+  - Each menu choice fires one of the hub's slot warps. Logic in `MyMaps.java`; window in `Importer.java`.
+- **Player guide:** `importer/README.txt` explains how to use the importer and how to make maps that convert well.
+- **Building:** `.\tools\build-importer.ps1` builds the jar. It's a build output and isn't committed, so run it before uploading to the Workshop.
+- **Scripted use:** the same logic runs from the command line, as `doomdelver.wad2delver.MyMaps --dir DIR --wad FILE` (also `--delver-level`, `--remove`, `--list`).
+- **Checking:** `.\tools\wad2delver.ps1 -Check -With <My Maps folder>` checks a My Maps mod together with this one. It confirms that the board resolves, that every menu choice fires a hub slot, and that every slot level loads with its spawns resolving.
+- **Windows only** for now: there's no launcher for the Mac or Linux versions of Delver.
+
+**Rules.** Only PWADs are accepted; IWADs, which are a game's own data files, are refused. Before publishing a converted map, check the author's reuse terms in the text file that comes with the WAD, and give credit. Converted levels use Delver's art only.
+
+**Layout:**
+- Each area's floor and ceiling height becomes the heights of its tiles.
+- 45° walls become diagonal tiles.
+- Closed doors are opened so the map is walkable.
+- Doom's per-area brightness becomes a grid of static lights.
+- The player start carries over.
+- The grid slides to line up with as many walls as possible.
+- Staircases whose steps are narrower than a tile become ramps (sloped tiles). Neighbouring ramps share corner heights, so they join without seams.
+
+**Mechanisms** (logic in `Specials.java`):
+- **Teleporters** (specials 39, 97): a `TeleportArea` on each tile beside the teleport line (or on a small teleport pad), plus a `WarpMarker` at the Doom destination, facing the Doom angle. A destination that lands on a teleporter tile is moved off it, so the player doesn't bounce straight back.
+- **Lifts** (10, 21, 62, 88, 120–123): one `TriggeredElevator` per lift tile, sharing an id. Touch triggers on and around the lift lower it; it waits 3 s and rises, carrying the player. Lifts too thin for a tile of their own (Doom "lift strips") take over the tile they cover most.
+- **One-time floor moves** (lower or raise to a neighbour, by 24 or 512 units, self-building stairs 7, 8, 100, 127): Delver can't replay them, so each is tried in its final state. A move is kept only if more of the map becomes reachable; lowering floors and built stairs are also kept on a tie. Raising floors therefore can't seal off the route by accident.
+- **Exits** (11, 51 switches; 52, 124 walk-over lines): become "EXIT TO MAP SELECT" warps.
+- **Ignored as not needed:** monster-only teleporters, door closers and light changes.
+
+**Required Workshop mods.** Doom Delver uses content from two other Workshop mods at runtime. Players need both subscribed and switched on in **Manage Mods**, and the Workshop page must list them as required items. Nothing from them is copied into this mod; it refers to their sprite sheets, animation and monsters by name. The list is in `RequiredMods.java`.
+
+| Mod | Workshop ID | Used for |
+|---|---|---|
+| Guns! | 892124048 | gun and ammo sprites (pickup and first-person views) and the gun firing animation |
+| Enemy Pack Mod | 2806440139 | the hell knight, spectre and mancubus |
+
+Other mods:
+- **Weapon Expansion Pack** (884334031) works alongside: its weapons join Delver's random melee drops, which the chainsaw and berserk pickups use.
+- **Delver +** conflicts: it replaces the starting kit (`player.dat`) and turns the tutorial back on.
+- Mods that only add generator rooms or replace Delver's start level change nothing here.
+
+**Monsters and items** (table in `Things.java`; data in the mod):
+- Things for one Doom skill are placed (`-Skill easy|medium|hard`, default medium, as Doom's own default); multiplayer-only things are left out.
+- Each one becomes a Delver spawner or prefab at the same spot, which creates the real monster or item when the level starts. Things in a wall tile move to an open neighbour, and all are kept clear of walls and ledges so the game's spawn check (which tests the whole collision box) passes.
+- **Monsters** mostly come from the mod's own set, `data/monsters.dat` (theme `DOOMDELVER`). Each is a copy of a Delver monster, keeping its sprite, animations, sounds and spells, with new stats. Delver's sewer, undead and boss monsters start at levels 3, 5 and 7, which would overwhelm a fresh character facing a Doom map's numbers, so all of ours start at level 1 and grow with the player. Weak Doom monsters get 3–5 HP, heavy ones 12–28, bosses 50–60. Rebalance by editing that file; no reconversion needed. Three come from the Enemy Pack Mod with its own stats, which are also level 1.
+
+  | Doom | Delver look | | Doom | Delver look |
+  |---|---|---|---|---|
+  | zombieman | zombie | | baron | goblin warrior |
+  | SS soldier | thief | | hell knight | armoured knight (Enemy Pack) |
+  | shotgun guy | mage | | revenant | skeleton |
+  | chaingunner, arch-vile | skeleton mage | | mancubus | zombie thug (Enemy Pack) |
+  | imp | goblin | | spectre | ghostly zombie thug, see-through (Enemy Pack) |
+  | lost soul | animated skull | | demon, arachnotron | spider |
+  | cyberdemon, spider mastermind | lich | | cacodemon, pain elemental | eye |
+
+- **Weapons and ammo** are the mod's guns, `data/entities.dat` (category `Doom Delver`). They're built on Delver's own `Gun` item, which fires hitscan shots, projectiles or a wand's spell and uses ammo stacks. They're drawn with the Guns! mod's art and firing animation, and the stats are ours:
+  - pistol (revolver art, bullets), shotgun and double shotgun (shells, 7 and 14 pellets), chaingun (machinegun art, bullets, automatic);
+  - rocket launcher (cannon art, rockets; the fire wand's exploding missile), plasma gun (triple-barrel art, cells; the missile wand's bolt), storm cannon for the BFG (a large Delver wand, 40 cells a shot; the storm wand's beam).
+  - Ammo pickups are bullets and shells (Guns! art), and rockets and cells (original icons in `doomdelver-items.png`), each small or boxed. A backpack is a random box of bullets or shells. Ammo types match Guns!, so its own guns use the same bullets and shells.
+  - The guns don't wear out.
+- **Starting kit:** the mod's `data/player.dat` is Delver's kit (dagger, armour, potion, wand, food) with a pistol and 50 bullets in front, so the pistol is the weapon in hand.
+- **Health, armour, power-ups:** stimpack becomes random food, medikit a steak (food heals over time), soulsphere and megasphere a Scroll of Greater Health, green armour a random armour piece, blue armour an excellent one, berserk and chainsaw a melee weapon (excellent for berserk), invulnerability a random potion, partial invisibility a Scroll of Invisibility, radiation suit a Scroll of Levitate. Barrels become Delver barrels.
+- **Set pieces:** Doom's decorations become Delver props.
+
+  | Doom | Delver set piece |
+  |---|---|
+  | lamps, torches, candelabras, burning barrels | lit temple brazier, or a glowing crystal in tight spots |
+  | tall pillars, tech columns / short pillars | large / small column |
+  | trees | tree, pine |
+  | stalagmites | rock debris (open areas only) |
+  | skull poles, impaled bodies, evil eye, floating skull | obelisk |
+  | corpses / pools of blood / pile of skulls | skeleton / bones / skull |
+  | candle | candle |
+
+  Props that are solid in Doom stay solid. A solid prop never goes on the start tile or on a lift, teleporter or exit tile. One too wide for a one-tile corridor goes only where all eight neighbouring tiles are open; elsewhere it's swapped for a slimmer one or left out, so a prop can't block the way.
+- **Left out:** keys (doors are already open), health and armour bonuses (Doom scatters dozens), computer maps, light amplification, and hanging bodies.
+
+**Diagnostics:** each run reports:
+- how many tiles are reachable from the start, counting lifts and teleporters
+- **"playable vs Doom":** of the tiles a Doom player could reach, the share that's reachable in the conversion. The Doom side uses Doom's rules (24-unit steps, 56-unit player height, impassable lines, lifts, teleporters), taking the map as built, with the floor moves applied, and with every floor move triggered.
+- what stops the reachable area, such as "step up 96 units"
+- areas (sectors) too small to get a tile
+- line specials not handled yet
+- monsters, items and set pieces placed, by Doom name; what was left out and why; and how many sit outside the reachable area
+
+Maps are named from the `Title:` line of the WAD's idgames text file when there is one.
+
+The `-PreviewDir` images draw:
+- reachable tiles bright, and tiles a Doom player could reach but the conversion can't in red
+- areas unreachable in Doom too in dim colours
+- teleporters cyan, lifts green, exits orange, and the return portal yellow
+- things as dots: monsters magenta, weapons white, ammo pale yellow, health green, armour blue, power-ups violet, barrels brown, set pieces grey
+
+**Results on the four test maps** ("playable vs Doom"): Revolver 99%, Lakeside 99.5%, DooMgate Training Camp 100%, Blinded by Fear 100%. The map selector and portals have been tried in game; the layouts and mechanisms only partly.
+
+At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMgate Training Camp has no monsters in any skill) and 231 (Blinded by Fear). None of the monsters, guns or items have been tried in game yet.
+
+**Checking the mod:** `.\tools\wad2delver.ps1 -Check` runs `ModCheck`. It exits non-zero on any problem.
+- It loads every level in `dungeons.dat` with the game's own loader.
+- It builds the game's data the way the game does: base files, then ours, then the required Workshop mods, using the game's own JSON loader and merge code.
+- It resolves each spawner, prefab, warp and teleporter target against that data.
+- It checks the starting kit and the mod's guns, ammo and monsters, including their sprite sheets and hand animations.
+- It confirms each required mod is installed and doesn't replace any of our files.
+- It warns if a required mod is switched off in the game's mod list, or if another enabled mod replaces our level list, starting kit, levels or `game.dat`.
+
+**Not yet:**
+- textures (everything uses Delver's default wall, floor and ceiling)
+- hanging decorations, and Doom's crushers and damaging floors (Delver's crusher and spike traps could stand in)
+- monsters waking on sight or sound, or waiting in ambush: Delver's monsters behave as Delver's do
+- game balance: monster stats, gun damage and ammo counts are a first guess that hasn't been played yet
+- floors that move repeatedly (perpetual platforms, crushers), and floors that raise by the height of a texture (specials 30, 96)
+- coloured key locks (doors are simply open)
+- Boom and other source-port specials
+- the Hexen and UDMF map formats
+
+**Scale:** 64 Doom units per tile (`-Units`). Delver's player is 0.65 units tall against Doom's 56, so maps feel about 1.35× larger. The player can step up 0.35 units, about 22 Doom units, so taller steps block movement. Detail narrower than about a third of a tile is lost, and walls at angles other than 0°, 45° and 90° become staircases.
+
+**Testing in game:** `mod/DoomDelver/data/dungeons.dat` replaces Delver's whole dungeon: a new game starts in the map selector, whose menu lists the converted community maps (credits in `mod/DoomDelver/CREDITS.md`). The mod's `player.dat` also changes the starting kit for every new game. Turn the mod off in **Manage Mods** to play normal Delver. The required Workshop mods (Guns!, Enemy Pack Mod) must be on.
+
+Start a **new game** after reconverting or changing the mod's data. A save keeps its own copy of each level it has visited, and the starting kit is only handed out at the start.
+
+The mod's `monsters.dat`, `entities.dat` and `player.dat` contain adapted copies of Delver's own monster, wand-spell and player definitions. Shipping modified base data files is how Delver mods work, but it is still the game's data.
+
+Our `data/game.dat` leaves out `tutorialLevel`, so the tutorial is skipped: `GameData.merge` copies that field from every mod, even when it's empty. Workshop mods load after ours, though. Any of them that ships a `game.dat` (such as "Delver +") turns the tutorial back on and overrides other data, so disable the other mods for a clean test.
 
 ## Gotchas
 
