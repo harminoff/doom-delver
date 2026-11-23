@@ -76,7 +76,9 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
   - Its `data/entities.dat` defines the MY MAPS board, which fills the hub's placeholder (entity data merges across mods, whatever the load order).
   - Each menu choice fires one of the hub's slot warps. Logic in `MyMaps.java`; window in `Importer.java`.
 - **Player guide:** `importer/README.txt` explains how to use the importer and how to make maps that convert well.
-- **Building:** `.\tools\build-importer.ps1` builds the jar. It's a build output and isn't committed, so run it before uploading to the Workshop.
+- **Building:** `.\tools\build-importer.ps1` builds the jar. The jar is committed, so the mod folder, and its Workshop upload, always include a working importer.
+  - Rebuild it after changing the converter. The jar carries a fingerprint of the source it was built from, and `-Check` fails while that doesn't match the current source.
+  - The build is repeatable: unchanged source gives a byte-identical jar, so rebuilding adds no noise to git.
 - **Scripted use:** the same logic runs from the command line, as `doomdelver.wad2delver.MyMaps --dir DIR --wad FILE` (also `--delver-level`, `--remove`, `--list`).
 - **Checking:** `.\tools\wad2delver.ps1 -Check -With <My Maps folder>` checks a My Maps mod together with this one. It confirms that the board resolves, that every menu choice fires a hub slot, and that every slot level loads with its spawns resolving.
 - **Windows only** for now: there's no launcher for the Mac or Linux versions of Delver.
@@ -237,6 +239,7 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 - It resolves each spawner, prefab, warp and teleporter target against that data.
 - It checks the starting kit and the mod's guns, ammo and monsters, including their sprite sheets and hand animations.
 - It confirms each required mod is installed and doesn't replace any of our files.
+- It checks that the player importer (`importer/DoomDelverImporter.jar`) is there and was built from the current converter source.
 - It checks that every floor, ceiling and wall texture each level uses exists in the merged texture atlases (Delver's and the mod's), and that levels with sky ceilings have a sky. It also checks that the mod's `tiles.dat` only adds data for the mod's own atlas: a mod's `tiles.dat` replaces all the tile data of any atlas it names, so naming one of Delver's would wipe out its water and lava.
 - It warns if a required mod is switched off in the game's mod list, or if another enabled mod replaces our level list, starting kit, levels or `game.dat`.
 

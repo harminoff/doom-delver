@@ -17,4 +17,4 @@
 # Compiled code-mod classes (built from java-src/ by tools/build-java.ps1)
 /mod/DoomDelver/java/
 /tools/wad2delver/build-importer/
-/mod/DoomDelver/importer/*.jar
+# (mod/DoomDelver/importer/DoomDelverImporter.jar is committed: players need it; -Check keeps it current)
