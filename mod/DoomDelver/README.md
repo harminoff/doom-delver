@@ -18,6 +18,8 @@ Playing:
 - You start with a pistol and bullets as well as Delver's usual kit. Shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon, with ammo for each, are found in the maps.
 - **Your own maps:** run `importer/Import Maps.bat` to add Doom maps you made, or community-made ones, to a MY MAPS board in the map selector. See `importer/README.txt`.
 - The maps are dressed with Delver set pieces where the original had decorations: braziers, columns, trees, rocks and bones.
+- Walls, floors and ceilings use Delver textures matched to the original's materials: metal, brick, rock, wood, grass and so on. Outdoor areas have a sky.
+- Nukage, slime and blood are wadeable liquids. Where the original map made them hurt, they hurt here too. Lava always burns, as in Delver.
 
 Files:
 - `levels/`: the converted maps and the map selector.
@@ -27,6 +29,7 @@ Files:
 - `data/entities.dat`: the guns and ammo.
 - `data/player.dat`: the starting kit.
 - `data/spritesheets.dat` and `doomdelver-items.png`: the rocket and cell icons.
+- `data/walltextures.dat`, `data/tiles.dat` and `doomdelver-textures.png`: the slime and blood liquids.
 - `importer/`: the map importer for players (Windows).
 
 Map credits are in `CREDITS.md`, with the authors' original text files in `credits/`.

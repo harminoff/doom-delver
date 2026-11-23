@@ -33,8 +33,10 @@ its text file first.
 
 Making your own maps
 --------------------
-Use any Doom map editor, and save in classic Doom format ("Doom 2 in Doom format", a PWAD).
-The newer UDMF format isn't supported yet.
+Use any Doom map editor and save as a PWAD. Classic Doom format ("Doom 2 in Doom format") and the
+GZDoom formats (UDMF, and "Doom in Hexen format") all work. In the GZDoom formats, doors, lifts,
+teleports, exits and floor movers are converted; scripts (ACS), 3D floors, slopes and polyobjects
+are not, so keep the route through your map free of them.
 
 - Scale: 64 map units = 1 Delver tile. Make corridors at least 64 units wide.
   Details smaller than about 24 units are lost.
@@ -50,5 +52,11 @@ The newer UDMF format isn't supported yet.
 - One-time floor moves and self-raising stairs are applied in their finished state.
 - Monsters, weapons, ammo, health, armour, power-ups, barrels and most decorations become their
   Delver counterparts.
-- Not converted yet: textures (Delver's default walls are used), keys and locked doors, crushers,
-  damaging floors, moving platforms, and Boom or ZDoom specials.
+- Walls, floors and ceilings get Delver textures chosen by the standard Doom texture names
+  (metal, brick, rock, wood, grass, water, slime, lava and so on), and sky ceilings show a sky.
+  Names from the OTEX texture pack are recognised too. Other custom textures inside your WAD are
+  not used; give walls a standard Doom or OTEX texture of the same kind and they will get the
+  matching Delver texture.
+- Nukage, slime and blood hurt only where the sector has a damaging special, as in Doom.
+- Not converted yet: keys and locked doors, crushers, damaging floors that are not a liquid,
+  moving platforms, Boom's generalised specials, and ZDoom scripts, 3D floors and polyobjects.
