@@ -45,8 +45,9 @@ The game searches `.` (the base game), then each folder in `<Delver>\mods\`, the
 .\tools\wad2delver.ps1 some.wad -PreviewDir previews   # also write a top-down PNG per map
 .\tools\wad2delver.ps1 some.wad -Skill easy            # monsters and items for Doom's easy skill (default medium)
 .\tools\wad2delver.ps1 some.wad -NoThings              # layout only: no monsters, items or set pieces
+.\tools\wad2delver.ps1 some.wad -NoTextures            # Delver's default wall, floor and ceiling everywhere
 .\tools\wad2delver.ps1 -Check                         # check the mod (see Checking the mod)
-.\tools\wad2delver.ps1 -WriteTestWad testmap.wad       # our own original test WAD (3 maps; MAP03 is a UDMF stub)
+.\tools\wad2delver.ps1 -WriteTestWad testmap.wad       # our own original test WAD: one map in Doom, UDMF and Hexen formats
 ```
 
 Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks another mod) and appended to the mod's `data\dungeons.dat`, so the game plays the maps in order:
@@ -80,7 +81,29 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - **Checking:** `.\tools\wad2delver.ps1 -Check -With <My Maps folder>` checks a My Maps mod together with this one. It confirms that the board resolves, that every menu choice fires a hub slot, and that every slot level loads with its spawns resolving.
 - **Windows only** for now: there's no launcher for the Mac or Linux versions of Delver.
 
-**Rules.** Only PWADs are accepted; IWADs, which are a game's own data files, are refused. Before publishing a converted map, check the author's reuse terms in the text file that comes with the WAD, and give credit. Converted levels use Delver's art only.
+**Rules.** Only PWADs are accepted; IWADs, which are a game's own data files, are refused. Before publishing a converted map, check the author's reuse terms in the text file that comes with the WAD, and give credit. Converted levels use Delver's art, plus the mod's own original liquid textures.
+
+**Map formats** (readers in `DoomMap.java` and `Udmf.java`, translation in `HexenSpecials.java`):
+- **Doom format**, as vanilla Doom and Boom maps use.
+- **UDMF** (a `TEXTMAP` lump), the text format of GZDoom-era maps, in any namespace.
+- **Hexen format** (maps with a `BEHAVIOR` lump), as ZDoom maps for Doom in that format use.
+- The rest of the converter works in Doom terms, so the other formats are translated as they're read:
+  - The ZDoom and Hexen namespaces use parameterised specials, which name their target in their arguments. Each one with a Doom counterpart becomes that Doom special:
+    - doors become open doors (`Door_Raise`, `Door_Open`, `Door_LockedRaise`, `Generic_Door`);
+    - platforms become lifts (`Plat_DownWaitUpStay` and friends, `Generic_Lift`);
+    - teleports keep their destination thing, found by its thing ID (`Teleport`, `Teleport_NoFog`). Teleports only monsters can trigger are monster closets and are skipped, like Doom's monster-only teleports;
+    - exits become exits (`Exit_Normal`, `Exit_Secret`, `Teleport_NewMap`, `Teleport_EndGame`);
+    - floor moves and Doom-style stairs become floor moves tried in their final state (`Floor_LowerToLowest` and the other floor specials, `Floor_MoveToValue`, `Generic_Floor`, `Stairs_BuildUpDoom`).
+  - A special with tag 0 acts on the sector behind its line, as in ZDoom.
+  - Scripts (ACS), crushers, polyobjects, ceilings and the like have no counterpart here; the report counts them as "parameterised specials not handled yet". Specials with nothing to convert (lights, scrolling, colours, portals, monster alerts) are dropped without comment.
+  - The Doom-format namespaces (`doom`, `zdoomtranslated`) keep Doom's specials, with the tag in `arg0`.
+  - ZDoom's sector types and damage settings become Doom's, so damaging floors still hurt.
+  - Thing skill and game-mode flags become Doom's.
+  - ZDoom's editor-only things, such as map spots, sound things and slope things, are skipped.
+  - Maps for Heretic, Hexen or Strife keep their layout but lose their things, whose numbers mean something else there.
+- Slopes, 3D floors, portals and other source-port extensions are ignored; such maps convert, but those parts come out flat or missing.
+- **Tested on a real map:** Malphas Domain by Delisk (idgames, CC BY 4.0), a GZDoom UDMF map with OTEX textures. It converts in about 2 seconds, with 96% playable vs Doom and its 185 monsters placed. Its 23 script (ACS) lines are the only specials not converted. It isn't part of the mod.
+- The test WAD (`-WriteTestWad`) has the same map in each format. They convert alike: the Doom-namespace UDMF map gives a byte-identical level to the Doom-format one, and the ZDoom and Hexen ones differ only in made-up IDs.
 
 **Layout:**
 - Each area's floor and ceiling height becomes the heights of its tiles.
@@ -90,6 +113,44 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - The player start carries over.
 - The grid slides to line up with as many walls as possible.
 - Staircases whose steps are narrower than a tile become ramps (sloped tiles). Neighbouring ramps share corner heights, so they join without seams.
+
+**Textures** (table in `Textures.java`, placement in `Surfaces.java`):
+- Doom's texture and flat names only decide a material: metal panels, brick, rock, wood, grass, water and so on. Each material is drawn with one of Delver's own textures, so no Doom art is used. Textures that come inside a WAD aren't read; only the standard Doom names are recognised.
+- **Floors and ceilings** take their area's flats.
+- **Walls:** Delver draws each wall face with the texture of the tile behind it, set per face.
+  - For each face, a short ray from the open tile crosses into the Doom map, and the first Doom wall it meets gives the name, as Doom shows it from that side. That's the middle texture of a solid wall, the lower texture of a step up, or the upper texture where the ceiling drops.
+  - Faces into rock get a solid tile to carry their textures.
+  - When the ray finds no wall, the face takes its area's most common wall.
+  - Switches (`SW1…`, `SW2…`) count as the wall they're set in.
+- **Sky:** sky ceilings use Delver's sky texture, and the level gets Delver's sky mesh. Connected sky areas share their highest ceiling, because Delver would draw the walls Doom hides between two sky ceilings.
+- **Liquids:**
+  - Water becomes Delver's water. Lava becomes Delver's lava, which always burns.
+  - Nukage and slime, and blood, use the mod's own liquids: original art in `doomdelver-textures.png`, with their behaviour in `data/tiles.dat`. Each has a hurting and a harmless variant. They hurt only where the Doom area damages the player: 1 damage every half second while standing in them, with no lingering effect.
+  - As in Delver's water, the player wades 0.4 units deep in all of them.
+  - Damaging Doom floors that aren't a liquid don't hurt in Delver; the report counts them.
+- **OTEX**, the texture pack many modern maps use, is in the table too. Its names are `O` + a category for walls and `0` (zero) + a category for flats: brick, wood, marble, bone, skin, blood, lava and the falls, and so on.
+- GZDoom lets a wall texture go on a floor and a flat go on a wall, so a name the expected table doesn't know is looked up in the other one.
+- **Unknown names** are drawn as grey stone and listed in the report, so the table can grow. The four test maps have none.
+
+  | Doom walls (name starts with) | Delver |
+  |---|---|
+  | `STARTAN`, `STARG`, `METAL1`–`7`, `TEK`, `GRAY`, `SHAWN`, `SILVER`, `BRONZE` | metal panels |
+  | `SUPPORT`, `METAL`, `PIPE`, `LITE`, `STEP`, `DOORTRAK`, `DOORSTOP` | metal trim |
+  | `COMP`, `SPACEW`, `PLANET` / `DOOR`, `BIGDOOR`, `SPCDOOR` | computer panels / door panels |
+  | `STONE`, `CEMENT`, `BSTONE` / `GSTONE`, gargoyle, lion and satyr walls / vines | grey stone / green stone / stone with vines |
+  | `MARBLE`, `MARBFAC` / `BRICK` / `BIGBRIK` / `BROWN`, `STUCCO` | marble / brick / large brick / brown stone |
+  | `WOOD` / `PANEL`, `WOODMET` / `PANBOOK` / `CRATE` | wood / wood panelling / bookshelves / crates |
+  | `ROCK`, `ASHWALL`, `ZIMMER` / `TANROCK`, `ROCKRED`, `SP_ROCK` | grey rock / red rock |
+  | `FIRE`, `SP_HOT`, `CRACKLE` / `SKIN`, `SKSNAKE`, `SLOPPY`, faces / `ZZWOLF` | burning rock / dark stone / blue stone |
+  | `WFALL` / `SFALL` / `BFALL` | falling water / slime / blood |
+
+  | Doom flats (name starts with) | Delver |
+  |---|---|
+  | `FLOOR4`, `FLOOR5`, `FLAT20`, `STEP` / `FLOOR0`, `FLOOR1`, `FLAT1`–`3`, `FLAT14`, `FLAT17` / `CEIL`, `TLITE`, `FLAT23` | metal plates / tiles / dark metal |
+  | `GATE` | teleporter pad (a gold glyph) |
+  | `FLAT5_4`, `MFLR8_1` / `FLOOR7_1`, `FLAT10`, `MFLR8_2` / `RROCK` / `GRNROCK`, `MFLR8_3` | stone slabs / dirt / red rock / grey rock |
+  | `FLAT5_1`, `FLAT5_2` / `FLAT5_3` / `FLOOR7_2`, `DEM1` / `GRASS` / `CRATOP` | wood planks / carpet / marble / grass / crate tops |
+  | `FWATER` / `LAVA` / `NUKAGE`, `SLIME01`–`08` / `BLOOD` / `F_SKY` | water / lava / slime / blood / sky |
 
 **Mechanisms** (logic in `Specials.java`):
 - **Teleporters** (specials 39, 97): a `TeleportArea` on each tile beside the teleport line (or on a small teleport pad), plus a `WarpMarker` at the Doom destination, facing the Doom angle. A destination that lands on a teleporter tile is moved off it, so the player doesn't bounce straight back.
@@ -154,6 +215,7 @@ Other mods:
 - areas (sectors) too small to get a tile
 - line specials not handled yet
 - monsters, items and set pieces placed, by Doom name; what was left out and why; and how many sit outside the reachable area
+- the floor, ceiling and wall materials used, how many tiles are liquid and how many of those hurt, and any Doom texture names the table doesn't know
 
 Maps are named from the `Title:` line of the WAD's idgames text file when there is one.
 
@@ -163,7 +225,9 @@ The `-PreviewDir` images draw:
 - teleporters cyan, lifts green, exits orange, and the return portal yellow
 - things as dots: monsters magenta, weapons white, ammo pale yellow, health green, armour blue, power-ups violet, barrels brown, set pieces grey
 
-**Results on the four test maps** ("playable vs Doom"): Revolver 99%, Lakeside 99.5%, DooMgate Training Camp 100%, Blinded by Fear 100%. The map selector and portals have been tried in game; the layouts and mechanisms only partly.
+A second image per map, `<wad>-<map>-textures.png`, draws each tile with its Delver floor texture. The wall textures show as bands along the tile edges, thick for walls and thin for steps up, and sky tiles are tinted blue. Magenta marks a texture that doesn't exist.
+
+**Results on the four test maps** ("playable vs Doom"): Revolver 99%, Lakeside 99.5%, DooMgate Training Camp 100%, Blinded by Fear 100%. The map selector and portals have been tried in game; the layouts and mechanisms only partly. The textures have been checked in the textured previews and by `-Check`, but not seen in game yet.
 
 At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMgate Training Camp has no monsters in any skill) and 231 (Blinded by Fear). None of the monsters, guns or items have been tried in game yet.
 
@@ -173,17 +237,17 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 - It resolves each spawner, prefab, warp and teleporter target against that data.
 - It checks the starting kit and the mod's guns, ammo and monsters, including their sprite sheets and hand animations.
 - It confirms each required mod is installed and doesn't replace any of our files.
+- It checks that every floor, ceiling and wall texture each level uses exists in the merged texture atlases (Delver's and the mod's), and that levels with sky ceilings have a sky. It also checks that the mod's `tiles.dat` only adds data for the mod's own atlas: a mod's `tiles.dat` replaces all the tile data of any atlas it names, so naming one of Delver's would wipe out its water and lava.
 - It warns if a required mod is switched off in the game's mod list, or if another enabled mod replaces our level list, starting kit, levels or `game.dat`.
 
 **Not yet:**
-- textures (everything uses Delver's default wall, floor and ceiling)
-- hanging decorations, and Doom's crushers and damaging floors (Delver's crusher and spike traps could stand in)
+- texture detail: each material is one Delver texture, without Doom's alignment or variety, and textures bundled in a WAD aren't used
+- hanging decorations, Doom's crushers, and damaging floors that aren't a liquid (Delver's crusher and spike traps could stand in)
 - monsters waking on sight or sound, or waiting in ambush: Delver's monsters behave as Delver's do
 - game balance: monster stats, gun damage and ammo counts are a first guess that hasn't been played yet
 - floors that move repeatedly (perpetual platforms, crushers), and floors that raise by the height of a texture (specials 30, 96)
 - coloured key locks (doors are simply open)
-- Boom and other source-port specials
-- the Hexen and UDMF map formats
+- Boom's generalised line specials, and the source-port features listed under **Map formats** (scripts, 3D floors, slopes, polyobjects)
 
 **Scale:** 64 Doom units per tile (`-Units`). Delver's player is 0.65 units tall against Doom's 56, so maps feel about 1.35× larger. The player can step up 0.35 units, about 22 Doom units, so taller steps block movement. Detail narrower than about a third of a tile is lost, and walls at angles other than 0°, 45° and 90° become staircases.
 
