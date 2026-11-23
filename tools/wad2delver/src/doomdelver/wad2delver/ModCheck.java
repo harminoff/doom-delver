@@ -60,6 +60,7 @@ public final class ModCheck {
             failures += clashes.size();
         }
         warnAboutEnabledMods(gameDir, workshop, mod);
+        failures += checkImporter(mod);
 
         java.util.List<File> others = new java.util.ArrayList<>(extras); // game order: local mods, then Workshop
         others.addAll(required);
@@ -310,6 +311,39 @@ public final class ModCheck {
             failures += data.checkTextures(loaded);
         }
         return failures;
+    }
+
+    /**
+     * The player importer (importer/DoomDelverImporter.jar) is committed with the mod: it must be there, and
+     * built from the converter source as it is now (tools/build-importer.ps1 stamps the jar with a
+     * fingerprint of that source). Skipped for mods that have no importer folder.
+     */
+    static int checkImporter(File mod) {
+        File dir = new File(mod, "importer");
+        if (!dir.isDirectory()) return 0;
+        File jar = new File(dir, "DoomDelverImporter.jar");
+        if (!jar.isFile()) {
+            System.out.println("importer: DoomDelverImporter.jar is missing; build it with tools/build-importer.ps1");
+            return 1;
+        }
+        File src = new File(mod, "../../tools/wad2delver/src");
+        if (!src.isDirectory()) {
+            System.out.println("importer: DoomDelverImporter.jar present (converter source not found here, so its age isn't checked)");
+            return 0;
+        }
+        try {
+            String built = ImporterStamp.inJar(jar), now = ImporterStamp.of(src);
+            if (!now.equals(built)) {
+                System.out.println("importer: DoomDelverImporter.jar was built from " + (built == null ? "unstamped" : "older")
+                        + " converter source; rebuild it with tools/build-importer.ps1");
+                return 1;
+            }
+            System.out.println("importer: DoomDelverImporter.jar matches the converter source");
+            return 0;
+        } catch (java.io.IOException ex) {
+            System.out.println("importer: can't read " + jar + ": " + ex.getMessage());
+            return 1;
+        }
     }
 
     /** The game folder: where delver.jar (on our classpath) lives. */
