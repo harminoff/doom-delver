@@ -108,9 +108,9 @@ public final class Importer {
         JButton browse = new JButton("Choose WAD...");
         browse.addActionListener(e -> chooseWad());
         pick.add(browse, BorderLayout.EAST);
-        JLabel note = new JLabel("<html><body style='width: 620px'>Converts community-made Doom maps and your own (PWAD files, classic Doom format). "
-                + "Game data files (IWADs) are refused. If you share maps converted from someone else's WAD, "
-                + "check the author's terms shown below.</html>");
+        JLabel note = new JLabel("<html><body style='width: 620px'>Converts the maps in any Doom WAD you own: a game's own WAD, community-made maps, or your own. "
+                + "Imported maps stay on this computer. Before sharing maps converted from someone else's WAD, "
+                + "check the author's terms shown below; a commercial game's maps are not yours to share.</html>");
         note.setFont(note.getFont().deriveFont(Font.PLAIN, note.getFont().getSize2D() - 1f));
         JPanel top = new JPanel(new BorderLayout(4, 4));
         top.add(pick, BorderLayout.NORTH);
@@ -204,10 +204,6 @@ public final class Importer {
         wad = null;
         wadField.setText(p.toString());
         try {
-            if (Wad.peekType(p).equals("IWAD")) {
-                log(p.getFileName() + " is an IWAD, a game's own data file. Only community-made maps and your own can be imported.");
-                return;
-            }
             Wad w = Wad.read(p);
             List<String> names = w.mapNames();
             if (names.isEmpty()) {

@@ -21,7 +21,7 @@ import java.util.Locale;
 
 /**
  * A player's "My Maps" mod: a separate local mod (normally {@code <Delver>/mods/DoomDelver-MyMaps}) holding maps
- * the player imported, either converted from a PWAD (their own or community-made) or made in DelvEdit.
+ * the player imported, either converted from a WAD they own (a game's own, community-made, or theirs) or made in DelvEdit.
  *
  * Doom Delver's hub reserves {@link HubBuilder#MY_MAPS_SLOTS} slots: hidden warps to levels/mymaps-NN.bin, and a
  * placeholder for a "MY MAPS" board (entity {@value HubBuilder#MY_MAPS_CATEGORY}/{@value HubBuilder#MY_MAPS_BOARD}).
@@ -29,8 +29,6 @@ import java.util.Locale;
  * mods), its menu (data/mymaps.json, an Ink story whose choices fire the slots' warps) and a list of what is
  * in each slot (data/mymaps-list.json). None of these names exist in Doom Delver itself, so the Workshop copy
  * of Doom Delver loading later can't replace them.
- *
- * Game data files (IWADs) are refused, as everywhere in wad2delver.
  */
 public final class MyMaps {
     public static final String FOLDER = "DoomDelver-MyMaps";
@@ -84,14 +82,10 @@ public final class MyMaps {
     // ---------------------------------------------------------------- importing
 
     /**
-     * Converts maps from a PWAD into free slots (all its maps if {@code mapNames} is empty).
+     * Converts maps from a WAD (an IWAD or a PWAD) into free slots (all its maps if {@code mapNames} is empty).
      * Returns how many were imported; failures are logged and skipped.
      */
     public int importWad(Path wadPath, List<String> mapNames, Converter.Options options, Log log) throws IOException {
-        if (Wad.peekType(wadPath).equals("IWAD")) {
-            throw new IOException(wadPath.getFileName() + " is an IWAD, a game's own data file. Only community-made "
-                    + "maps and your own (PWADs) can be imported.");
-        }
         Wad wad = Wad.read(wadPath);
         List<String> maps = mapNames.isEmpty() ? wad.mapNames() : mapNames;
         String title = Main.titleFromTextFile(wadPath);

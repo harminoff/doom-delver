@@ -1,5 +1,5 @@
 @echo off
-rem Doom Delver importer: adds Doom maps (your own, or community-made) to your "My Maps" mod.
+rem Doom Delver importer: adds Doom maps (from any WAD you own) to your "My Maps" mod.
 rem It runs on Delver's own Java, so there is nothing to install.
 setlocal
 set "HERE=%~dp0"

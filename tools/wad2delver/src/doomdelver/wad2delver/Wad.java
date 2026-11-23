@@ -34,16 +34,6 @@ public final class Wad {
         this.data = data;
     }
 
-    /** Reads just the 4-byte header type ("IWAD", "PWAD", or whatever else the file starts with). */
-    public static String peekType(Path path) throws IOException {
-        byte[] head = new byte[4];
-        try (java.io.InputStream in = Files.newInputStream(path)) {
-            int n = in.read(head);
-            if (n < 4) throw new IOException("Not a WAD file (too small): " + path);
-        }
-        return new String(head, StandardCharsets.US_ASCII);
-    }
-
     public static Wad read(Path path) throws IOException {
         byte[] data = Files.readAllBytes(path);
         if (data.length < 12) throw new IOException("Not a WAD file (too small): " + path);

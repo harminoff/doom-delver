@@ -16,7 +16,7 @@ Playing:
 - A new game starts in the map selector, and its menu opens by itself: click a map to play it. To bring the menu back, press Use (E or the right mouse button) on the map board.
 - Each map has a "BACK TO MAP SELECT" portal next to its start.
 - You start with a pistol and bullets as well as Delver's usual kit. Shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon, with ammo for each, are found in the maps.
-- **Your own maps:** run `importer/Import Maps.bat` to add Doom maps you made, or community-made ones, to a MY MAPS board in the map selector. See `importer/README.txt`.
+- **Your own maps:** run `importer/Import Maps.bat` to add maps from any Doom WAD you own (your own maps, community-made ones, or a Doom game's own) to a MY MAPS board in the map selector. See `importer/README.txt`.
 - The maps are dressed with Delver set pieces where the original had decorations: braziers, columns, trees, rocks and bones.
 - Walls, floors and ceilings use Delver textures matched to the original's materials: metal, brick, rock, wood, grass and so on. Outdoor areas have a sky.
 - Nukage, slime and blood are wadeable liquids. Where the original map made them hurt, they hurt here too. Lava always burns, as in Delver.

@@ -1,4 +1,4 @@
-# wad2delver: converts maps from a community-made PWAD into Delver levels inside the mod.
+# wad2delver: converts maps from a Doom WAD into Delver levels inside the mod.
 #
 #   .\tools\wad2delver.ps1 some.wad                      # every map in the WAD
 #   .\tools\wad2delver.ps1 some.wad MAP01 MAP03          # just these maps
@@ -16,8 +16,9 @@
 # default medium; -NoThings leaves them out). Walls, floors and ceilings get Delver textures chosen from
 # the Doom texture names (-NoTextures leaves Delver's defaults).
 #
-# Only PWADs are accepted (never a game's own IWAD). Check each WAD's text file for the author's
-# reuse terms before publishing anything converted from it.
+# Any WAD is accepted, IWAD or PWAD. Never commit or publish maps converted from a commercial game's
+# IWAD, and check each PWAD's text file for the author's reuse terms before publishing anything
+# converted from it.
 param(
     [Parameter(Position = 0)][string]$Wad,
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Maps,

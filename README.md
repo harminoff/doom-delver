@@ -36,7 +36,7 @@ The game searches `.` (the base game), then each folder in `<Delver>\mods\`, the
 
 ## Converting community maps: `wad2delver` (prototype)
 
-`tools/wad2delver.ps1` converts maps from a community-made Doom PWAD into Delver levels inside the mod. It builds the converter (`tools/wad2delver/src`) against `delver.jar` and runs it on the game's own Java 8, so levels are saved by the game's own code.
+`tools/wad2delver.ps1` converts maps from a Doom WAD (IWAD or PWAD) into Delver levels inside the mod. It builds the converter (`tools/wad2delver/src`) against `delver.jar` and runs it on the game's own Java 8, so levels are saved by the game's own code.
 
 ```powershell
 .\tools\wad2delver.ps1 some.wad                        # convert every map in the WAD
@@ -70,7 +70,7 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 
 **Players' own maps: the importer and My Maps.** `mod/DoomDelver/importer/` ships with the mod.
 - **Running it:** players double-click `Import Maps.bat`. It finds Delver (next to the mod folder, via the Workshop folder, or Steam's registry path) and runs `DoomDelverImporter.jar` on Delver's own Java with `delver.jar` on the class path, so players install nothing.
-- **What it does:** it imports PWADs (players' own maps or community ones, never IWADs), and levels made in DelvEdit, into a separate local mod, `<Delver>\mods\DoomDelver-MyMaps`.
+- **What it does:** it imports maps from any WAD the player owns (a game's own IWAD, a community PWAD, or their own maps), and levels made in DelvEdit, into a separate local mod, `<Delver>\mods\DoomDelver-MyMaps`.
   - The Workshop copy of Doom Delver is managed by Steam and loads after local mods, so player maps can't live in it.
   - The My Maps mod only uses file names Doom Delver never ships: `levels/mymaps-NN.bin`, `data/mymaps.json` (its menu) and `data/mymaps-list.json`.
   - Its `data/entities.dat` defines the MY MAPS board, which fills the hub's placeholder (entity data merges across mods, whatever the load order).
@@ -83,7 +83,7 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - **Checking:** `.\tools\wad2delver.ps1 -Check -With <My Maps folder>` checks a My Maps mod together with this one. It confirms that the board resolves, that every menu choice fires a hub slot, and that every slot level loads with its spawns resolving.
 - **Windows only** for now: there's no launcher for the Mac or Linux versions of Delver.
 
-**Rules.** Only PWADs are accepted; IWADs, which are a game's own data files, are refused. Before publishing a converted map, check the author's reuse terms in the text file that comes with the WAD, and give credit. Converted levels use Delver's art, plus the mod's own original liquid textures.
+**Rules.** The converter and the importer accept any WAD, IWAD or PWAD; players may import the maps of any WAD they own for their own use. Publishing is different: maps converted from a commercial game's IWAD are never committed here or shipped with the mod, and before publishing a map converted from a PWAD, check the author's reuse terms in the text file that comes with the WAD, and give credit. Converted levels use Delver's art, plus the mod's own original liquid textures.
 
 **Map formats** (readers in `DoomMap.java` and `Udmf.java`, translation in `HexenSpecials.java`):
 - **Doom format**, as vanilla Doom and Boom maps use.

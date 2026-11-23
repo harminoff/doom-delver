@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * wad2delver: converts maps from a community PWAD into Delver levels inside a mod.
+ * wad2delver: converts maps from a Doom WAD (IWAD or PWAD) into Delver levels inside a mod.
  *
  * usage: wad2delver <file.wad> [MAP ...] [--mod DIR] [--preview-dir DIR] [--no-dungeons] [--no-hub] [--no-return]
  *                   [--skill easy|medium|hard] [--no-things] [--no-textures] [--units N] [--samples N] [--threshold F] [--lights N]
@@ -43,12 +43,6 @@ public final class Main {
         if (!Files.isRegularFile(path)) {
             System.err.println("WAD file not found: " + path.toAbsolutePath());
             System.exit(2);
-        }
-        // Refuse a game's own data file before anything else is read or validated.
-        if (Wad.peekType(path).equals("IWAD")) {
-            System.err.println("Refusing " + args[0] + ": it is an IWAD (a game's own data file).");
-            System.err.println("wad2delver only converts community-made PWADs whose authors allow reuse.");
-            System.exit(3);
         }
         Wad wad = Wad.read(path);
 

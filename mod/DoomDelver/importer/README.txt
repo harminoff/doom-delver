@@ -1,7 +1,8 @@
 Doom Delver importer
 ====================
 
-Adds Doom maps to Doom Delver: maps you made yourself, or community-made maps.
+Adds Doom maps to Doom Delver: maps you made yourself, community-made maps, or the maps of a
+Doom game you own.
 They go into your own "My Maps" mod, so updates to Doom Delver never touch them.
 
 Needs: Windows, and Delver installed through Steam. The importer runs on Delver's own Java;
@@ -26,9 +27,9 @@ a "BACK TO MAP SELECT" portal next to their player start.
 Your maps live in <Delver>\mods\DoomDelver-MyMaps, with up to 30 maps. Remove maps in the importer,
 not by deleting files.
 
-Game data files (IWADs, such as DOOM.WAD or DOOM2.WAD) are refused: only community-made maps and
-your own can be imported. If you share maps converted from someone else's WAD, check the terms in
-its text file first.
+Any WAD you own works, including a game's own data file (an IWAD, such as DOOM.WAD or DOOM2.WAD).
+Imported maps stay on your computer. Before sharing maps converted from someone else's WAD, check
+the terms in its text file; a commercial game's maps are not yours to share.
 
 
 Making your own maps
