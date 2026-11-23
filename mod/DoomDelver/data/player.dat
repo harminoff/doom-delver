@@ -1,0 +1,67 @@
+{
+    "$schema": "http://delverengine.com/jsonschema/current/dungeoneer/entities/Player.schema.json",
+    "class": "com.interrupt.dungeoneer.entities.Player",
+    "maxHp": 8,
+    "hp": 8,
+    "startingInventory": [
+        {
+            "class": "com.interrupt.dungeoneer.entities.items.Gun",
+            "name": "Pistol",
+            "roll": 45,
+            "tex": 1,
+            "inventoryTex": 1,
+            "heldTex": 5,
+            "spriteAtlas": "example_guns",
+            "yOffset": 0.0,
+            "twoHanded": true,
+            "attackAnimation": "exampleShotgunAttack",
+            "attackStrongAnimation": "exampleShotgunAttack",
+            "automatic": false,
+            "cycleTime": 14,
+            "ammoType": "BULLET",
+            "baseDamage": 2,
+            "randDamage": 2,
+            "durability": 1000000,
+            "pickupSound": "pu_metal.mp3",
+            "cost": 20,
+            "projectileSpreadX": 1,
+            "projectileSpreadY": 1
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+            "name": "Bullets",
+            "tex": 9,
+            "spriteAtlas": "example_guns",
+            "yOffset": 0.0,
+            "stackType": "BULLET",
+            "count": 50,
+            "pickupSound": "pu_metal.mp3",
+            "cost": 5
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.ItemSpawner",
+            "itemName": "Iron dagger"
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.ItemSpawner",
+            "itemName": "Leather armor"
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.ItemSpawner",
+            "itemName": "Leather pants",
+            "itemCondition": "worn"
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.ItemSpawner",
+            "itemType": "potions"
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.ItemSpawner",
+            "itemType": "wands"
+        },
+        {
+            "class": "com.interrupt.dungeoneer.entities.ItemSpawner",
+            "itemType": "food"
+        }
+    ]
+}

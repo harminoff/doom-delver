@@ -1,0 +1,54 @@
+Doom Delver importer
+====================
+
+Adds Doom maps to Doom Delver: maps you made yourself, or community-made maps.
+They go into your own "My Maps" mod, so updates to Doom Delver never touch them.
+
+Needs: Windows, and Delver installed through Steam. The importer runs on Delver's own Java;
+there's nothing else to install.
+
+
+Using it
+--------
+1. Double-click "Import Maps.bat" in this folder.
+   (The Steam Workshop copy of this folder is in
+   <Steam>\steamapps\workshop\content\249630\<Doom Delver's Workshop id>\importer.)
+2. Click "Choose WAD..." and pick a .wad file. The window lists its maps and shows the text file
+   that came with it.
+3. Choose a Doom skill (it decides which monsters and items appear) and click
+   "Import selected maps".
+4. Start a NEW game in Delver. In the map selector, press Use on the MY MAPS board (west wall)
+   to pick one of your maps.
+
+You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
+a "BACK TO MAP SELECT" portal next to their player start.
+
+Your maps live in <Delver>\mods\DoomDelver-MyMaps, with up to 30 maps. Remove maps in the importer,
+not by deleting files.
+
+Game data files (IWADs, such as DOOM.WAD or DOOM2.WAD) are refused: only community-made maps and
+your own can be imported. If you share maps converted from someone else's WAD, check the terms in
+its text file first.
+
+
+Making your own maps
+--------------------
+Use any Doom map editor, and save in classic Doom format ("Doom 2 in Doom format", a PWAD).
+The newer UDMF format isn't supported yet.
+
+- Scale: 64 map units = 1 Delver tile. Make corridors at least 64 units wide.
+  Details smaller than about 24 units are lost.
+- Walls at 0, 45 or 90 degrees convert cleanly. Other angles become a staircase of tiles.
+- Steps: a Delver player climbs about 22 units. Taller stairs still work when each step is
+  narrower than 64 units, because they are turned into ramps.
+- Needed: a player 1 start.
+- Converted:
+  - doors (all of them start open);
+  - lifts (line specials 10, 21, 62, 88, 120-123);
+  - teleporters (39 and 97, each with a teleport destination thing);
+  - exits (11, 51, 52, 124).
+- One-time floor moves and self-raising stairs are applied in their finished state.
+- Monsters, weapons, ammo, health, armour, power-ups, barrels and most decorations become their
+  Delver counterparts.
+- Not converted yet: textures (Delver's default walls are used), keys and locked doors, crushers,
+  damaging floors, moving platforms, and Boom or ZDoom specials.

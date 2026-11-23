@@ -1,0 +1,87 @@
+[
+{
+	"class": "com.interrupt.dungeoneer.game.Level",
+	"dungeonLevel": 0,
+	"levelName": "Map Select",
+	"theme": "DUNGEON",
+	"generated": false,
+	"levelFileName": "levels/map-select.bin",
+	"fogStart": 6,
+	"fogEnd": 40,
+	"fogColor": {
+		"r": 0,
+		"g": 0,
+		"b": 0
+	},
+	"viewDistance": 40.0,
+	"spawnMonsters": false
+},
+{
+	"class": "com.interrupt.dungeoneer.game.Level",
+	"dungeonLevel": 1,
+	"levelName": "Revolver",
+	"theme": "DUNGEON",
+	"generated": false,
+	"levelFileName": "levels/revolver-map01.bin",
+	"fogStart": 4,
+	"fogEnd": 30,
+	"fogColor": {
+		"r": 0,
+		"g": 0,
+		"b": 0
+	},
+	"viewDistance": 30.0,
+	"spawnMonsters": false
+},
+{
+	"class": "com.interrupt.dungeoneer.game.Level",
+	"dungeonLevel": 39,
+	"levelName": "Lakeside",
+	"theme": "DUNGEON",
+	"generated": false,
+	"levelFileName": "levels/lakeside-map01.bin",
+	"fogStart": 4,
+	"fogEnd": 30,
+	"fogColor": {
+		"r": 0,
+		"g": 0,
+		"b": 0
+	},
+	"viewDistance": 30.0,
+	"spawnMonsters": false
+},
+{
+	"class": "com.interrupt.dungeoneer.game.Level",
+	"dungeonLevel": 40,
+	"levelName": "DooMgate Training Camp",
+	"theme": "DUNGEON",
+	"generated": false,
+	"levelFileName": "levels/dgtc-map01.bin",
+	"fogStart": 4,
+	"fogEnd": 30,
+	"fogColor": {
+		"r": 0,
+		"g": 0,
+		"b": 0
+	},
+	"viewDistance": 30.0,
+	"spawnMonsters": false
+},
+{
+	"class": "com.interrupt.dungeoneer.game.Level",
+	"dungeonLevel": 41,
+	"levelName": "Blinded by Fear",
+	"theme": "DUNGEON",
+	"generated": false,
+	"levelFileName": "levels/blinded-map01.bin",
+	"fogStart": 4,
+	"fogEnd": 30,
+	"fogColor": {
+		"r": 0,
+		"g": 0,
+		"b": 0
+	},
+	"viewDistance": 30.0,
+	"spawnMonsters": false
+}
+]

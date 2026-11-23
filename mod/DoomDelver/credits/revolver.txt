@@ -1,0 +1,71 @@
+===========================================================================
+Advanced engine needed  : No
+Primary purpose         : Single player
+===========================================================================
+Title                   : Revolver
+Filename                : Revolver.zip
+Release date            : 06/11/08
+Author                  : Sam Stackhouse
+Email Address           : Spertz6345@Yahoo.com
+Other Files By Author   : Doom Trmbl.zip 
+                          Doom2 Assault.zip
+Misc. Author Info       :  
+
+Description             : Bricks and metal    
+
+Additional Credits to   : Id Software 
+===========================================================================
+* What is included *
+
+New levels              : 1
+Sounds                  : No
+Music                   : Yes
+Graphics                : No
+Dehacked/BEX Patch      : No
+Demos                   : No
+Other                   : No
+Other files required    : No
+
+
+* Play Information *
+
+Game                    : DooM 2
+Map #                   : MAP01
+Single Player           : Designed for 
+Cooperative 2-4 Player  : No 
+Deathmatch 2-4 Player   : No
+Other game styles       : No
+Difficulty Settings     : Yes 
+
+
+* Construction *
+
+Base                    : New from scratch
+Build Time              : A day off and on 
+Editor(s) used          : Doombuilder 1.68 XWE 1.16
+Known Bugs              : Not that i know
+May Not Run With        : Quake 4
+Tested With             : DooM 1.9
+
+
+
+* Copyright / Permissions *
+
+Authors MAY use the contents of this file as a base for
+modification or reuse.  Permissions have been obtained from original 
+authors for any of their resources modified or included in this file.
+
+
+You MAY distribute this file, provided you include this text file, with
+no modifications.  You may distribute this file in any electronic
+format (BBS, Diskette, CD, etc) as long as you include this file 
+intact.  I have received permission from the original authors of any
+modified or included content in this file to allow further distribution.
+
+
+* Where to get the file that this text file describes *
+
+The Usual: ftp://archives.3dgamers.com/pub/idgames/ and mirrors
+Web sites:
+FTP sites:
+

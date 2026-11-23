@@ -1,0 +1,84 @@
+===========================================================================
+Archive Maintainer      : DooMgater
+Update to               : --
+Advanced engine needed  : - strictly Doom2 V1.9 compatible ports
+Primary purpose         : Single play / jump skill training
+===========================================================================
+Title                   : DooMgate Training Camp
+Filename                : dgtc.wad
+Release date            : april 2005
+Author                  : DooMgater
+Email Address           : dgtc 'at' unseretollepage.de
+Other Files By Author   : --
+Misc. Author Info       : please visit http://doomgate.de !
+
+Description             : This is a special wad for learning the doom 					  special moves (wallrun,straferun, strafejump, 
+			  rocketjump). Should come along with the 
+		          appropriate LMPs:
+
+			  -wallrun.lmp  (wallrunning)
+			  -jump1.lmp (normal speed-jump)
+			  -jump2.lmp (strafe-speed-jump)
+			  -jump3.lmp (rocket jump)
+			  -dgtc.lmp (all-in-one)
+		  
+			  *please read info.txt, too!*
+			  A german manual is packed into the 
+			  archive 'deutsche_anleitung.zip'!	
+
+Additional Credits to   : All the DooM-friends out there!
+===========================================================================
+* What is included *
+
+New levels              : 1
+Sounds                  : No
+Music                   : No
+Graphics                : No
+Dehacked/BEX Patch      : No
+Demos                   : No
+Other                   : No (describe if yes)
+Other files required    : --
+
+
+* Play Information *
+
+Game                    : DOOM2 
+Map #                   : Map01 
+Single Player           : Player starts only
+Cooperative 2-4 Player  : Player starts only
+Deathmatch 2-4 Player   : Player starts only
+Other game styles       : -special moves skill training-
+Difficulty Settings     : Not implemented
+
+
+* Construction *
+
+Base                    : New from scratch 
+Build Time              : 1 day or so 
+Editor(s) used          : doombuilder 1.64
+Known Bugs              : --
+May Not Run With...     : Some jumps cannot be done with ports, that are not
+			  100% compatible. original DOS Engine or WINDOOM
+                	  recommended! (zdoom 2.096, legacy 1.42 and even 			          jdoom/doomsday 1.86 cannot perform the rocket jump 
+			  correctly)
+
+
+* Copyright / Permissions *
+
+Authors MAY use the contents of this file as a base for
+modification or reuse.  Permissions have been obtained from original 
+authors for any of their resources modified or included in this file.
+
+You MAY distribute this file, provided you include this text file, with
+no modifications.  You may distribute this file in any electronic
+format (BBS, Diskette, CD, etc) as long as you include this file 
+intact.  I have received permission from the original authors of any
+modified or included content in this file to allow further distribution.
+
+
+* Where to get the file that this text file describes *
+
+The Usual: ftp://archives.3dgamers.com/pub/idgames/ and mirrors
+Web sites: http://doomgate.de
+FTP sites:
+

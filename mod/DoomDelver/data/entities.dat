@@ -1,0 +1,407 @@
+{
+    "$schema": "http://delverengine.com/jsonschema/current/managers/EntityManager.schema.json",
+    "entities": {
+        "Doom Delver": {
+            "Pistol": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Pistol",
+                "roll": 45,
+                "tex": 1,
+                "inventoryTex": 1,
+                "heldTex": 5,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "twoHanded": true,
+                "attackAnimation": "exampleShotgunAttack",
+                "attackStrongAnimation": "exampleShotgunAttack",
+                "automatic": false,
+                "cycleTime": 14,
+                "ammoType": "BULLET",
+                "baseDamage": 2,
+                "randDamage": 2,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 20,
+                "projectileSpreadX": 1,
+                "projectileSpreadY": 1
+            },
+            "Shotgun": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Shotgun",
+                "roll": 45,
+                "tex": 0,
+                "inventoryTex": 0,
+                "heldTex": 4,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "twoHanded": true,
+                "attackAnimation": "exampleShotgunAttack",
+                "attackStrongAnimation": "exampleShotgunAttack",
+                "automatic": false,
+                "cycleTime": 40,
+                "ammoType": "SHELL",
+                "baseDamage": 1,
+                "randDamage": 1,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 60,
+                "projectileNum": 7,
+                "projectileSpreadX": 12,
+                "projectileSpreadY": 6
+            },
+            "Double Shotgun": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Double Shotgun",
+                "roll": 45,
+                "tex": 3,
+                "inventoryTex": 3,
+                "heldTex": 7,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "twoHanded": true,
+                "attackAnimation": "exampleShotgunAttack",
+                "attackStrongAnimation": "exampleShotgunAttack",
+                "automatic": false,
+                "cycleTime": 60,
+                "ammoType": "SHELL",
+                "baseDamage": 1,
+                "randDamage": 1,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 120,
+                "projectileNum": 14,
+                "projectileSpreadX": 22,
+                "projectileSpreadY": 8,
+                "ammoPerShot": 2
+            },
+            "Chaingun": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Chaingun",
+                "roll": 45,
+                "tex": 2,
+                "inventoryTex": 2,
+                "heldTex": 6,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "twoHanded": true,
+                "attackAnimation": "exampleShotgunAttack",
+                "attackStrongAnimation": "exampleShotgunAttack",
+                "automatic": true,
+                "cycleTime": 6,
+                "ammoType": "BULLET",
+                "baseDamage": 2,
+                "randDamage": 1,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 90,
+                "projectileSpreadX": 4,
+                "projectileSpreadY": 4
+            },
+            "Rocket Launcher": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Rocket Launcher",
+                "roll": 45,
+                "tex": 11,
+                "inventoryTex": 11,
+                "heldTex": 15,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "twoHanded": true,
+                "attackAnimation": "exampleShotgunAttack",
+                "attackStrongAnimation": "exampleShotgunAttack",
+                "automatic": false,
+                "cycleTime": 40,
+                "ammoType": "ROCKET",
+                "baseDamage": 0,
+                "randDamage": 0,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 150,
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                    "spellColor": {
+                        "r": 1.0,
+                        "g": 0,
+                        "b": 0
+                    },
+                    "speed": 0.25,
+                    "magicMissileProjectile": {
+                        "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                        "tex": 88,
+                        "endAnimTex": 95,
+                        "animSpeed": 15,
+                        "spriteAtlas": "particle",
+                        "splashForce": 0.2,
+                        "splashRadius": 3.0,
+                        "splashDamage": true,
+                        "fullbrite": true,
+                        "floating": false,
+                        "hitDecal": null,
+                        "knockback": 0.5,
+                        "explosion": {
+                            "explosionStartTex": 0,
+                            "explosionEndTex": 8,
+                            "spriteAtlas": "particle_large",
+                            "scale": 2.0,
+                            "color": {
+                                "r": 1,
+                                "g": 1,
+                                "b": 1
+                            },
+                            "fullbrite": true,
+                            "explosionAnimSpeed": 30.0,
+                            "explosionLightStartColor": {
+                                "r": 0.9372,
+                                "g": 0.8275,
+                                "b": 0.2078
+                            },
+                            "explosionLightEndColor": {
+                                "r": 0.702,
+                                "g": 0.1922,
+                                "b": 0.1922
+                            },
+                            "explosionLightLifetime": 15.0,
+                            "particleCount": 5,
+                            "impulseDistance": 0.4,
+                            "shakeDistance": 1.5,
+                            "makeDustRing": true,
+                            "dustRingColor": {
+                                "r": 0.2431,
+                                "g": 0.196,
+                                "b": 0.196
+                            },
+                            "makeFlyAways": true,
+                            "flyAwayColor": {
+                                "r": 0.2431,
+                                "g": 0.196,
+                                "b": 0.196
+                            },
+                            "randomRoll": 20.0,
+                            "haloMode": "NONE",
+                            "hitDecal": {
+                                "tex": 19,
+                                "decalWidth": 1.2,
+                                "decalHeight": 1.2,
+                                "artType": "sprite"
+                            }
+                        }
+                    },
+                    "castSound": "magic/mg_fire_shoot_01.mp3,magic/mg_fire_shoot_02.mp3,magic/mg_fire_shoot_03.mp3,magic/mg_fire_shoot_04.mp3",
+                    "hitSound": "magic/mg_fire_impact_01.mp3,magic/mg_fire_impact_02.mp3,magic/mg_fire_impact_03.mp3,magic/mg_fire_impact_04.mp3",
+                    "baseDamage": 6,
+                    "randDamage": 8,
+                    "damageType": "FIRE"
+                }
+            },
+            "Plasma Gun": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Plasma Gun",
+                "roll": 45,
+                "tex": 10,
+                "inventoryTex": 10,
+                "heldTex": 14,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "twoHanded": true,
+                "attackAnimation": "exampleShotgunAttack",
+                "attackStrongAnimation": "exampleShotgunAttack",
+                "automatic": true,
+                "cycleTime": 5,
+                "ammoType": "CELL",
+                "baseDamage": 0,
+                "randDamage": 0,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 180,
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                    "magicMissileProjectile": {
+                        "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                        "tex": 52,
+                        "endAnimTex": 55,
+                        "animSpeed": 7.5,
+                        "spriteAtlas": "particle",
+                        "floating": true,
+                        "fullbrite": true,
+                        "knockback": 0.01,
+                        "attached": [
+                            {
+                                "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                "tex": 30,
+                                "color": {
+                                    "r": 0.6172,
+                                    "g": 0.0937,
+                                    "b": 0.7695
+                                },
+                                "yOffset": -0.425,
+                                "beamRenderMode": "LINE"
+                            }
+                        ],
+                        "splashRadius": 0.5,
+                        "explosion": {
+                            "explosionStartTex": 36,
+                            "explosionEndTex": 39,
+                            "explosionAnimSpeed": 15.0,
+                            "lightMod": 0.45,
+                            "explosionLightStartColor": {
+                                "r": 0.949,
+                                "g": 0.345,
+                                "b": 0.9176
+                            },
+                            "explosionLightEndColor": {
+                                "r": 0.6172,
+                                "g": 0.0937,
+                                "b": 0.7695
+                            },
+                            "explosionLightLifetime": 10,
+                            "particleCount": 5,
+                            "impulseDistance": 0.4,
+                            "impulseAmount": 0.05,
+                            "shakeDistance": 0.25,
+                            "particleForce": 0.5,
+                            "scale": 0.75,
+                            "randomRoll": 45.0
+                        }
+                    },
+                    "spellColor": {
+                        "r": 0.6172,
+                        "g": 0.0937,
+                        "b": 0.7695
+                    },
+                    "appearance": {
+                        "tex": 15,
+                        "texAtlas": "particle"
+                    },
+                    "trailInterval": 2,
+                    "splashForce": 0.01,
+                    "speed": 0.45,
+                    "shotAccuracy": 0.92,
+                    "castSoundVolume": 0.1,
+                    "baseDamage": 2,
+                    "randDamage": 2,
+                    "damageType": "MAGIC"
+                }
+            },
+            "Storm Cannon": {
+                "class": "com.interrupt.dungeoneer.entities.items.Gun",
+                "name": "Storm Cannon",
+                "roll": 45,
+                "tex": 16,
+                "spriteAtlas": "wands",
+                "yOffset": 0.0,
+                "attackAnimation": "wandAttack",
+                "attackStrongAnimation": "wandAttack",
+                "chargeAnimation": "wandCharge",
+                "automatic": false,
+                "cycleTime": 60,
+                "ammoType": "CELL",
+                "baseDamage": 0,
+                "randDamage": 0,
+                "durability": 1000000,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 300,
+                "ammoPerShot": 40,
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.Beam",
+                    "spellColor": {
+                        "r": 1,
+                        "g": 1,
+                        "b": 1
+                    },
+                    "beamScale": 1.5,
+                    "baseDamage": 15,
+                    "randDamage": 25,
+                    "damageType": "LIGHTNING"
+                }
+            },
+            "Bullets": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Bullets",
+                "tex": 9,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "stackType": "BULLET",
+                "count": 10,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 5
+            },
+            "Box of Bullets": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Box of Bullets",
+                "tex": 13,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "stackType": "BULLET",
+                "count": 50,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 20
+            },
+            "Shells": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Shells",
+                "tex": 8,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "stackType": "SHELL",
+                "count": 4,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 5
+            },
+            "Box of Shells": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Box of Shells",
+                "tex": 12,
+                "spriteAtlas": "example_guns",
+                "yOffset": 0.0,
+                "stackType": "SHELL",
+                "count": 20,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 20
+            },
+            "Rocket": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Rocket",
+                "tex": 4,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "stackType": "ROCKET",
+                "count": 1,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 5
+            },
+            "Box of Rockets": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Box of Rockets",
+                "tex": 5,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "stackType": "ROCKET",
+                "count": 5,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 20
+            },
+            "Cell": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Cell",
+                "tex": 6,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "stackType": "CELL",
+                "count": 20,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 5
+            },
+            "Cell Pack": {
+                "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
+                "name": "Cell Pack",
+                "tex": 7,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "stackType": "CELL",
+                "count": 100,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 25
+            }
+        }
+    }
+}

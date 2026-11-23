@@ -1,0 +1,9 @@
+[
+    {
+        "columns": 8,
+        "filename": "doomdelver-items.png",
+        "scale": 0.5,
+        "name": "doomdelver_items",
+        "y_offset": 0.25
+    }
+]
