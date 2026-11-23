@@ -42,7 +42,7 @@ public final class LevelDump {
         for (int y = 0; y < level.height; y++) {
             for (int x = 0; x < level.width; x++) {
                 Tile t = level.tiles[x + y * level.width];
-                if (t == null) continue;
+                if (t == null || t.renderSolid) continue;
                 float k = Math.max(0f, Math.min(1f, (t.floorHeight + 0.5f) / 2f));
                 g.setColor(java.awt.Color.getHSBColor(0.62f - 0.5f * k, 0.5f, 0.6f + 0.25f * (t.ceilHeight - t.floorHeight > 1.5f ? 1 : 0)));
                 g.fillRect(x * s, y * s, s, s);

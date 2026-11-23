@@ -16,7 +16,7 @@ import java.util.Locale;
  * wad2delver: converts maps from a community PWAD into Delver levels inside a mod.
  *
  * usage: wad2delver <file.wad> [MAP ...] [--mod DIR] [--preview-dir DIR] [--no-dungeons] [--no-hub] [--no-return]
- *                   [--skill easy|medium|hard] [--no-things] [--units N] [--samples N] [--threshold F] [--lights N]
+ *                   [--skill easy|medium|hard] [--no-things] [--no-textures] [--units N] [--samples N] [--threshold F] [--lights N]
  *        wad2delver <file.wad> --list
  *        wad2delver --hub-only [--mod DIR]
  *
@@ -34,7 +34,7 @@ public final class Main {
         }
         if (args.length < 1) {
             System.err.println("usage: wad2delver <file.wad> [MAP ...] [--mod DIR] [--preview-dir DIR] [--no-dungeons]");
-            System.err.println("                  [--skill easy|medium|hard] [--no-things] [--units N] [--samples N] [--threshold F] [--lights N]");
+            System.err.println("                  [--skill easy|medium|hard] [--no-things] [--no-textures] [--units N] [--samples N] [--threshold F] [--lights N]");
             System.err.println("       wad2delver <file.wad> --list");
             System.exit(2);
         }
@@ -71,6 +71,7 @@ public final class Main {
                 case "--lights": options.lightSpacing = Integer.parseInt(args[++i]); break;
                 case "--skill": options.skill = parseSkill(args[++i]); break;
                 case "--no-things": options.things = false; break;
+                case "--no-textures": options.textures = false; break;
                 default:
                     if (args[i].startsWith("--")) throw new IllegalArgumentException("unknown option " + args[i]);
                     requested.add(args[i].toUpperCase(Locale.ROOT));
@@ -115,6 +116,11 @@ public final class Main {
                     File png = new File(previewDir, wadBase + "-" + slug(mapName) + ".png");
                     Preview.write(map, r, png);
                     System.out.println("  preview: " + png);
+                    if (options.textures) {
+                        File textured = new File(previewDir, wadBase + "-" + slug(mapName) + "-textures.png");
+                        Preview.writeTextured(r, java.util.Collections.singletonList(modDir), textured);
+                        System.out.println("  textured preview: " + textured);
+                    }
                 }
                 if (dungeons != null) {
                     String levelFile = "levels/" + fileName;
@@ -150,8 +156,8 @@ public final class Main {
     }
 
     private static void report(DoomMap map, Converter.Result r, File out, Level check) {
-        System.out.printf("%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights%n",
-                map.name, map.sectors.length, map.lines.length, r.width, r.height, r.openTiles, r.diagonalTiles,
+        System.out.printf("%s%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights%n",
+                map.name, map.format.equals("Doom") ? "" : " (" + map.format + " format)", map.sectors.length, map.lines.length, r.width, r.height, r.openTiles, r.diagonalTiles,
                 r.slopedTiles, r.doorSectorsOpened, r.lights);
         System.out.printf("  mechanisms: %d teleporter(s) on %d tile(s), %d lift(s) on %d tile(s), %d exit(s)%n",
                 r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
@@ -166,6 +172,8 @@ public final class Main {
         if (!r.blockers.isEmpty()) System.out.println("  where the reachable area stops (reason=edges): " + r.blockers);
         if (!r.lostSectors.isEmpty()) System.out.println("  " + r.lostSectors.size() + " sector(s) too small to get a tile");
         if (!r.unhandledSpecials.isEmpty()) System.out.println("  line specials not handled yet (special=count): " + r.unhandledSpecials);
+        if (!map.untranslated.isEmpty()) System.out.println("  parameterised specials not handled yet (special=lines): " + map.untranslated);
+        if (map.thingsForOtherGames > 0) System.out.println("  " + map.thingsForOtherGames + " thing(s) left out: the map is for another game, whose thing numbers differ");
         if (!r.thingCounts.isEmpty() || !r.unmappedThings.isEmpty()) {
             StringBuilder kinds = new StringBuilder();
             for (java.util.Map.Entry<Things.Kind, Integer> e : r.kindCounts.entrySet()) {
@@ -188,8 +196,29 @@ public final class Main {
                 System.out.printf("  outside the reachable area: %d monster(s), %d item(s)%n", r.monstersUnreachable, r.itemsUnreachable);
             }
         }
+        if (!r.floorMaterials.isEmpty()) {
+            System.out.println("  floor tiles: " + byCount(r.floorMaterials) + (r.liquidTiles > 0
+                    ? " (" + r.liquidTiles + " liquid tile(s), " + r.hurtingTiles + " that hurt)" : ""));
+            System.out.println("  ceiling tiles: " + byCount(r.ceilingMaterials) + (r.skyCeilingsRaised > 0
+                    ? " (" + r.skyCeilingsRaised + " sky tile(s) raised to their sky area's height)" : ""));
+            System.out.println("  wall faces: " + byCount(r.wallMaterials) + (r.wallFacesByFallback > 0
+                    ? " (" + r.wallFacesByFallback + " found no Doom wall and took their sector's usual one)" : ""));
+            if (!r.unknownTextures.isEmpty()) System.out.println("  Doom textures not in the table, drawn as stone (name=uses): " + r.unknownTextures);
+            if (r.damagingFloorsHarmless > 0) System.out.println("  damaging Doom floors that aren't a liquid, harmless here: " + r.damagingFloorsHarmless + " tile(s)");
+        }
         if (!r.notes.isEmpty()) System.out.print("  " + r.notes.trim().replace("\n", "\n  ") + "\n");
         System.out.println("  wrote " + out + " (reloads as " + check.width + " x " + check.height + ")");
+    }
+
+    /** "a 12, b 7, c 1": entries by count, largest first. */
+    static String byCount(java.util.Map<String, Integer> counts) {
+        List<java.util.Map.Entry<String, Integer>> list = new ArrayList<>(counts.entrySet());
+        list.sort((a, b) -> b.getValue() - a.getValue() != 0 ? b.getValue() - a.getValue() : a.getKey().compareTo(b.getKey()));
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> e : list) {
+            sb.append(sb.length() == 0 ? "" : ", ").append(e.getKey()).append(' ').append(e.getValue());
+        }
+        return sb.toString();
     }
 
     /** The "Title :" line of the text file next to the WAD (same name, .txt), as idgames uploads have. */

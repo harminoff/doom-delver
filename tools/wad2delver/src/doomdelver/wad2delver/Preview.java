@@ -25,7 +25,7 @@ public final class Preview {
 
         float minF = Float.MAX_VALUE, maxF = -Float.MAX_VALUE;
         for (Tile t : r.level.tiles) {
-            if (t == null) continue;
+            if (t == null || t.renderSolid) continue;
             minF = Math.min(minF, t.floorHeight);
             maxF = Math.max(maxF, t.floorHeight);
         }
@@ -33,7 +33,7 @@ public final class Preview {
         for (int y = 0; y < r.height; y++) {
             for (int x = 0; x < r.width; x++) {
                 Tile t = r.level.tiles[x + y * r.width];
-                if (t == null) continue;
+                if (t == null || t.renderSolid) continue; // rock (solid tiles only carry wall textures)
                 float k = maxF > minF ? (t.floorHeight - minF) / (maxF - minF) : 0.5f;
                 boolean reach = r.reachableMask == null || r.reachableMask[x + y * r.width];
                 boolean doomReach = r.doomReachableMask != null && r.doomReachableMask[x + y * r.width];
@@ -111,6 +111,106 @@ public final class Preview {
         }
         g.dispose();
         ImageIO.write(img, "png", out);
+    }
+
+    /**
+     * Top-down PNG with Delver's own textures: each tile's floor, and along its edges a band of the wall
+     * texture the game draws there (thick for walls, thin for steps up). Sky tiles are tinted blue.
+     */
+    public static void writeTextured(Converter.Result r, java.util.List<File> mods, File out) throws IOException {
+        WallAtlases atlases = WallAtlases.load(mods);
+        int scale = Math.max(8, Math.min(32, 2400 / Math.max(r.width, r.height)));
+        BufferedImage img = new BufferedImage(r.width * scale, r.height * scale, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setColor(new Color(16, 16, 18));
+        g.fillRect(0, 0, img.getWidth(), img.getHeight());
+        Tile[] tiles = r.level.tiles;
+        int w = r.width;
+        int[][] dirs = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+        com.interrupt.helpers.TileEdges[] faces = {com.interrupt.helpers.TileEdges.South, com.interrupt.helpers.TileEdges.North,
+                com.interrupt.helpers.TileEdges.West, com.interrupt.helpers.TileEdges.East};
+        for (int y = 0; y < r.height; y++) {
+            for (int x = 0; x < w; x++) {
+                Tile t = tiles[x + y * w];
+                if (t == null || t.renderSolid) continue;
+                int px = x * scale, py = y * scale;
+                java.awt.Shape clip = shape(t, px, py, scale);
+                g.setClip(clip);
+                draw(g, atlases.texture(t.floorTexAtlas, t.floorTex & 0xFF), px, py, scale, scale);
+                if (Textures.SKY.atlas.equals(t.ceilTexAtlas) && t.ceilTex == Textures.SKY.index) {
+                    g.setColor(new Color(90, 170, 255, 70));
+                    g.fillRect(px, py, scale, scale);
+                }
+                if (t.tileSpaceType != Tile.TileSpaceType.EMPTY) {
+                    // The slanted wall, drawn as a band along the diagonal's closed side.
+                    g.setClip(null);
+                    g.setStroke(new BasicStroke(Math.max(2f, scale / 5f)));
+                    g.setPaint(texturePaint(atlases.texture(t.wallTexAtlas, t.wallTex & 0xFF), scale));
+                    switch (t.tileSpaceType) {
+                        case OPEN_NW: case OPEN_SE: g.draw(new Line2D.Float(px + scale, py, px, py + scale)); break;
+                        default: g.draw(new Line2D.Float(px, py, px + scale, py + scale));
+                    }
+                }
+                g.setClip(clip);
+                for (int k = 0; k < 4; k++) {
+                    int nx = x + dirs[k][0], ny = y + dirs[k][1];
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= r.height) continue;
+                    Tile b = tiles[nx + ny * w];
+                    // The neighbour's face that looks at this tile (see Surfaces.faceToward).
+                    com.interrupt.helpers.TileEdges face = faces[k];
+                    BufferedImage tex;
+                    int band;
+                    if (b == null || b.renderSolid) {
+                        tex = b == null ? null : atlases.texture(b.getWallTexAtlas(face), b.getWallTex(face) & 0xFF);
+                        band = Math.max(2, scale / 4);
+                    } else if (b.floorHeight > t.floorHeight + 0.01f) {
+                        tex = atlases.texture(b.getWallBottomTexAtlas(face), b.getWallBottomTex(face) & 0xFF);
+                        band = Math.max(1, scale / 8);
+                    } else continue;
+                    int bx = px, by = py, bw = scale, bh = scale;
+                    if (dirs[k][1] == -1) bh = band;
+                    else if (dirs[k][1] == 1) { by = py + scale - band; bh = band; }
+                    else if (dirs[k][0] == -1) bw = band;
+                    else { bx = px + scale - band; bw = band; }
+                    draw(g, tex, bx, by, bw, bh); // magenta: no texture
+                }
+                g.setClip(null);
+            }
+        }
+        if (r.startTileX >= 0) {
+            g.setColor(Color.RED);
+            int d = Math.max(4, scale / 2);
+            g.fillOval(r.startTileX * scale + scale / 2 - d / 2, r.startTileY * scale + scale / 2 - d / 2, d, d);
+        }
+        g.dispose();
+        ImageIO.write(img, "png", out);
+    }
+
+    private static java.awt.Shape shape(Tile t, int px, int py, int scale) {
+        Path2D.Float shape = new Path2D.Float();
+        switch (t.tileSpaceType) {
+            case OPEN_NW: tri(shape, px, py, px + scale, py, px, py + scale); break;
+            case OPEN_NE: tri(shape, px, py, px + scale, py, px + scale, py + scale); break;
+            case OPEN_SW: tri(shape, px, py, px + scale, py + scale, px, py + scale); break;
+            case OPEN_SE: tri(shape, px + scale, py, px + scale, py + scale, px, py + scale); break;
+            default: shape.append(new java.awt.Rectangle(px, py, scale, scale), false);
+        }
+        return shape;
+    }
+
+    private static void draw(Graphics2D g, BufferedImage tex, int x, int y, int w, int h) {
+        if (tex == null) {
+            g.setColor(new Color(255, 0, 255));
+            g.fillRect(x, y, w, h);
+        } else {
+            g.drawImage(tex, x, y, w, h, null);
+        }
+    }
+
+    private static java.awt.Paint texturePaint(BufferedImage tex, int scale) {
+        if (tex == null) return new Color(255, 0, 255);
+        return new java.awt.TexturePaint(tex, new java.awt.geom.Rectangle2D.Float(0, 0, scale, scale));
     }
 
     static Color thingColor(Things.Kind kind) {

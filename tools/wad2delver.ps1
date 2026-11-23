@@ -13,7 +13,8 @@
 # (levels\map-select.bin, first in dungeons.dat) is then rebuilt (-NoHub skips this), and each
 # converted map gets a "BACK TO MAP SELECT" portal next to its start (-NoReturn skips this).
 # Monsters and items for one Doom skill are placed as Delver spawners (-Skill easy|medium|hard,
-# default medium; -NoThings leaves them out).
+# default medium; -NoThings leaves them out). Walls, floors and ceilings get Delver textures chosen from
+# the Doom texture names (-NoTextures leaves Delver's defaults).
 #
 # Only PWADs are accepted (never a game's own IWAD). Check each WAD's text file for the author's
 # reuse terms before publishing anything converted from it.
@@ -35,6 +36,7 @@ param(
     [int]$Lights = 3,          # a light every N tiles (0 = none)
     [ValidateSet('easy', 'medium', 'hard')][string]$Skill = 'medium', # which Doom skill's monsters and items
     [switch]$NoThings,         # no monsters or items
+    [switch]$NoTextures,       # Delver's default textures everywhere
     [string]$WriteTestWad,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver"
 )
@@ -87,6 +89,7 @@ $argsList = @(Resolve-FullPath $Wad) + @($Maps | Where-Object { $_ }) + @(
     '--units', $Units, '--samples', $Samples,
     '--threshold', $Threshold.ToString($inv), '--lights', $Lights, '--skill', $Skill)
 if ($NoThings) { $argsList += '--no-things' }
+if ($NoTextures) { $argsList += '--no-textures' }
 if ($PreviewDir) { $argsList += @('--preview-dir', (Resolve-FullPath $PreviewDir)) }
 if ($NoDungeons) { $argsList += '--no-dungeons' }
 if ($NoHub) { $argsList += '--no-hub' }

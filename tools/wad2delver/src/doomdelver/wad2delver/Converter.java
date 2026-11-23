@@ -48,6 +48,8 @@ public final class Converter {
         public int skill = 2;
         /** Place monsters and items (see {@link Things}). */
         public boolean things = true;
+        /** Texture walls, floors and ceilings (see {@link Surfaces}); off = Delver's default textures. */
+        public boolean textures = true;
     }
 
     public static final class Result {
@@ -87,6 +89,15 @@ public final class Converter {
         public int monstersUnreachable, itemsUnreachable;
         /** Thing types with no Delver counterpart (decorations, mostly): type -> count. */
         public TreeMap<Integer, Integer> unmappedThings = new TreeMap<>();
+        /** Textures used, by material: tiles for floors and ceilings, faces for walls. */
+        public TreeMap<String, Integer> floorMaterials = new TreeMap<>(), ceilingMaterials = new TreeMap<>(), wallMaterials = new TreeMap<>();
+        /** Doom texture and flat names that match no rule in {@link Textures} (drawn as stone): name -> uses. */
+        public TreeMap<String, Integer> unknownTextures = new TreeMap<>();
+        public int skyTiles, skyCeilingsRaised, liquidTiles, hurtingTiles, solidTiles;
+        /** Floors in damaging Doom sectors that aren't a liquid, so they don't hurt in Delver. */
+        public int damagingFloorsHarmless;
+        /** Wall faces whose ray found no Doom wall, textured with their sector's usual wall instead. */
+        public int wallFacesByFallback;
         public String notes = "";
     }
 
@@ -250,6 +261,8 @@ public final class Converter {
                 r.unhandledSpecials.merge(l.special, 1, Integer::sum);
             }
         }
+        // Last, because it adds solid tiles (which other steps would take for open ones) and raises sky ceilings.
+        if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r);
         r.level = level;
         return r;
     }
@@ -668,13 +681,7 @@ public final class Converter {
         Set<Integer> allSources = new HashSet<>();
         for (Map.Entry<Integer, List<Integer>> e : sp.teleports.entrySet()) {
             int tag = e.getKey();
-            // Destination: the first type-14 thing standing in a sector with this tag.
-            DoomMap.Thing dest = null;
-            for (DoomMap.Thing t : map.things) {
-                if (t.type != 14) continue;
-                int s = sectorAtPoint(map, t.x, t.y);
-                if (s >= 0 && map.sectors[s].tag == tag) { dest = t; break; }
-            }
+            DoomMap.Thing dest = teleportDest(map, tag);
             if (dest == null) continue;
             int[] dt = tileOf(g, dest.x, dest.y);
             int[] destTile = nearestOpen(ras.tiles, w, h, dt[0], dt[1], null);
@@ -720,6 +727,21 @@ public final class Converter {
             for (int i : e.getValue()) L.teleportTo[i] = dest;
         }
         return L;
+    }
+
+    /**
+     * Where teleport lines with this tag send the player: the thing the line names by ID (maps translated from
+     * Hexen-style specials), or as in Doom the first destination thing standing in a sector with the tag.
+     */
+    static DoomMap.Thing teleportDest(DoomMap map, int tag) {
+        DoomMap.Thing byId = map.teleportDests.get(tag);
+        if (byId != null) return byId;
+        for (DoomMap.Thing t : map.things) {
+            if (!HexenSpecials.TELEPORT_DEST_TYPES.contains(t.type) || t.type == 9001 || t.type == 9013) continue;
+            int s = sectorAtPoint(map, t.x, t.y);
+            if (s >= 0 && map.sectors[s].tag == tag) return t;
+        }
+        return null;
     }
 
     private static int reachCount(DoomMap map, Grid g, Raster ras, Specials sp, int[] floor, DoomMap.Thing start) {
@@ -998,11 +1020,9 @@ public final class Converter {
         if (s0 < 0) return seen;
         Map<Integer, Integer> teleDest = new java.util.HashMap<>();
         for (int tag : sp.teleports.keySet()) {
-            for (DoomMap.Thing t : map.things) {
-                if (t.type != 14) continue;
-                int s = sectorAtPoint(map, t.x, t.y);
-                if (s >= 0 && map.sectors[s].tag == tag) { teleDest.put(tag, s); break; }
-            }
+            DoomMap.Thing t = teleportDest(map, tag);
+            int s = t == null ? -1 : sectorAtPoint(map, t.x, t.y);
+            if (s >= 0) teleDest.put(tag, s);
         }
         ArrayDeque<Integer> queue = new ArrayDeque<>();
         seen[s0] = true;
@@ -1085,7 +1105,7 @@ public final class Converter {
         int w = g.w, h = g.h;
         int skillBit = o.skill <= 1 ? 1 : o.skill >= 3 ? 4 : 2;
         for (DoomMap.Thing t : map.things) {
-            if (Things.MARKERS.contains(t.type)) continue;
+            if (Things.MARKERS.contains(t.type) || Things.editorOnly(t.type)) continue;
             if (Things.KEYS.contains(t.type)) { r.keysSkipped++; continue; }
             if (Things.BONUSES.contains(t.type)) { r.bonusesSkipped++; continue; }
             Things.Mapping m = Things.get(t.type);

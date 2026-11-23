@@ -79,6 +79,16 @@ final class Things {
 
     /** Thing types handled elsewhere (player starts, teleport destinations) or meaningless in single player. */
     static final Set<Integer> MARKERS = new HashSet<>();
+    /**
+     * Editor-only things of ZDoom-based ports, common in UDMF and Hexen-format maps: map spots and teleport
+     * destinations, sound and sector effects, polyobject anchors, slope and camera things. They place
+     * nothing in the world.
+     */
+    static boolean editorOnly(int type) {
+        return (type >= 9000 && type <= 9049) || (type >= 9071 && type <= 9999) || (type >= 1400 && type <= 1411)
+                || (type >= 14001 && type <= 14999) || type == 32000;
+    }
+
     /** Key cards and skulls: locked doors are converted as open doors, so keys are not needed. */
     static final Set<Integer> KEYS = new HashSet<>();
     /** Health and armor bonuses: Doom scatters dozens of these; Delver has no item that small. */

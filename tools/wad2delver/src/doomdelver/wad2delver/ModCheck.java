@@ -68,6 +68,7 @@ public final class ModCheck {
         java.util.Set<String> hubIds = new java.util.HashSet<>();
         failures += gameData.checkModEntities(mod);
         failures += gameData.checkPlayerKit(mod);
+        failures += gameData.checkTextureData(mod);
         for (int i = 0; i < levels.size; i++) {
             Level l = levels.get(i);
             String where = l.generated ? "(generated)" : l.levelFileName;
@@ -122,6 +123,7 @@ public final class ModCheck {
                 }
             }
             failures += gameData.checkSpawns(loaded);
+            failures += gameData.checkTextures(loaded);
             if (teleportAreas > 0 || elevators > 0) {
                 System.out.printf("   %d teleporter tile(s) (all markers exist unless listed), %d lift tile(s)%n", teleportAreas, elevators);
             }
@@ -305,6 +307,7 @@ public final class ModCheck {
             System.out.printf("   %s: %d x %d, %d entities, %d way(s) back to the map selector%n",
                     level.getName(), loaded.width, loaded.height, loaded.entities.size, returns);
             failures += data.checkSpawns(loaded);
+            failures += data.checkTextures(loaded);
         }
         return failures;
     }
@@ -376,6 +379,8 @@ public final class ModCheck {
         com.interrupt.managers.EntityManager entities;
         com.interrupt.managers.MonsterManager monsters;
         com.interrupt.managers.ItemManager items;
+        /** Wall, floor and ceiling texture atlases: the base game's, then each mod's, as the game merges them. */
+        WallAtlases wallAtlases;
         java.util.List<File> mods = new java.util.ArrayList<>();
 
         static GameDataSet load(File mod, java.util.List<File> required) {
@@ -394,7 +399,92 @@ public final class ModCheck {
                 com.interrupt.managers.ItemManager modItems = readMod(com.interrupt.managers.ItemManager.class, m, "data/items.dat");
                 if (modItems != null) d.items.merge(modItems);
             }
+            d.wallAtlases = WallAtlases.load(d.mods);
             return d;
+        }
+
+        /**
+         * The mod's texture atlases load, and its tiles.dat only adds tile data for atlases of its own: the game
+         * replaces a whole atlas's tile data with a mod's, so naming one of Delver's atlases there would wipe
+         * Delver's water and lava for it.
+         */
+        int checkTextureData(File mod) {
+            int failures = 0;
+            for (String p : wallAtlases.problems) {
+                System.out.println("textures: " + p);
+                failures++;
+            }
+            WallAtlases base = WallAtlases.load(java.util.Collections.<File>emptyList());
+            File tiles = new File(mod, "data/tiles.dat");
+            if (tiles.isFile()) {
+                com.badlogic.gdx.utils.JsonValue data = new com.badlogic.gdx.utils.JsonReader().parse(new FileHandle(tiles)).get("tileData");
+                for (com.badlogic.gdx.utils.JsonValue atlas = data == null ? null : data.child; atlas != null; atlas = atlas.next) {
+                    if (base.byName.containsKey(atlas.name)) {
+                        System.out.println("tiles.dat: '" + atlas.name + "' is one of Delver's atlases; this would replace all of its tile data");
+                        failures++;
+                    } else if (!wallAtlases.byName.containsKey(atlas.name)) {
+                        System.out.println("tiles.dat: tile data for an atlas no walltextures.dat defines: " + atlas.name);
+                        failures++;
+                    } else {
+                        for (com.badlogic.gdx.utils.JsonValue t = atlas.child; t != null; t = t.next) {
+                            int index = Integer.parseInt(t.name);
+                            WallAtlases.Atlas a = wallAtlases.get(atlas.name);
+                            for (String key : new String[] {"flowTex", "edgeTex", "flowEdgeTex"}) {
+                                if (t.has(key) && t.getInt(key) >= a.count) {
+                                    System.out.println("tiles.dat: " + atlas.name + " " + index + " " + key + " " + t.getInt(key) + " is outside the atlas");
+                                    failures++;
+                                }
+                            }
+                            if (index >= a.count) {
+                                System.out.println("tiles.dat: " + atlas.name + " " + index + " is outside the atlas");
+                                failures++;
+                            }
+                        }
+                    }
+                }
+            }
+            StringBuilder names = new StringBuilder();
+            for (WallAtlases.Atlas a : wallAtlases.byName.values()) {
+                if (!a.source.equals("base game")) names.append(names.length() == 0 ? "" : ", ").append(a.name).append(" (").append(a.source).append(", ").append(a.count).append(" textures)");
+            }
+            if (names.length() > 0) System.out.println("texture atlases from mods: " + names);
+            return failures;
+        }
+
+        /** Every floor, ceiling and wall texture a level's tiles use exists; sky ceilings come with a sky. */
+        int checkTextures(Level level) {
+            int bad = 0, used = 0, sky = 0;
+            java.util.Set<String> missing = new java.util.TreeSet<>();
+            for (com.interrupt.dungeoneer.tiles.Tile t : level.tiles) {
+                if (t == null) continue;
+                java.util.List<Object[]> refs = new java.util.ArrayList<>();
+                if (!t.renderSolid) {
+                    refs.add(new Object[] {t.floorTexAtlas, t.floorTex});
+                    refs.add(new Object[] {t.ceilTexAtlas, t.ceilTex});
+                    if (Textures.SKY.atlas.equals(t.ceilTexAtlas) && t.ceilTex == Textures.SKY.index) sky++;
+                }
+                for (com.interrupt.helpers.TileEdges dir : new com.interrupt.helpers.TileEdges[] {com.interrupt.helpers.TileEdges.North,
+                        com.interrupt.helpers.TileEdges.South, com.interrupt.helpers.TileEdges.East, com.interrupt.helpers.TileEdges.West}) {
+                    refs.add(new Object[] {t.getWallTexAtlas(dir), t.getWallTex(dir)});
+                    refs.add(new Object[] {t.getWallBottomTexAtlas(dir), t.getWallBottomTex(dir)});
+                }
+                for (Object[] ref : refs) {
+                    used++;
+                    String atlas = (String) ref[0];
+                    int index = ((Byte) ref[1]) & 0xFF;
+                    if (wallAtlases.texture(atlas, index) == null) {
+                        bad++;
+                        missing.add((atlas == null ? "(default)" : atlas) + " " + index);
+                    }
+                }
+            }
+            if (bad > 0) System.out.println("   " + bad + " tile texture reference(s) to textures that don't exist: " + missing);
+            else System.out.println("   textures: all " + used + " tile texture references exist" + (sky > 0 ? ", " + sky + " sky tile(s)" : ""));
+            if (sky > 0 && level.skybox == null) {
+                System.out.println("   sky ceilings but no sky mesh: the sky would be blank");
+                bad++;
+            }
+            return bad;
         }
 
         private static <T> T read(Class<T> type, File mod, String path) {

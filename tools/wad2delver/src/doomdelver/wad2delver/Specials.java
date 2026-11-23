@@ -10,7 +10,8 @@ import java.util.Set;
 
 /**
  * The vanilla Doom line specials the converter acts on, grouped by what they do to the map,
- * plus the floor-height rules (lowest/highest neighbour, stair building) they use.
+ * plus the floor-height rules (lowest/highest neighbour, stair building) they use. Maps in other formats
+ * arrive with their specials already translated to these (see {@link HexenSpecials}).
  */
 final class Specials {
     // Player teleports (the destination is a type-14 thing in a sector with the line's tag).
@@ -26,10 +27,17 @@ final class Specials {
     static final Set<Integer> IGNORED = set(125, 126, 3, 16, 42, 50, 75, 76, 107, 110, 113, 116,
             12, 13, 17, 35, 79, 80, 81, 104, 138, 139);
 
+    // Floor moves only parameterised (Hexen-style) specials have. The numbers are ours, above any Doom
+    // special; the line's amount holds the height or stair step (see HexenSpecials).
+    static final int X_LOWER_BY = 100001, X_RAISE_BY = 100002, X_LOWER_TO_NEAREST = 100003,
+            X_RAISE_TO_HIGHEST = 100004, X_STAIRS = 100005, X_MOVE_TO = 100006;
+
     enum Kind {
         LOWER_TO_LOWEST(true), LOWER_TO_HIGHEST(true), LOWER_TO_8_ABOVE_HIGHEST(true),
         RAISE_TO_LOWEST_CEILING(false), RAISE_TO_NEXT_HIGHER(false), RAISE_24(false), RAISE_512(false),
-        STAIRS_8(true), STAIRS_16(true);
+        STAIRS_8(true), STAIRS_16(true),
+        LOWER_BY(true), RAISE_BY(false), LOWER_TO_NEAREST(true), RAISE_TO_HIGHEST(false), STAIRS(true),
+        MOVE_TO(false);
 
         /**
          * Keep this move even when it doesn't add reachable area: lowering floors open passages and built
@@ -64,6 +72,12 @@ final class Specials {
         FLOOR.put(140, Kind.RAISE_512);
         for (int s : new int[] {7, 8}) FLOOR.put(s, Kind.STAIRS_8);
         for (int s : new int[] {100, 127}) FLOOR.put(s, Kind.STAIRS_16);
+        FLOOR.put(X_LOWER_BY, Kind.LOWER_BY);
+        FLOOR.put(X_RAISE_BY, Kind.RAISE_BY);
+        FLOOR.put(X_LOWER_TO_NEAREST, Kind.LOWER_TO_NEAREST);
+        FLOOR.put(X_RAISE_TO_HIGHEST, Kind.RAISE_TO_HIGHEST);
+        FLOOR.put(X_STAIRS, Kind.STAIRS);
+        FLOOR.put(X_MOVE_TO, Kind.MOVE_TO);
     }
 
     static boolean handled(int special) {
@@ -76,16 +90,24 @@ final class Specials {
         final Kind kind;
         final int tag;
         final int special;
+        /** Height (LOWER_BY, RAISE_BY) or stair step (STAIRS). */
+        final int amount;
+        /** The original parameterised special, for maps not in Doom format. */
+        final String label;
 
-        FloorChange(Kind kind, int tag, int special) {
+        FloorChange(Kind kind, int tag, int special, int amount, String label) {
             this.kind = kind;
             this.tag = tag;
             this.special = special;
+            this.amount = amount;
+            this.label = label;
         }
 
         @Override
         public String toString() {
-            return kind.name().toLowerCase().replace('_', ' ') + " (tag " + tag + ", special " + special + ")";
+            String what = kind.name().toLowerCase().replace('_', ' ');
+            if (kind == Kind.LOWER_BY || kind == Kind.RAISE_BY || kind == Kind.STAIRS || kind == Kind.MOVE_TO) what += " " + amount;
+            return what + " (tag " + tag + ", " + (label != null ? label : "special " + special) + ")";
         }
     }
 
@@ -137,7 +159,9 @@ final class Specials {
             if (EXIT_SWITCH.contains(s)) exitSwitches.add(i);
             if (EXIT_WALK.contains(s)) exitLines.add(i);
             Kind k = FLOOR.get(s);
-            if (k != null && l.tag != 0 && seen.add(k + ":" + l.tag)) floorChanges.add(new FloorChange(k, l.tag, s));
+            if (k != null && l.tag != 0 && seen.add(k + ":" + l.tag + ":" + l.amount)) {
+                floorChanges.add(new FloorChange(k, l.tag, s, l.amount, l.label));
+            }
         }
     }
 
@@ -175,8 +199,8 @@ final class Specials {
     /** Applies a floor change in its final state, returning new floor heights (or null if nothing changes). */
     int[] apply(FloorChange fc, int[] floor, int[] ceil) {
         int[] out = Arrays.copyOf(floor, floor.length);
-        if (fc.kind == Kind.STAIRS_8 || fc.kind == Kind.STAIRS_16) {
-            buildStairs(fc.tag, fc.kind == Kind.STAIRS_8 ? 8 : 16, out);
+        if (fc.kind == Kind.STAIRS_8 || fc.kind == Kind.STAIRS_16 || fc.kind == Kind.STAIRS) {
+            buildStairs(fc.tag, fc.kind == Kind.STAIRS_8 ? 8 : fc.kind == Kind.STAIRS_16 ? 16 : fc.amount, out);
         } else {
             for (int s : sectorsWithTag(fc.tag)) {
                 int t;
@@ -201,6 +225,16 @@ final class Specials {
                         break;
                     }
                     case RAISE_24: t = floor[s] + 24; break;
+                    case LOWER_BY: t = floor[s] - fc.amount; break;
+                    case RAISE_BY: t = floor[s] + fc.amount; break;
+                    case MOVE_TO: t = fc.amount; break;
+                    case LOWER_TO_NEAREST: {
+                        int next = Integer.MIN_VALUE;
+                        for (int x : neighbours[s]) if (floor[x] < floor[s]) next = Math.max(next, floor[x]);
+                        t = next == Integer.MIN_VALUE ? floor[s] : next;
+                        break;
+                    }
+                    case RAISE_TO_HIGHEST: t = Math.max(floor[s], highestFloorAround(s, floor)); break;
                     case RAISE_512: t = floor[s] + 512; break;
                     default: t = floor[s];
                 }
