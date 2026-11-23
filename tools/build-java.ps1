@@ -1,5 +1,6 @@
 # Compiles code-mod sources in java-src\ into mod\DoomDelver\java\ as Java 8 bytecode.
 # Delver ships its own Java 8 JRE with no compiler, so mods must ship precompiled .class files.
+# NOTE: only DelvEdit.exe loads mod classes. The game (delver.exe) never does, so this is for editor playtests only.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
     [string]$ModName = "DoomDelver"

@@ -1,0 +1,229 @@
+package doomdelver.wad2delver;
+
+import com.badlogic.gdx.files.FileHandle;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.serializers.KryoSerializer;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * wad2delver: converts maps from a community PWAD into Delver levels inside a mod.
+ *
+ * usage: wad2delver <file.wad> [MAP ...] [--mod DIR] [--preview-dir DIR] [--no-dungeons] [--no-hub] [--no-return]
+ *                   [--skill easy|medium|hard] [--no-things] [--units N] [--samples N] [--threshold F] [--lights N]
+ *        wad2delver <file.wad> --list
+ *        wad2delver --hub-only [--mod DIR]
+ *
+ * With no MAP names, every map in the WAD is converted. Each map is written to
+ * <mod>/levels/<wad>-<map>.bin and, unless --no-dungeons is given, added to <mod>/data/dungeons.dat.
+ * The map selector hub (levels/map-select.bin, first in dungeons.dat) is then rebuilt unless --no-hub.
+ */
+public final class Main {
+    public static void main(String[] args) throws Exception {
+        if (args.length >= 1 && args[0].equals("--hub-only")) {
+            File mod = new File(args.length >= 3 && args[1].equals("--mod") ? args[2] : "mod/DoomDelver");
+            int doors = HubBuilder.rebuild(mod);
+            System.out.println("Map selector rebuilt: " + new File(mod, HubBuilder.HUB_FILE) + " with " + doors + " map(s) in its menu (data/" + HubBuilder.MENU_FILE + ")");
+            return;
+        }
+        if (args.length < 1) {
+            System.err.println("usage: wad2delver <file.wad> [MAP ...] [--mod DIR] [--preview-dir DIR] [--no-dungeons]");
+            System.err.println("                  [--skill easy|medium|hard] [--no-things] [--units N] [--samples N] [--threshold F] [--lights N]");
+            System.err.println("       wad2delver <file.wad> --list");
+            System.exit(2);
+        }
+
+        Path path = Paths.get(args[0]);
+        if (!Files.isRegularFile(path)) {
+            System.err.println("WAD file not found: " + path.toAbsolutePath());
+            System.exit(2);
+        }
+        // Refuse a game's own data file before anything else is read or validated.
+        if (Wad.peekType(path).equals("IWAD")) {
+            System.err.println("Refusing " + args[0] + ": it is an IWAD (a game's own data file).");
+            System.err.println("wad2delver only converts community-made PWADs whose authors allow reuse.");
+            System.exit(3);
+        }
+        Wad wad = Wad.read(path);
+
+        Converter.Options options = new Converter.Options();
+        File modDir = new File("mod/DoomDelver");
+        File previewDir = null;
+        boolean updateDungeons = true, buildHub = true;
+        List<String> requested = new ArrayList<>();
+        for (int i = 1; i < args.length; i++) {
+            switch (args[i]) {
+                case "--list": System.out.println(wad.mapNames()); return;
+                case "--mod": modDir = new File(args[++i]); break;
+                case "--preview-dir": previewDir = new File(args[++i]); break;
+                case "--no-dungeons": updateDungeons = false; break;
+                case "--no-hub": buildHub = false; break;
+                case "--no-return": options.returnPortal = false; break;
+                case "--units": options.unitsPerTile = Integer.parseInt(args[++i]); break;
+                case "--samples": options.samples = Integer.parseInt(args[++i]); break;
+                case "--threshold": options.openThreshold = Double.parseDouble(args[++i]); break;
+                case "--lights": options.lightSpacing = Integer.parseInt(args[++i]); break;
+                case "--skill": options.skill = parseSkill(args[++i]); break;
+                case "--no-things": options.things = false; break;
+                default:
+                    if (args[i].startsWith("--")) throw new IllegalArgumentException("unknown option " + args[i]);
+                    requested.add(args[i].toUpperCase(Locale.ROOT));
+            }
+        }
+
+        List<String> maps = requested.isEmpty() ? wad.mapNames() : requested;
+        if (maps.isEmpty()) {
+            System.err.println("No maps found in " + path);
+            System.exit(1);
+        }
+
+        String wadBase = slug(path.getFileName().toString().replaceFirst("(?i)\\.wad$", ""));
+        String title = titleFromTextFile(path); // from the WAD's idgames text file, if there is one
+        boolean singleMap = wad.mapNames().size() == 1;
+        File levelsDir = new File(modDir, "levels");
+        levelsDir.mkdirs();
+        if (previewDir != null) previewDir.mkdirs();
+        DungeonList dungeons = updateDungeons ? new DungeonList(new File(modDir, "data/dungeons.dat")) : null;
+
+        System.out.println("Converting " + maps.size() + " map(s) from " + path.getFileName() + ": " + maps);
+        int converted = 0;
+        List<String> failed = new ArrayList<>();
+        for (String mapName : maps) {
+            System.out.println();
+            try {
+                DoomMap map = DoomMap.read(wad, mapName);
+                Converter.Result r = Converter.convert(map, options);
+
+                String fileName = wadBase + "-" + slug(mapName) + ".bin";
+                File out = new File(levelsDir, fileName);
+                KryoSerializer.saveLevel(new FileHandle(out), r.level);
+                int errorsBefore = Offline.errors;
+                Level check = LevelDump.load(out); // read back with the game's own loader
+                if (Offline.errors > errorsBefore || check.entities.size != r.level.entities.size) {
+                    throw new IllegalStateException("level did not read back cleanly: " + check.entities.size + " of "
+                            + r.level.entities.size + " entities");
+                }
+                report(map, r, out, check);
+
+                if (previewDir != null) {
+                    File png = new File(previewDir, wadBase + "-" + slug(mapName) + ".png");
+                    Preview.write(map, r, png);
+                    System.out.println("  preview: " + png);
+                }
+                if (dungeons != null) {
+                    String levelFile = "levels/" + fileName;
+                    String name = title == null
+                            ? path.getFileName().toString().replaceFirst("(?i)\\.wad$", "") + " " + mapName
+                            : (singleMap ? title : title + " " + mapName);
+                    boolean added = dungeons.addIfMissing(name, levelFile);
+                    System.out.println("  dungeons.dat: " + (added ? "added " : "already lists ") + levelFile);
+                }
+                converted++;
+            } catch (Exception ex) {
+                failed.add(mapName);
+                boolean expected = ex instanceof java.io.IOException; // e.g. unsupported map format
+                System.out.println(mapName + ": FAILED - " + (expected ? ex.getMessage() : ex.toString()));
+                if (!expected) {
+                    StackTraceElement[] st = ex.getStackTrace();
+                    for (int k = 0; k < Math.min(6, st.length); k++) System.out.println("      at " + st[k]);
+                }
+            }
+        }
+
+        if (dungeons != null) {
+            dungeons.save();
+            System.out.println();
+            if (buildHub) {
+                int doors = HubBuilder.rebuild(modDir);
+                System.out.println("Map selector rebuilt with " + doors + " map(s) in its menu: " + new File(modDir, HubBuilder.HUB_FILE));
+            }
+            System.out.println("dungeons.dat now lists " + new DungeonList(new File(modDir, "data/dungeons.dat")).size() + " level(s)");
+        }
+        System.out.println("Converted " + converted + " of " + maps.size() + " map(s)" + (failed.isEmpty() ? "" : "; failed: " + failed));
+        if (converted == 0) System.exit(1);
+    }
+
+    private static void report(DoomMap map, Converter.Result r, File out, Level check) {
+        System.out.printf("%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights%n",
+                map.name, map.sectors.length, map.lines.length, r.width, r.height, r.openTiles, r.diagonalTiles,
+                r.slopedTiles, r.doorSectorsOpened, r.lights);
+        System.out.printf("  mechanisms: %d teleporter(s) on %d tile(s), %d lift(s) on %d tile(s), %d exit(s)%n",
+                r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
+        if (!r.floorChangesApplied.isEmpty()) System.out.println("  floor moves applied in final state: " + r.floorChangesApplied);
+        if (!r.floorChangesSkipped.isEmpty()) System.out.println("  floor moves left as-is (no reachability gain): " + r.floorChangesSkipped);
+        if (r.startTileX >= 0) {
+            System.out.printf("  reachable from the start: %d of %d open tiles (%.0f%%)%n",
+                    r.reachableTiles, r.openTiles, 100.0 * r.reachableTiles / Math.max(1, r.openTiles));
+            System.out.printf("  playable vs Doom: %d of %d tiles a Doom player can reach are reachable here (%.0f%%)%n",
+                    r.keptReachableTiles, r.doomReachableTiles, 100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles));
+        }
+        if (!r.blockers.isEmpty()) System.out.println("  where the reachable area stops (reason=edges): " + r.blockers);
+        if (!r.lostSectors.isEmpty()) System.out.println("  " + r.lostSectors.size() + " sector(s) too small to get a tile");
+        if (!r.unhandledSpecials.isEmpty()) System.out.println("  line specials not handled yet (special=count): " + r.unhandledSpecials);
+        if (!r.thingCounts.isEmpty() || !r.unmappedThings.isEmpty()) {
+            StringBuilder kinds = new StringBuilder();
+            for (java.util.Map.Entry<Things.Kind, Integer> e : r.kindCounts.entrySet()) {
+                kinds.append(kinds.length() == 0 ? "" : ", ").append(e.getValue()).append(' ').append(e.getKey().name().toLowerCase(Locale.ROOT));
+            }
+            System.out.println("  things placed: " + (kinds.length() == 0 ? "none" : kinds) + " (Doom name=count: " + r.thingCounts + ")");
+            StringBuilder left = new StringBuilder();
+            if (r.thingsOtherSkill > 0) left.append(", ").append(r.thingsOtherSkill).append(" for other skills");
+            if (r.thingsMultiplayer > 0) left.append(", ").append(r.thingsMultiplayer).append(" multiplayer-only");
+            if (r.keysSkipped > 0) left.append(", ").append(r.keysSkipped).append(" key(s) (doors are open)");
+            if (r.bonusesSkipped > 0) left.append(", ").append(r.bonusesSkipped).append(" health/armor bonus(es)");
+            int unmapped = 0;
+            for (int n : r.unmappedThings.values()) unmapped += n;
+            if (unmapped > 0) left.append(", ").append(unmapped).append(" with no Delver counterpart (type=count: ").append(r.unmappedThings).append(')');
+            if (r.thingsLost > 0) left.append(", ").append(r.thingsLost).append(" with no open tile nearby");
+            if (r.decorationsInTheWay > 0) left.append(", ").append(r.decorationsInTheWay).append(" solid set piece(s) that would block a path");
+            if (left.length() > 0) System.out.println("  things left out: " + left.substring(2));
+            if (r.decorationsNarrowed > 0) System.out.println("  set pieces swapped for a slimmer one in tight spots: " + r.decorationsNarrowed);
+            if (r.monstersUnreachable > 0 || r.itemsUnreachable > 0) {
+                System.out.printf("  outside the reachable area: %d monster(s), %d item(s)%n", r.monstersUnreachable, r.itemsUnreachable);
+            }
+        }
+        if (!r.notes.isEmpty()) System.out.print("  " + r.notes.trim().replace("\n", "\n  ") + "\n");
+        System.out.println("  wrote " + out + " (reloads as " + check.width + " x " + check.height + ")");
+    }
+
+    /** The "Title :" line of the text file next to the WAD (same name, .txt), as idgames uploads have. */
+    static String titleFromTextFile(Path wadPath) {
+        String base = wadPath.getFileName().toString().replaceFirst("(?i)\\.wad$", "");
+        Path dir = wadPath.toAbsolutePath().getParent();
+        if (dir == null) return null;
+        try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+            Path txt = files.filter(p -> p.getFileName().toString().equalsIgnoreCase(base + ".txt")).findFirst().orElse(null);
+            if (txt == null) return null;
+            for (String line : new String(Files.readAllBytes(txt), java.nio.charset.StandardCharsets.ISO_8859_1).split("\\r?\\n")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*Title\\s*:\\s*(.+?)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(line);
+                if (m.matches() && !m.group(1).isEmpty()) return m.group(1);
+            }
+        } catch (java.io.IOException ignored) {
+            // no title; fall back to the file name
+        }
+        return null;
+    }
+
+    /** easy / medium / hard (or 1 / 2 / 3): which Doom skill flags decide the things placed. */
+    static int parseSkill(String s) {
+        switch (s.toLowerCase(Locale.ROOT)) {
+            case "easy": case "1": return 1;
+            case "medium": case "2": return 2;
+            case "hard": case "3": return 3;
+            default: throw new IllegalArgumentException("--skill must be easy, medium or hard, not " + s);
+        }
+    }
+
+    /** Lower-case file-name-safe version of a WAD or map name. */
+    static String slug(String s) {
+        return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_");
+    }
+
+    private Main() {}
+}

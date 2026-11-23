@@ -1,0 +1,1201 @@
+package doomdelver.wad2delver;
+
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.utils.Array;
+import com.interrupt.dungeoneer.editor.EditorMarker;
+import com.interrupt.dungeoneer.entities.Light;
+import com.interrupt.dungeoneer.entities.WarpMarker;
+import com.interrupt.dungeoneer.entities.areas.TeleportArea;
+import com.interrupt.dungeoneer.entities.triggers.Trigger;
+import com.interrupt.dungeoneer.entities.triggers.TriggeredElevator;
+import com.interrupt.dungeoneer.entities.triggers.TriggeredWarp;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.generator.GenInfo;
+import com.interrupt.dungeoneer.tiles.Tile;
+import com.interrupt.dungeoneer.tiles.TileMaterials;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Converts a Doom map into a Delver level.
+ *
+ * Layout: each Delver tile is sampled on an n x n grid; every sample asks "which sector is this point in?".
+ * Mechanisms: teleporters become TeleportAreas + WarpMarkers, lifts become TriggeredElevators with touch
+ * triggers, exits become return warps, and one-time floor moves (lowering floors, built stairs, ...) are
+ * applied in their final state when that makes more of the map reachable.
+ */
+public final class Converter {
+    public static final class Options {
+        /** Doom map units per Delver tile, horizontally and vertically. */
+        public int unitsPerTile = 64;
+        /** Samples per tile edge (n x n samples per tile). */
+        public int samples = 4;
+        /** Fraction of a tile's samples that must be open for it to become an open tile. */
+        public double openThreshold = 0.3;
+        /** Place a static light every N tiles, coloured by the Doom sector's light level. 0 = no lights. */
+        public int lightSpacing = 3;
+        /** Put a "BACK TO MAP SELECT" exit portal next to the player start. */
+        public boolean returnPortal = true;
+        /** Which Doom skill's things to place: 1 = easy (skills 1-2), 2 = medium (3), 3 = hard (4-5). */
+        public int skill = 2;
+        /** Place monsters and items (see {@link Things}). */
+        public boolean things = true;
+    }
+
+    public static final class Result {
+        public Level level;
+        public int width, height;
+        /** Doom coordinates of the grid's top-left corner (inside the one-tile border), and the chosen grid offset. */
+        public int minX, maxY, unitsPerTile, gridOffsetX, gridOffsetY;
+        /** Sector chosen for each tile, or -1 for solid. Indexed x + y * width. */
+        public int[] tileSector;
+        public int openTiles, diagonalTiles, slopedTiles, doorSectorsOpened, lights;
+        public int teleporters, teleportTiles, lifts, liftTiles, exits;
+        public List<String> floorChangesApplied = new ArrayList<>();
+        public List<String> floorChangesSkipped = new ArrayList<>();
+        public List<Integer> lostSectors = new ArrayList<>();
+        public int startTileX = -1, startTileY = -1;
+        public int returnPortalX = -1, returnPortalY = -1;
+        /** Open tiles the player can reach from the start (walking, lifts and teleporters). */
+        public int reachableTiles;
+        /** Per tile: reachable from the start. Indexed x + y * width; null if there is no start. */
+        public boolean[] reachableMask;
+        /** Open tiles in sectors a Doom player could reach, and how many of those are reachable in Delver. */
+        public int doomReachableTiles, keptReachableTiles;
+        /** Per tile: in a sector a Doom player could reach. */
+        public boolean[] doomReachableMask;
+        /** Why the reachable area stops: reason -> number of tile edges blocked for that reason. */
+        public TreeMap<String, Integer> blockers = new TreeMap<>();
+        /** Line special number -> count, for specials this converter does not act on. */
+        public TreeMap<Integer, Integer> unhandledSpecials = new TreeMap<>();
+        /** Placed monsters and items: {x, y, Things.Kind ordinal} in level coordinates. */
+        public List<float[]> things = new ArrayList<>();
+        /** Placed things by Doom name, and by kind. */
+        public TreeMap<String, Integer> thingCounts = new TreeMap<>();
+        public TreeMap<Things.Kind, Integer> kindCounts = new TreeMap<>();
+        public int thingsOtherSkill, thingsMultiplayer, keysSkipped, bonusesSkipped, thingsLost;
+        /** Solid set pieces left out because they would block a path or a mechanism, or swapped for a slimmer one. */
+        public int decorationsInTheWay, decorationsNarrowed;
+        public int monstersUnreachable, itemsUnreachable;
+        /** Thing types with no Delver counterpart (decorations, mostly): type -> count. */
+        public TreeMap<Integer, Integer> unmappedThings = new TreeMap<>();
+        public String notes = "";
+    }
+
+    // Vanilla door specials: manual doors (the door sector is the line's back side)...
+    private static final Set<Integer> MANUAL_DOORS = set(1, 26, 27, 28, 31, 32, 33, 34, 117, 118);
+    // ...and remote doors (the door sector is found by tag).
+    private static final Set<Integer> REMOTE_DOORS = set(2, 4, 29, 46, 61, 63, 86, 90, 99, 103, 105, 106, 108, 109,
+            111, 112, 114, 115, 133, 134, 135, 136, 137);
+
+    private static final double BASE_HEIGHT = -0.5; // Doom height 0 lands on Delver's default floor height
+    // Delver player limits (Player.stepHeight and Player collision height).
+    private static final float STEP_UP = 0.35f;
+    private static final float PLAYER_HEIGHT = 0.65f;
+    /** Tallest step a Doom player can climb, in map units. */
+    private static final int DOOM_STEP = 24;
+
+    /** Grid placement: which Doom area each tile covers. */
+    static final class Grid {
+        int u, n, w, h, minX, maxY;
+    }
+
+    /** The tile layout for one set of sector heights. */
+    static final class Raster {
+        Tile[] tiles;
+        int[] tileSector;
+        int openTiles, diagonalTiles, slopedTiles;
+        boolean[] sectorSeen;
+        int[] sectorTiles;
+    }
+
+    /** Ways to move between tiles other than walking: lifts and teleporters. */
+    static final class Links {
+        float[] liftLow;      // per tile: the lift's lowered floor height, or NaN
+        int[] teleportTo;     // per tile: destination tile, or -1
+        Map<Integer, List<Integer>> liftTiles = new LinkedHashMap<>();         // tag -> tiles
+        Map<Integer, List<Integer>> teleportSources = new LinkedHashMap<>();   // tag -> tiles
+        Map<Integer, int[]> teleportDest = new LinkedHashMap<>();              // tag -> {tile, doom angle}
+    }
+
+    public static Result convert(DoomMap map, Options o) {
+        Result r = new Result();
+        r.unitsPerTile = o.unitsPerTile;
+
+        // 1. Base sector heights. Closed doors are opened so the layout is walkable.
+        int[] floor = new int[map.sectors.length], ceil = new int[map.sectors.length];
+        for (int i = 0; i < map.sectors.length; i++) {
+            floor[i] = map.sectors[i].floor;
+            ceil[i] = map.sectors[i].ceiling;
+        }
+        for (int door : doorSectors(map)) {
+            if (ceil[door] > floor[door]) continue;
+            int lowest = Integer.MAX_VALUE;
+            for (DoomMap.Line l : map.lines) {
+                int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+                if (a == door && b >= 0 && b != door) lowest = Math.min(lowest, map.sectors[b].ceiling);
+                if (b == door && a >= 0 && a != door) lowest = Math.min(lowest, map.sectors[a].ceiling);
+            }
+            if (lowest != Integer.MAX_VALUE && lowest - 4 > floor[door]) {
+                ceil[door] = lowest - 4;
+                r.doorSectorsOpened++;
+            }
+        }
+
+        // 2. Grid placement.
+        Grid g = grid(map, o, r);
+        Specials sp = new Specials(map);
+        DoomMap.Thing start = null;
+        for (DoomMap.Thing t : map.things) {
+            if (t.type == 1) { start = t; break; }
+        }
+
+        // 3. Try each one-time floor move in its final state; keep it if more of the map becomes reachable
+        //    (lowering floors and built stairs are also kept on a tie). Repeat while anything changes.
+        int[] baseFloor = floor;
+        Raster ras = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor));
+        int best = reachCount(map, g, ras, sp, floor, start);
+        Set<Specials.FloorChange> applied = new HashSet<>();
+        for (int pass = 0; pass < 3; pass++) {
+            boolean changed = false;
+            for (Specials.FloorChange fc : sp.floorChanges) {
+                if (applied.contains(fc)) continue;
+                int[] tryFloor = sp.apply(fc, floor, ceil);
+                if (tryFloor == null) continue;
+                Raster tryRas = rasterize(map, g, tryFloor, ceil, o, sp.liftLowFloors(tryFloor));
+                int count = reachCount(map, g, tryRas, sp, tryFloor, start);
+                if (count > best || (count == best && fc.kind.keepOnTie)) {
+                    floor = tryFloor;
+                    ras = tryRas;
+                    best = count;
+                    applied.add(fc);
+                    r.floorChangesApplied.add(fc.toString());
+                    changed = true;
+                }
+            }
+            if (!changed) break;
+        }
+        for (Specials.FloorChange fc : sp.floorChanges) if (!applied.contains(fc)) r.floorChangesSkipped.add(fc.toString());
+
+        // 4. Build the Delver level from the final layout.
+        int w = g.w, h = g.h;
+        Tile[] tiles = ras.tiles;
+        r.tileSector = ras.tileSector;
+        r.openTiles = ras.openTiles;
+        r.diagonalTiles = ras.diagonalTiles;
+        r.slopedTiles = ras.slopedTiles;
+        for (int s = 0; s < map.sectors.length; s++) {
+            if (ras.sectorSeen[s] && ras.sectorTiles[s] == 0) r.lostSectors.add(s);
+        }
+
+        Level level = new Level();
+        level.width = w;
+        level.height = h;
+        level.tiles = tiles;
+        level.tileMaterials = new TileMaterials[w * h];
+        level.entities = new Array<>();
+        level.non_collidable_entities = new Array<>();
+        level.static_entities = new Array<>();
+        level.editorMarkers = new Array<>();
+
+        int[] startTile = startTile(map, g, ras, start);
+        Links links = links(map, g, ras, sp, floor, startTile);
+        boolean[] reserved = new boolean[w * h]; // tiles used by mechanisms; the return portal avoids them
+        addLights(map, ras, level, o, r, w, h);
+        addTeleporters(level, g, ras, links, reserved, r);
+        addLifts(level, g, ras, sp, links, reserved, r);
+        addExits(map, level, g, ras, sp, reserved, r);
+
+        if (startTile != null) {
+            EditorMarker m = new EditorMarker(GenInfo.Markers.playerStart, startTile[0], startTile[1]);
+            m.rot = Math.floorMod(90 - start.angle, 360);
+            level.editorMarkers.add(m);
+            r.startTileX = startTile[0];
+            r.startTileY = startTile[1];
+            if (o.returnPortal) addReturnPortal(level, tiles, reserved, w, h, startTile[0], startTile[1], start.angle, r);
+
+            r.reachableMask = reachable(tiles, w, h, startTile[0], startTile[1], links);
+            for (boolean b : r.reachableMask) if (b) r.reachableTiles++;
+            classifyBlockers(r, tiles, w, h, links);
+
+            // Compare with what a Doom player could reach in the original map: as built, with the floor moves
+            // applied here, or with every floor move triggered.
+            boolean[] doomSectors = doomReachableSectors(map, sp, floor, ceil, sp.liftLowFloors(floor), start);
+            for (int[] f : new int[][] {baseFloor, sp.applyAll(baseFloor, ceil)}) {
+                boolean[] more = doomReachableSectors(map, sp, f, ceil, sp.liftLowFloors(f), start);
+                for (int s = 0; s < more.length; s++) doomSectors[s] |= more[s];
+            }
+            r.doomReachableMask = new boolean[w * h];
+            for (int i = 0; i < w * h; i++) {
+                if (tiles[i] == null || ras.tileSector[i] < 0 || !doomSectors[ras.tileSector[i]]) continue;
+                r.doomReachableMask[i] = true;
+                r.doomReachableTiles++;
+                if (r.reachableMask[i]) r.keptReachableTiles++;
+            }
+        } else {
+            r.notes += "No player 1 start (thing type 1) in this map.\n";
+        }
+        if (o.things) addThings(map, g, ras, level, o, r, reserved);
+
+        for (DoomMap.Line l : map.lines) {
+            if (l.special != 0 && !MANUAL_DOORS.contains(l.special) && !REMOTE_DOORS.contains(l.special) && !Specials.handled(l.special)) {
+                r.unhandledSpecials.merge(l.special, 1, Integer::sum);
+            }
+        }
+        r.level = level;
+        return r;
+    }
+
+    // ---------------------------------------------------------------- grid and rasterization
+
+    private static Grid grid(DoomMap map, Options o, Result r) {
+        Grid g = new Grid();
+        g.u = o.unitsPerTile;
+        g.n = o.samples;
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        for (DoomMap.Line l : map.lines) {
+            for (int v : new int[] {l.v1, l.v2}) {
+                minX = Math.min(minX, map.vx[v]);
+                maxX = Math.max(maxX, map.vx[v]);
+                minY = Math.min(minY, map.vy[v]);
+                maxY = Math.max(maxY, map.vy[v]);
+            }
+        }
+        // Slide the grid so tile edges line up with as many straight walls as possible.
+        int[] offset = bestGridOffset(map, g.u);
+        minX = minX - Math.floorMod(minX - offset[0], g.u);
+        maxY = maxY + Math.floorMod(offset[1] - maxY, g.u);
+        g.w = (int) Math.ceil((maxX - minX) / (double) g.u) + 2;
+        g.h = (int) Math.ceil((maxY - minY) / (double) g.u) + 2;
+        g.minX = minX;
+        g.maxY = maxY;
+        r.gridOffsetX = offset[0];
+        r.gridOffsetY = offset[1];
+        r.width = g.w;
+        r.height = g.h;
+        r.minX = minX;
+        r.maxY = maxY;
+        return g;
+    }
+
+    /** Tile containing a Doom map point. */
+    static int[] tileOf(Grid g, double x, double y) {
+        return new int[] {(int) Math.floor((x - g.minX) / g.u) + 1, (int) Math.floor((g.maxY - y) / g.u) + 1};
+    }
+
+    static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o) {
+        return rasterize(map, g, floor, ceil, o, null);
+    }
+
+    /**
+     * @param openFloor per sector, the lowest floor it can reach (lifts) for deciding whether it is open;
+     *                  tiles still get their resting floor height. Null = use floor.
+     */
+    static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o, int[] openFloor) {
+        int u = g.u, n = g.n, w = g.w, h = g.h, minX = g.minX, maxY = g.maxY;
+        if (openFloor == null) openFloor = floor;
+        Raster ras = new Raster();
+        Tile[] tiles = new Tile[w * h];
+        int[] tileSector = new int[w * h];
+        Arrays.fill(tileSector, -1);
+        ras.sectorTiles = new int[map.sectors.length];
+        ras.sectorSeen = new boolean[map.sectors.length];
+        boolean[] stairLike = new boolean[w * h];
+        int[] tileMinFloor = new int[w * h], tileMaxFloor = new int[w * h];
+
+        int[][] grid = new int[n][n]; // [sx][sy] sector index, -1 = solid/outside
+        int[] counts = new int[map.sectors.length];
+        // Lift sectors: tile -> sample count, so lifts too thin for a tile of their own can claim one.
+        Map<Integer, Map<Integer, Integer>> liftSamples = new java.util.HashMap<>();
+        for (int ty = 0; ty < h; ty++) {
+            double[][] rowCross = new double[n][];
+            int[][] rowLines = new int[n][];
+            for (int sy = 0; sy < n; sy++) {
+                double py = maxY - (ty - 1) * (double) u - (sy + 0.5) * u / n - 0.0173;
+                scanline(map, py, sy, rowCross, rowLines);
+            }
+            for (int tx = 0; tx < w; tx++) {
+                int open = 0;
+                for (int sx = 0; sx < n; sx++) {
+                    double px = minX + (tx - 1) * (double) u + (sx + 0.5) * u / n + 0.0131;
+                    for (int sy = 0; sy < n; sy++) {
+                        int s = sectorAt(map, px, 0, rowCross[sy], rowLines[sy], maxY - (ty - 1) * (double) u - (sy + 0.5) * u / n - 0.0173);
+                        if (s >= 0 && ceil[s] > Math.min(floor[s], openFloor[s])) {
+                            grid[sx][sy] = s;
+                            ras.sectorSeen[s] = true;
+                            open++;
+                            if (openFloor[s] < floor[s]) liftSamples.computeIfAbsent(s, k -> new java.util.HashMap<>()).merge(tx + ty * w, 1, Integer::sum);
+                        } else {
+                            grid[sx][sy] = -1;
+                        }
+                    }
+                }
+                if (open == 0) continue;
+
+                double frac = open / (double) (n * n);
+                Tile.TileSpaceType diag = frac <= 0.8 ? diagonal(grid, n) : null;
+                if (diag == null && frac < o.openThreshold) continue;
+
+                // The tile takes the most common open sector among its samples.
+                Arrays.fill(counts, 0);
+                int best = -1;
+                for (int sx = 0; sx < n; sx++) {
+                    for (int sy = 0; sy < n; sy++) {
+                        int s = grid[sx][sy];
+                        if (s >= 0 && ++counts[s] > (best < 0 ? 0 : counts[best])) best = s;
+                    }
+                }
+
+                // Tiles covering a staircase can become ramps: the distinct floor heights of the tile's open
+                // samples must climb in Doom-walkable steps (narrow steps put several in one tile), at most two
+                // tiles of rise in total. Partly open tiles count too (a staircase between walls off the grid).
+                if (diag == null) {
+                    java.util.TreeSet<Integer> heights = new java.util.TreeSet<>();
+                    for (int sx = 0; sx < n; sx++) for (int sy = 0; sy < n; sy++) if (grid[sx][sy] >= 0) heights.add(floor[grid[sx][sy]]);
+                    boolean gentle = true;
+                    Integer prev = null;
+                    for (int f : heights) {
+                        if (prev != null && f - prev > DOOM_STEP) gentle = false;
+                        prev = f;
+                    }
+                    int idx = tx + ty * w;
+                    int fMin = heights.first(), fMax = heights.last();
+                    stairLike[idx] = gentle && fMax > fMin && fMax - fMin <= 2 * u;
+                    tileMinFloor[idx] = fMin;
+                    tileMaxFloor[idx] = fMax;
+                }
+
+                Tile t = new Tile();
+                t.renderSolid = false;
+                t.tileSpaceType = diag != null ? diag : Tile.TileSpaceType.EMPTY;
+                t.floorHeight = (float) (floor[best] / (double) u + BASE_HEIGHT);
+                t.ceilHeight = (float) (ceil[best] / (double) u + BASE_HEIGHT);
+                // A lift resting against its ceiling blocks until it lowers (TriggeredElevator recomputes this).
+                t.blockMotion = t.ceilHeight - t.floorHeight <= 0f;
+                tiles[tx + ty * w] = t;
+                tileSector[tx + ty * w] = best;
+                ras.sectorTiles[best]++;
+                ras.openTiles++;
+                if (diag != null) ras.diagonalTiles++;
+            }
+        }
+
+        // Lifts too thin to win a tile (Doom "lift strips" a player stands half on) claim the tiles they
+        // cover most, so there is always a tile that rises and falls with the lift.
+        for (Map.Entry<Integer, Map<Integer, Integer>> e : liftSamples.entrySet()) {
+            int s = e.getKey();
+            if (ras.sectorTiles[s] > 0) continue;
+            int max = 0;
+            for (int c : e.getValue().values()) max = Math.max(max, c);
+            for (Map.Entry<Integer, Integer> tc : e.getValue().entrySet()) {
+                if (tc.getValue() * 2 < max) continue;
+                int idx = tc.getKey();
+                if (tiles[idx] == null) ras.openTiles++;
+                else {
+                    if (tileSector[idx] >= 0) ras.sectorTiles[tileSector[idx]]--;
+                    if (tiles[idx].tileSpaceType != Tile.TileSpaceType.EMPTY) ras.diagonalTiles--;
+                }
+                Tile t = new Tile();
+                t.renderSolid = false;
+                t.tileSpaceType = Tile.TileSpaceType.EMPTY;
+                t.floorHeight = (float) (floor[s] / (double) u + BASE_HEIGHT);
+                t.ceilHeight = (float) (ceil[s] / (double) u + BASE_HEIGHT);
+                t.blockMotion = t.ceilHeight - t.floorHeight <= 0f;
+                tiles[idx] = t;
+                tileSector[idx] = s;
+                stairLike[idx] = false;
+                ras.sectorTiles[s]++;
+            }
+        }
+
+        // Staircases into ramps: each grid corner takes the average floor of the four samples around it,
+        // so neighbouring tiles share corner heights and ramps join without seams.
+        double d = u / (2.0 * n);
+        int[][] cornerFloors = new int[(w + 1) * (h + 1)][];
+        for (int cy = 0; cy <= h; cy++) {
+            double yC = maxY - (cy - 1) * (double) u;
+            double[][] cross = new double[2][];
+            int[][] ids = new int[2][];
+            double yN = yC + d - 0.0173, yS = yC - d - 0.0173;
+            scanline(map, yN, 0, cross, ids);
+            scanline(map, yS, 1, cross, ids);
+            for (int cx = 0; cx <= w; cx++) {
+                double xC = minX + (cx - 1) * (double) u;
+                int[] f = new int[4];
+                int k = 0;
+                for (int row = 0; row < 2; row++) {
+                    for (double dx : new double[] {-d, d}) {
+                        int s = sectorAt(map, xC + dx + 0.0131, 0, cross[row], ids[row], row == 0 ? yN : yS);
+                        f[k++] = (s >= 0 && ceil[s] > floor[s]) ? floor[s] : Integer.MIN_VALUE;
+                    }
+                }
+                cornerFloors[cx + cy * (w + 1)] = f;
+            }
+        }
+        // Per ramp tile, its four corner heights (Doom units), in the order of the grid corners
+        // (tx,ty), (tx+1,ty), (tx,ty+1), (tx+1,ty+1) = what Tile calls NE, NW, SE, SW (see Tile.getFloorHeight).
+        Map<Integer, double[]> ramp = new LinkedHashMap<>();
+        for (int ty = 0; ty < h; ty++) {
+            for (int tx = 0; tx < w; tx++) {
+                int idx = tx + ty * w;
+                if (!stairLike[idx]) continue;
+                int lo = tileMinFloor[idx] - DOOM_STEP, hi = tileMaxFloor[idx] + DOOM_STEP;
+                int fallback = floor[tileSector[idx]];
+                double[] c = {
+                        cornerFloor(cornerFloors[tx + ty * (w + 1)], lo, hi, fallback),
+                        cornerFloor(cornerFloors[tx + 1 + ty * (w + 1)], lo, hi, fallback),
+                        cornerFloor(cornerFloors[tx + (ty + 1) * (w + 1)], lo, hi, fallback),
+                        cornerFloor(cornerFloors[tx + 1 + (ty + 1) * (w + 1)], lo, hi, fallback)};
+                double top = Math.max(Math.max(c[0], c[1]), Math.max(c[2], c[3]));
+                if (ceil[tileSector[idx]] - top < PLAYER_HEIGHT * u) continue; // no headroom at the top of the ramp
+                ramp.put(idx, c);
+            }
+        }
+        // Make every grid corner a single height so neighbouring tiles join without seams: ramp tiles that
+        // meet at a corner share the average of their values, and a ramp corner next to flat tiles of one
+        // height snaps to it when within a Doom step.
+        int[][] cornerOffsets = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
+        Map<Integer, double[]> cornerSum = new java.util.HashMap<>(); // corner -> {sum, count}
+        for (Map.Entry<Integer, double[]> e : ramp.entrySet()) {
+            int tx = e.getKey() % w, ty = e.getKey() / w;
+            for (int k = 0; k < 4; k++) {
+                int corner = tx + cornerOffsets[k][0] + (ty + cornerOffsets[k][1]) * (w + 1);
+                double[] s = cornerSum.computeIfAbsent(corner, x -> new double[2]);
+                s[0] += e.getValue()[k];
+                s[1]++;
+            }
+        }
+        for (Map.Entry<Integer, double[]> e : ramp.entrySet()) {
+            int idx = e.getKey(), tx = idx % w, ty = idx / w;
+            double[] c = e.getValue();
+            for (int k = 0; k < 4; k++) {
+                int cx = tx + cornerOffsets[k][0], cy = ty + cornerOffsets[k][1];
+                double[] s = cornerSum.get(cx + cy * (w + 1));
+                c[k] = s[0] / s[1];
+                // Flat open tiles around this corner (the up-to-4 tiles that share it).
+                Double flat = null;
+                boolean agree = true;
+                for (int[] off : cornerOffsets) {
+                    int nx = cx - off[0], ny = cy - off[1];
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    int j = nx + ny * w;
+                    if (tiles[j] == null || ramp.containsKey(j) || tiles[j].blockMotion) continue;
+                    double fh = (tiles[j].floorHeight - BASE_HEIGHT) * u;
+                    if (flat == null) flat = fh;
+                    else if (Math.abs(flat - fh) > 0.5) agree = false;
+                }
+                if (flat != null && agree && Math.abs(flat - c[k]) <= DOOM_STEP) c[k] = flat;
+            }
+            Tile t = tiles[idx];
+            float base = t.floorHeight;
+            t.slopeNE = (float) (c[0] / u + BASE_HEIGHT - base);
+            t.slopeNW = (float) (c[1] / u + BASE_HEIGHT - base);
+            t.slopeSE = (float) (c[2] / u + BASE_HEIGHT - base);
+            t.slopeSW = (float) (c[3] / u + BASE_HEIGHT - base);
+            ras.slopedTiles++;
+        }
+        ras.tiles = tiles;
+        ras.tileSector = tileSector;
+        return ras;
+    }
+
+    /**
+     * Picks the x and y grid offsets (multiples of 8, modulo the tile size) that put the most wall length
+     * on tile edges. Vertical lines vote for x offsets, horizontal lines for y offsets, weighted by length;
+     * 45-degree lines vote for both through their endpoints.
+     */
+    private static int[] bestGridOffset(DoomMap map, int u) {
+        int step = Math.max(1, Math.min(8, u / 8));
+        double[] xVotes = new double[u], yVotes = new double[u];
+        for (DoomMap.Line l : map.lines) {
+            int x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+            int dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+            if (dx == 0) xVotes[Math.floorMod(x1, u)] += dy;
+            else if (dy == 0) yVotes[Math.floorMod(y1, u)] += dx;
+            else if (dx == dy) {
+                xVotes[Math.floorMod(x1, u)] += dx * 0.5;
+                xVotes[Math.floorMod(x2, u)] += dx * 0.5;
+                yVotes[Math.floorMod(y1, u)] += dy * 0.5;
+                yVotes[Math.floorMod(y2, u)] += dy * 0.5;
+            }
+        }
+        return new int[] {bestVote(xVotes, step), bestVote(yVotes, step)};
+    }
+
+    private static int bestVote(double[] votes, int step) {
+        int best = 0;
+        double bestScore = -1;
+        for (int o = 0; o < votes.length; o += step) {
+            double score = 0;
+            for (int d = 0; d < step && o + d < votes.length; d++) score += votes[o + d]; // lines within the step snap to it
+            if (score > bestScore) {
+                bestScore = score;
+                best = o;
+            }
+        }
+        return best;
+    }
+
+    /** Collects, for one sample row, the x positions where map lines cross that row (sorted). */
+    private static void scanline(DoomMap map, double py, int row, double[][] crossOut, int[][] linesOut) {
+        int count = 0;
+        double[] xs = new double[map.lines.length];
+        int[] ids = new int[map.lines.length];
+        for (int i = 0; i < map.lines.length; i++) {
+            DoomMap.Line l = map.lines[i];
+            double y1 = map.vy[l.v1], y2 = map.vy[l.v2];
+            if ((y1 > py) == (y2 > py)) continue;
+            double x1 = map.vx[l.v1], x2 = map.vx[l.v2];
+            xs[count] = x1 + (py - y1) * (x2 - x1) / (y2 - y1);
+            ids[count] = i;
+            count++;
+        }
+        Integer[] order = new Integer[count];
+        for (int i = 0; i < count; i++) order[i] = i;
+        final double[] keys = xs;
+        Arrays.sort(order, (a, b) -> Double.compare(keys[a], keys[b]));
+        crossOut[row] = new double[count];
+        linesOut[row] = new int[count];
+        for (int i = 0; i < count; i++) {
+            crossOut[row][i] = xs[order[i]];
+            linesOut[row][i] = ids[order[i]];
+        }
+    }
+
+    /** Sector containing (px, py): the first line crossed going east, and which side of it we are on. */
+    private static int sectorAt(DoomMap map, double px, int unused, double[] cross, int[] lines, double py) {
+        int lo = 0, hi = cross.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (cross[mid] <= px) lo = mid + 1; else hi = mid;
+        }
+        if (lo >= cross.length) return -1;
+        DoomMap.Line l = map.lines[lines[lo]];
+        double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+        double side = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1);
+        // Negative = right of v1->v2 = the line's front side.
+        return side < 0 ? map.sectorOf(l.front) : map.sectorOf(l.back);
+    }
+
+    /** Sector containing one Doom map point (builds a one-off scanline). */
+    static int sectorAtPoint(DoomMap map, double x, double y) {
+        double[][] cross = new double[1][];
+        int[][] ids = new int[1][];
+        double py = y - 0.0173;
+        scanline(map, py, 0, cross, ids);
+        return sectorAt(map, x + 0.0131, 0, cross[0], ids[0], py);
+    }
+
+    /** If the open samples fill one half of the tile split along a diagonal, returns that open half. */
+    private static Tile.TileSpaceType diagonal(int[][] grid, int n) {
+        int nw = 0, nwOpen = 0, se = 0, seOpen = 0, ne = 0, neOpen = 0, sw = 0, swOpen = 0;
+        for (int sx = 0; sx < n; sx++) {
+            for (int sy = 0; sy < n; sy++) {
+                boolean open = grid[sx][sy] >= 0;
+                if (sx + sy < n - 1) { nw++; if (open) nwOpen++; }
+                if (sx + sy > n - 1) { se++; if (open) seOpen++; }
+                if (sx > sy) { ne++; if (open) neOpen++; }
+                if (sx < sy) { sw++; if (open) swOpen++; }
+            }
+        }
+        if (filled(seOpen, se) && empty(nwOpen, nw)) return Tile.TileSpaceType.OPEN_SE;
+        if (filled(nwOpen, nw) && empty(seOpen, se)) return Tile.TileSpaceType.OPEN_NW;
+        if (filled(neOpen, ne) && empty(swOpen, sw)) return Tile.TileSpaceType.OPEN_NE;
+        if (filled(swOpen, sw) && empty(neOpen, ne)) return Tile.TileSpaceType.OPEN_SW;
+        return null;
+    }
+
+    private static boolean filled(int open, int total) {
+        return total > 0 && open >= total * 0.85;
+    }
+
+    private static boolean empty(int open, int total) {
+        return total > 0 && open <= total * 0.15;
+    }
+
+    private static double cornerFloor(int[] samples, int lo, int hi, int fallback) {
+        double sum = 0;
+        int count = 0;
+        for (int f : samples) {
+            if (f == Integer.MIN_VALUE || f < lo || f > hi) continue;
+            sum += f;
+            count++;
+        }
+        return count == 0 ? fallback : sum / count;
+    }
+
+    // ---------------------------------------------------------------- mechanisms
+
+    private static int[] startTile(DoomMap map, Grid g, Raster ras, DoomMap.Thing start) {
+        if (start == null) return null;
+        int[] t = tileOf(g, start.x, start.y);
+        return nearestOpen(ras.tiles, g.w, g.h, t[0], t[1], null);
+    }
+
+    /** Lift tiles (with their lowered height) and teleporter sources/destinations for one layout. */
+    static Links links(DoomMap map, Grid g, Raster ras, Specials sp, int[] floor, int[] startTile) {
+        int w = g.w, h = g.h, u = g.u;
+        Links L = new Links();
+        L.liftLow = new float[w * h];
+        Arrays.fill(L.liftLow, Float.NaN);
+        L.teleportTo = new int[w * h];
+        Arrays.fill(L.teleportTo, -1);
+
+        for (int tag : sp.lifts.keySet()) {
+            List<Integer> tilesOfLift = new ArrayList<>();
+            for (int s : sp.sectorsWithTag(tag)) {
+                int low = sp.lowestFloorAround(s, floor, true);
+                if (low >= floor[s]) continue;
+                float lowH = (float) (low / (double) u + BASE_HEIGHT);
+                for (int i = 0; i < w * h; i++) {
+                    if (ras.tileSector[i] == s && ras.tiles[i].tileSpaceType == Tile.TileSpaceType.EMPTY) {
+                        L.liftLow[i] = lowH;
+                        tilesOfLift.add(i);
+                    }
+                }
+            }
+            if (!tilesOfLift.isEmpty()) L.liftTiles.put(tag, tilesOfLift);
+        }
+
+        Set<Integer> allSources = new HashSet<>();
+        for (Map.Entry<Integer, List<Integer>> e : sp.teleports.entrySet()) {
+            int tag = e.getKey();
+            // Destination: the first type-14 thing standing in a sector with this tag.
+            DoomMap.Thing dest = null;
+            for (DoomMap.Thing t : map.things) {
+                if (t.type != 14) continue;
+                int s = sectorAtPoint(map, t.x, t.y);
+                if (s >= 0 && map.sectors[s].tag == tag) { dest = t; break; }
+            }
+            if (dest == null) continue;
+            int[] dt = tileOf(g, dest.x, dest.y);
+            int[] destTile = nearestOpen(ras.tiles, w, h, dt[0], dt[1], null);
+            if (destTile == null) continue;
+
+            Set<Integer> sources = new HashSet<>();
+            for (int li : e.getValue()) {
+                DoomMap.Line l = map.lines[li];
+                double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+                double len = Math.hypot(x2 - x1, y2 - y1);
+                if (len == 0) continue;
+                double bx = -(y2 - y1) / len, by = (x2 - x1) / len; // unit normal toward the back (left) side
+                int steps = Math.max(1, (int) (len / (u / 8.0)));
+                for (int k = 0; k <= steps; k++) {
+                    double px = x1 + (x2 - x1) * k / steps + bx * u * 0.3;
+                    double py = y1 + (y2 - y1) * k / steps + by * u * 0.3;
+                    int[] t = tileOf(g, px, py);
+                    if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                    if (ras.tiles[t[0] + t[1] * w] != null) sources.add(t[0] + t[1] * w);
+                }
+                // A small pad behind the line becomes a teleporter as a whole.
+                int pad = map.sectorOf(l.back);
+                if (pad >= 0 && ras.sectorTiles[pad] > 0 && ras.sectorTiles[pad] <= 6) {
+                    for (int i = 0; i < w * h; i++) if (ras.tileSector[i] == pad) sources.add(i);
+                }
+            }
+            if (startTile != null) sources.remove(startTile[0] + startTile[1] * w);
+            if (sources.isEmpty()) continue;
+            L.teleportSources.put(tag, new ArrayList<>(sources));
+            L.teleportDest.put(tag, new int[] {destTile[0] + destTile[1] * w, dest.angle});
+            allSources.addAll(sources);
+        }
+        // Destinations must not sit on a teleporter tile, or the player would bounce straight back.
+        for (Map.Entry<Integer, int[]> e : L.teleportDest.entrySet()) {
+            int d = e.getValue()[0];
+            if (allSources.contains(d)) {
+                int[] moved = nearestOpen(ras.tiles, w, h, d % w, d / w, allSources);
+                if (moved != null) e.getValue()[0] = moved[0] + moved[1] * w;
+            }
+        }
+        for (Map.Entry<Integer, List<Integer>> e : L.teleportSources.entrySet()) {
+            int dest = L.teleportDest.get(e.getKey())[0];
+            for (int i : e.getValue()) L.teleportTo[i] = dest;
+        }
+        return L;
+    }
+
+    private static int reachCount(DoomMap map, Grid g, Raster ras, Specials sp, int[] floor, DoomMap.Thing start) {
+        int[] st = startTile(map, g, ras, start);
+        if (st == null) return 0;
+        Links L = links(map, g, ras, sp, floor, st);
+        int c = 0;
+        for (boolean b : reachable(ras.tiles, g.w, g.h, st[0], st[1], L)) if (b) c++;
+        return c;
+    }
+
+    private static void addLights(DoomMap map, Raster ras, Level level, Options o, Result r, int w, int h) {
+        if (o.lightSpacing <= 0) return;
+        int sp = o.lightSpacing;
+        for (int ty = sp / 2; ty < h; ty += sp) {
+            for (int tx = sp / 2; tx < w; tx += sp) {
+                Tile t = ras.tiles[tx + ty * w];
+                int s = ras.tileSector[tx + ty * w];
+                if (t == null || s < 0 || t.tileSpaceType != Tile.TileSpaceType.EMPTY) continue;
+                float k = Math.max(0f, Math.min(1f, (map.sectors[s].light - 64) / 191f));
+                if (k <= 0.05f) continue;
+                // Entity z is world height + 0.5 (the game places the player at floorHeight + 0.5).
+                level.entities.add(HubBuilder.light(tx + 0.5f, ty + 0.5f, Math.min(t.floorHeight + 1.2f, t.ceilHeight + 0.4f),
+                        new Color(0.85f * k, 0.8f * k, 0.75f * k, 1f), sp * 1.4f));
+                r.lights++;
+            }
+        }
+    }
+
+    private static void addTeleporters(Level level, Grid g, Raster ras, Links L, boolean[] reserved, Result r) {
+        int w = g.w;
+        for (Map.Entry<Integer, List<Integer>> e : L.teleportSources.entrySet()) {
+            int tag = e.getKey();
+            int[] dest = L.teleportDest.get(tag);
+            String id = "tele_" + tag;
+            Tile dt = ras.tiles[dest[0]];
+            WarpMarker marker = new WarpMarker();
+            marker.id = id;
+            marker.x = dest[0] % w + 0.5f;
+            marker.y = dest[0] / w + 0.5f;
+            marker.z = dt.floorHeight + 0.5f;
+            marker.rotation.z = dest[1]; // the player faces rotation.z + 90 in Delver's frame, Doom's angle here
+            level.entities.add(marker);
+            for (int i : e.getValue()) {
+                Tile t = ras.tiles[i];
+                TeleportArea area = new TeleportArea();
+                area.x = i % w + 0.5f;
+                area.y = i / w + 0.5f;
+                area.z = t.floorHeight + 0.3f;
+                area.collision.set(0.3f, 0.3f, 1.5f);
+                area.toWarpMarkerId = id;
+                area.preserveOffset = false;
+                area.doTeleportEffect = true;
+                level.entities.add(area);
+                reserved[i] = true;
+                r.teleportTiles++;
+            }
+            r.teleporters++;
+        }
+    }
+
+    private static void addLifts(Level level, Grid g, Raster ras, Specials sp, Links L, boolean[] reserved, Result r) {
+        int w = g.w, h = g.h;
+        for (Map.Entry<Integer, List<Integer>> e : L.liftTiles.entrySet()) {
+            int tag = e.getKey();
+            boolean fast = Boolean.TRUE.equals(sp.lifts.get(tag));
+            String id = "lift_" + tag;
+            float speed = fast ? 0.7f : 0.35f; // Doom lifts move 140 units/s (280 when blazing)
+            float maxTravel = 0, lowest = Float.MAX_VALUE, highest = -Float.MAX_VALUE;
+            Set<Integer> liftSet = new HashSet<>(e.getValue());
+            for (int i : e.getValue()) {
+                Tile t = ras.tiles[i];
+                float low = L.liftLow[i];
+                maxTravel = Math.max(maxTravel, t.floorHeight - low);
+                lowest = Math.min(lowest, low);
+                highest = Math.max(highest, t.floorHeight);
+                TriggeredElevator lift = new TriggeredElevator();
+                lift.id = id;
+                lift.x = i % w + 0.5f;
+                lift.y = i / w + 0.5f;
+                lift.z = t.floorHeight + 0.5f;
+                lift.collision.set(0.45f, 0.45f, 0.6f);
+                lift.moveAmount = low - t.floorHeight;
+                lift.moveSpeed = speed;
+                lift.endWaitTime = 180f; // Doom lifts wait 3 seconds at the bottom
+                lift.returnType = TriggeredElevator.ReturnType.AUTO;
+                lift.elevatorType = TriggeredElevator.ElevatorType.FLOOR;
+                level.entities.add(lift);
+                reserved[i] = true;
+            }
+            // Touch triggers on the lift and the tiles around it start every tile of the lift together.
+            float frames = maxTravel / (speed * 0.1f);
+            float cycle = 2 * frames + 180f;
+            Set<Integer> touch = new HashSet<>(liftSet);
+            for (int i : e.getValue()) {
+                int x = i % w, y = i / w;
+                int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                for (int[] d : dirs) {
+                    int nx = x + d[0], ny = y + d[1];
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    if (ras.tiles[nx + ny * w] != null) touch.add(nx + ny * w);
+                }
+            }
+            for (int i : touch) {
+                Trigger t = new Trigger();
+                t.x = i % w + 0.5f;
+                t.y = i / w + 0.5f;
+                t.z = lowest + 0.3f;
+                t.collision.set(0.45f, 0.45f, (highest - lowest) + 1.5f);
+                t.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
+                t.triggersId = id;
+                t.triggerResets = true;
+                t.triggerResetTime = cycle + 150f;
+                level.entities.add(t);
+            }
+            r.lifts++;
+            r.liftTiles += e.getValue().size();
+        }
+    }
+
+    private static void addExits(DoomMap map, Level level, Grid g, Raster ras, Specials sp, boolean[] reserved, Result r) {
+        int w = g.w, h = g.h, u = g.u;
+        Set<Integer> placed = new HashSet<>();
+        for (int li : sp.exitSwitches) {
+            // A switch: put a "use" box on the tile in front of the switch line.
+            DoomMap.Line l = map.lines[li];
+            double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+            double len = Math.hypot(x2 - x1, y2 - y1);
+            if (len == 0) continue;
+            double fx = (y2 - y1) / len, fy = -(x2 - x1) / len; // unit normal toward the front (right) side
+            int[] t = tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
+            int[] at = nearestOpen(ras.tiles, w, h, t[0], t[1], null);
+            if (at == null || !placed.add(at[0] + at[1] * w)) continue;
+            level.entities.add(exitWarp(at[0], at[1], ras.tiles[at[0] + at[1] * w].floorHeight, Trigger.TriggerType.USE));
+            reserved[at[0] + at[1] * w] = true;
+            r.exits++;
+        }
+        for (int li : sp.exitLines) {
+            // A walk-over exit: touch boxes on every tile the line crosses.
+            DoomMap.Line l = map.lines[li];
+            double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+            int steps = Math.max(1, (int) (Math.hypot(x2 - x1, y2 - y1) / (u / 8.0)));
+            for (int k = 0; k <= steps; k++) {
+                int[] t = tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                int i = t[0] + t[1] * w;
+                if (ras.tiles[i] == null || !placed.add(i)) continue;
+                level.entities.add(exitWarp(t[0], t[1], ras.tiles[i].floorHeight, Trigger.TriggerType.PLAYER_TOUCHED));
+                reserved[i] = true;
+            }
+            r.exits++;
+        }
+    }
+
+    private static TriggeredWarp exitWarp(int x, int y, float floorHeight, Trigger.TriggerType type) {
+        TriggeredWarp warp = HubBuilder.returnWarp(x + 0.5f, y + 0.5f, floorHeight);
+        warp.useVerb = "EXIT TO";
+        warp.triggerType = type;
+        if (type != Trigger.TriggerType.USE) {
+            // Touch triggers need no crosshair pick, so they stay non-solid.
+            warp.isSolid = false;
+            warp.ignorePlayerCollision = false;
+            warp.z = floorHeight + 0.3f;
+            warp.collision.set(0.35f, 0.35f, 1.5f);
+        }
+        return warp;
+    }
+
+    /**
+     * Puts a "BACK TO MAP SELECT" exit warp and sign on an open tile next to the start, preferring the
+     * tile behind the direction the player faces. The sign is turned to be read from the start tile.
+     */
+    static void addReturnPortal(Level level, Tile[] tiles, boolean[] reserved, int w, int h, int sx, int sy, int doomAngle, Result r) {
+        Tile startTile = tiles[sx + sy * w];
+        double a = Math.toRadians(doomAngle);
+        double fx = Math.cos(a), fy = -Math.sin(a); // facing, in tile coordinates (y grows southward)
+        int bestX = -1, bestY = -1;
+        double bestScore = -Double.MAX_VALUE;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) continue;
+                int x = sx + dx, y = sy + dy;
+                if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                Tile t = tiles[x + y * w];
+                if (t == null || t.tileSpaceType != Tile.TileSpaceType.EMPTY || reserved[x + y * w]) continue;
+                if (Math.abs(t.floorHeight - startTile.floorHeight) > STEP_UP) continue;
+                if (t.ceilHeight - t.floorHeight < 1.0f) continue;
+                double score = -(dx * fx + dy * fy) - (dx != 0 && dy != 0 ? 0.3 : 0); // behind, and prefer straight neighbours
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestX = x;
+                    bestY = y;
+                }
+            }
+        }
+        if (bestX < 0) {
+            r.notes += "No room next to the start for a return portal.\n";
+            return;
+        }
+        Tile t = tiles[bestX + bestY * w];
+        level.entities.add(HubBuilder.returnWarp(bestX + 0.5f, bestY + 0.5f, t.floorHeight));
+        int ddx = sx - bestX, ddy = sy - bestY; // direction from the sign toward the start tile
+        int rot = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 90 : 270) : (ddy > 0 ? 0 : 180);
+        level.entities.add(HubBuilder.sign("BACK TO\\nMAP SELECT", bestX + 0.5f, bestY + 0.5f, t.floorHeight + 1.15f, rot,
+                new Color(1f, 0.9f, 0.5f, 1f), 0.7f));
+        level.entities.add(HubBuilder.light(bestX + 0.5f, bestY + 0.5f, t.floorHeight + 1.1f, new Color(1f, 0.85f, 0.5f, 1f), 1.6f));
+        reserved[bestX + bestY * w] = true;
+        r.returnPortalX = bestX;
+        r.returnPortalY = bestY;
+    }
+
+    // ---------------------------------------------------------------- reachability
+
+    /** Floor height at the middle of one tile edge (dx/dy = direction of the neighbour), slopes included. */
+    private static float edgeHeight(Tile t, int dx, int dy) {
+        float ne = t.slopeNE, nw = t.slopeNW, se = t.slopeSE, sw = t.slopeSW; // local (0,0), (1,0), (0,1), (1,1)
+        float s;
+        if (dx == 1) s = (nw + sw) / 2;
+        else if (dx == -1) s = (ne + se) / 2;
+        else if (dy == 1) s = (se + sw) / 2;
+        else s = (ne + nw) / 2;
+        return t.floorHeight + s;
+    }
+
+    private static boolean canStep(Tile a, Tile b, float from, float to) {
+        if (to - from > STEP_UP) return false;
+        if (b.ceilHeight - to < PLAYER_HEIGHT) return false;
+        return Math.min(a.ceilHeight, b.ceilHeight) - Math.max(from, to) >= PLAYER_HEIGHT;
+    }
+
+    /** Flood fill from the start: walking (drops allowed), riding lifts both ways, and teleporting. */
+    static boolean[] reachable(Tile[] tiles, int w, int h, int sx, int sy, Links L) {
+        boolean[] seen = new boolean[w * h];
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        seen[sx + sy * w] = true;
+        queue.add(sx + sy * w);
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            int i = queue.poll();
+            Tile a = tiles[i];
+            if (L != null && L.teleportTo[i] >= 0 && !seen[L.teleportTo[i]]) {
+                seen[L.teleportTo[i]] = true;
+                queue.add(L.teleportTo[i]);
+            }
+            int x = i % w, y = i / w;
+            for (int[] d : dirs) {
+                int nx = x + d[0], ny = y + d[1];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                int j = nx + ny * w;
+                Tile b = tiles[j];
+                if (seen[j] || b == null) continue;
+                float fromEdge = edgeHeight(a, d[0], d[1]), toEdge = edgeHeight(b, -d[0], -d[1]);
+                boolean ok = canStep(a, b, fromEdge, toEdge);
+                if (!ok && L != null) {
+                    float aLow = L.liftLow[i], bLow = L.liftLow[j];
+                    if (!Float.isNaN(aLow)) ok = canStep(a, b, aLow, toEdge) || (!Float.isNaN(bLow) && canStep(a, b, aLow, bLow));
+                    if (!ok && !Float.isNaN(bLow)) ok = canStep(a, b, fromEdge, bLow);
+                }
+                if (!ok) continue;
+                seen[j] = true;
+                queue.add(j);
+            }
+        }
+        return seen;
+    }
+
+    /**
+     * Sectors a Doom player could reach from the start sector: 24-unit steps, a 56-unit-tall player,
+     * impassable lines block, lifts at both heights, and teleport lines crossed from their front side.
+     */
+    private static boolean[] doomReachableSectors(DoomMap map, Specials sp, int[] floor, int[] ceil, int[] liftLow, DoomMap.Thing start) {
+        int n = map.sectors.length;
+        boolean[] seen = new boolean[n];
+        if (start == null) return seen;
+        int s0 = sectorAtPoint(map, start.x, start.y);
+        if (s0 < 0) return seen;
+        Map<Integer, Integer> teleDest = new java.util.HashMap<>();
+        for (int tag : sp.teleports.keySet()) {
+            for (DoomMap.Thing t : map.things) {
+                if (t.type != 14) continue;
+                int s = sectorAtPoint(map, t.x, t.y);
+                if (s >= 0 && map.sectors[s].tag == tag) { teleDest.put(tag, s); break; }
+            }
+        }
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        seen[s0] = true;
+        queue.add(s0);
+        while (!queue.isEmpty()) {
+            int s = queue.poll();
+            for (int li : sp.sectorLines[s]) {
+                DoomMap.Line l = map.lines[li];
+                int front = map.sectorOf(l.front), back = map.sectorOf(l.back);
+                if (Specials.TELEPORT.contains(l.special) && front == s && teleDest.containsKey(l.tag)) {
+                    int d = teleDest.get(l.tag);
+                    if (!seen[d]) { seen[d] = true; queue.add(d); }
+                }
+                if (front < 0 || back < 0 || (l.flags & 1) != 0) continue; // one-sided or impassable
+                int other = front == s ? back : front;
+                if (seen[other] || !doomCanStep(s, other, floor, ceil, liftLow)) continue;
+                seen[other] = true;
+                queue.add(other);
+            }
+        }
+        return seen;
+    }
+
+    private static boolean doomCanStep(int a, int b, int[] floor, int[] ceil, int[] liftLow) {
+        int[] fa = liftLow[a] < floor[a] ? new int[] {floor[a], liftLow[a]} : new int[] {floor[a]};
+        int[] fb = liftLow[b] < floor[b] ? new int[] {floor[b], liftLow[b]} : new int[] {floor[b]};
+        for (int x : fa) {
+            for (int y : fb) {
+                if (y - x <= DOOM_STEP && ceil[b] - y >= 56 && Math.min(ceil[a], ceil[b]) - Math.max(x, y) >= 56) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Classifies every edge from a reachable tile into an unreachable open tile. */
+    private static void classifyBlockers(Result r, Tile[] tiles, int w, int h, Links L) {
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int i = 0; i < w * h; i++) {
+            if (!r.reachableMask[i]) continue;
+            int x = i % w, y = i / w;
+            for (int[] dd : dirs) {
+                int nx = x + dd[0], ny = y + dd[1];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                int j = nx + ny * w;
+                if (tiles[j] == null || r.reachableMask[j]) continue;
+                float rise = edgeHeight(tiles[j], -dd[0], -dd[1]) - edgeHeight(tiles[i], dd[0], dd[1]);
+                String why;
+                if (tiles[j].ceilHeight - tiles[j].floorHeight < PLAYER_HEIGHT) why = "too low to stand in";
+                else if (rise > STEP_UP) why = String.format("step up %3d units", Math.round(rise * r.unitsPerTile / 8f) * 8);
+                else why = "low headroom at edge";
+                r.blockers.merge(why, 1, Integer::sum);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static Set<Integer> doorSectors(DoomMap map) {
+        Set<Integer> tags = new HashSet<>();
+        Set<Integer> doors = new HashSet<>();
+        for (DoomMap.Line l : map.lines) {
+            if (MANUAL_DOORS.contains(l.special) && map.sectorOf(l.back) >= 0) doors.add(map.sectorOf(l.back));
+            if (REMOTE_DOORS.contains(l.special) && l.tag != 0) tags.add(l.tag);
+        }
+        for (int s = 0; s < map.sectors.length; s++) {
+            if (tags.contains(map.sectors[s].tag)) doors.add(s);
+        }
+        return doors;
+    }
+
+    // ---------------------------------------------------------------- things
+
+    /**
+     * Monsters, weapons, ammo, health, armor, power-ups and barrels (see {@link Things}), for one Doom skill.
+     * A thing keeps its exact position unless its tile is a wall or diagonal; then it moves to an open
+     * neighbour, or is dropped if there is none. Positions are kept off walls and ledges so the game's
+     * spawn checks (which test the monster's whole collision box) succeed.
+     */
+    private static void addThings(DoomMap map, Grid g, Raster ras, Level level, Options o, Result r, boolean[] reserved) {
+        int w = g.w, h = g.h;
+        int skillBit = o.skill <= 1 ? 1 : o.skill >= 3 ? 4 : 2;
+        for (DoomMap.Thing t : map.things) {
+            if (Things.MARKERS.contains(t.type)) continue;
+            if (Things.KEYS.contains(t.type)) { r.keysSkipped++; continue; }
+            if (Things.BONUSES.contains(t.type)) { r.bonusesSkipped++; continue; }
+            Things.Mapping m = Things.get(t.type);
+            if (m == null) {
+                r.unmappedThings.merge(t.type, 1, Integer::sum);
+                continue;
+            }
+            if ((t.flags & 16) != 0) { r.thingsMultiplayer++; continue; }
+            if ((t.flags & skillBit) == 0) { r.thingsOtherSkill++; continue; }
+
+            double px = (t.x - g.minX) / (double) g.u + 1, py = (g.maxY - t.y) / (double) g.u + 1;
+            int tx = (int) Math.floor(px), ty = (int) Math.floor(py);
+            if (!standable(ras.tiles, w, h, tx, ty)) {
+                int[] near = nearestOpen(ras.tiles, w, h, tx, ty, null);
+                if (near == null || Math.max(Math.abs(near[0] - tx), Math.abs(near[1] - ty)) > 1) {
+                    r.thingsLost++;
+                    continue;
+                }
+                tx = near[0];
+                ty = near[1];
+                px = tx + 0.5;
+                py = ty + 0.5;
+            }
+            Tile tile = ras.tiles[tx + ty * w];
+            if (m.solid) {
+                // Solid set pieces never go where the player starts or on a lift, teleporter or exit tile.
+                if ((tx == r.startTileX && ty == r.startTileY) || reserved[tx + ty * w]
+                        || (tx == r.returnPortalX && ty == r.returnPortalY)) {
+                    r.decorationsInTheWay++;
+                    continue;
+                }
+                // Wide ones need open space all round, or they would plug a one-tile corridor.
+                if (m.bulky && !roomy(ras.tiles, w, h, tx, ty)) {
+                    if (m.tight == null) {
+                        r.decorationsInTheWay++;
+                        continue;
+                    }
+                    m = m.tight;
+                    r.decorationsNarrowed++;
+                }
+            }
+            px = keepOffWalls(ras.tiles, w, h, tx, ty, px, true);
+            py = keepOffWalls(ras.tiles, w, h, tx, ty, py, false);
+            float z = tile.getFloorHeight((float) px, (float) py) + 0.5f;
+            level.entities.add(m.make((float) px, (float) py, z));
+
+            r.things.add(new float[] {(float) px, (float) py, m.kind.ordinal()});
+            r.thingCounts.merge(m.doomName, 1, Integer::sum);
+            r.kindCounts.merge(m.kind, 1, Integer::sum);
+            if (r.reachableMask != null && !r.reachableMask[tx + ty * w]) {
+                if (m.kind == Things.Kind.MONSTER) r.monstersUnreachable++;
+                else r.itemsUnreachable++;
+            }
+        }
+    }
+
+    /** All eight neighbours can be walked onto from this tile. */
+    private static boolean roomy(Tile[] tiles, int w, int h, int x, int y) {
+        Tile here = tiles[x + y * w];
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if ((dx != 0 || dy != 0) && !walkable(here, tiles, w, h, x + dx, y + dy)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean standable(Tile[] tiles, int w, int h, int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return false;
+        Tile t = tiles[x + y * w];
+        return t != null && !t.blockMotion && t.tileSpaceType == Tile.TileSpaceType.EMPTY;
+    }
+
+    /** Clamps one coordinate inside its tile, away from a side that is a wall or a step too tall to walk. */
+    private static double keepOffWalls(Tile[] tiles, int w, int h, int tx, int ty, double p, boolean xAxis) {
+        final double margin = 0.3, edge = 0.05;
+        Tile here = tiles[tx + ty * w];
+        int base = xAxis ? tx : ty;
+        boolean wallBefore = !walkable(here, tiles, w, h, xAxis ? tx - 1 : tx, xAxis ? ty : ty - 1);
+        boolean wallAfter = !walkable(here, tiles, w, h, xAxis ? tx + 1 : tx, xAxis ? ty : ty + 1);
+        double lo = base + (wallBefore ? margin : edge), hi = base + 1 - (wallAfter ? margin : edge);
+        return Math.max(lo, Math.min(hi, p));
+    }
+
+    private static boolean walkable(Tile from, Tile[] tiles, int w, int h, int x, int y) {
+        if (!standable(tiles, w, h, x, y)) return false;
+        return Math.abs(tiles[x + y * w].floorHeight - from.floorHeight) <= STEP_UP;
+    }
+
+    /** Nearest open, non-diagonal tile to (x, y), skipping tiles in {@code avoid}. */
+    private static int[] nearestOpen(Tile[] tiles, int w, int h, int x, int y, Set<Integer> avoid) {
+        for (int radius = 0; radius < Math.max(w, h); radius++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != radius) continue;
+                    int cx = x + dx, cy = y + dy;
+                    if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
+                    Tile t = tiles[cx + cy * w];
+                    if (t != null && !t.blockMotion && t.tileSpaceType == Tile.TileSpaceType.EMPTY && (avoid == null || !avoid.contains(cx + cy * w))) {
+                        return new int[] {cx, cy};
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Set<Integer> set(Integer... values) {
+        return new HashSet<>(Arrays.asList(values));
+    }
+
+    private Converter() {}
+}

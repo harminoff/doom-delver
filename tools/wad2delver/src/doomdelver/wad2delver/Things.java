@@ -1,0 +1,250 @@
+package doomdelver.wad2delver;
+
+import com.interrupt.dungeoneer.entities.Entity;
+import com.interrupt.dungeoneer.entities.Item;
+import com.interrupt.dungeoneer.entities.ItemSpawner;
+import com.interrupt.dungeoneer.entities.MonsterSpawner;
+import com.interrupt.dungeoneer.entities.Prefab;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What each Doom thing becomes in Delver, using Delver's own content plus the Workshop mods listed in
+ * {@link RequiredMods}:
+ * <ul>
+ *   <li>monsters become a {@link MonsterSpawner}. Most name one of the mod's monsters (theme {@value #MONSTER_THEME}
+ *       in mod/DoomDelver/data/monsters.dat: copies of Delver monsters with stats retuned for a level-1 player,
+ *       since Delver's own sewer, undead and boss monsters start at levels 3, 5 and 7). A few name a monster
+ *       from the Enemy Pack Mod that fits better;</li>
+ *   <li>weapons and ammo become a {@link Prefab} of the mod's guns and ammo stacks (category {@value #CATEGORY}
+ *       in mod/DoomDelver/data/entities.dat, built on Delver's Gun item and drawn with the Guns! mod's art);</li>
+ *   <li>health, armor and power-ups become an {@link ItemSpawner} for a Delver item;</li>
+ *   <li>decorations become a {@link Prefab} of a Delver set piece (rocks, braziers, trees, columns, bones).</li>
+ * </ul>
+ * Spawners and prefabs create the real entity when the level starts, so monsters and random items are
+ * scaled to the player's level by the game itself, and tuning monsters.dat or entities.dat needs no reconversion.
+ */
+final class Things {
+    /** Entity category of the mod's guns and ammo in data/entities.dat. */
+    static final String CATEGORY = "Doom Delver";
+    /** Monster theme of the mod's monsters in data/monsters.dat. */
+    static final String MONSTER_THEME = "DOOMDELVER";
+
+    enum Kind { MONSTER, WEAPON, AMMO, HEALTH, ARMOR, POWERUP, OBSTACLE, DECORATION }
+
+    static final class Mapping {
+        final int type;
+        final String doomName;
+        final Kind kind;
+        final String delver; // short description of the Delver side, for reports and docs
+        private final Factory factory;
+        /** Blocks movement in Delver (set pieces and barrels that stand on the floor). */
+        boolean solid;
+        /**
+         * Too wide for a one-tile corridor: placed only where all eight neighbouring tiles are open, else
+         * {@link #tight} is used instead (or nothing, if that is null).
+         */
+        boolean bulky;
+        Mapping tight;
+
+        Mapping(int type, String doomName, Kind kind, String delver, Factory factory) {
+            this.type = type;
+            this.doomName = doomName;
+            this.kind = kind;
+            this.delver = delver;
+            this.factory = factory;
+        }
+
+        Entity make(float x, float y, float z) {
+            Entity e = factory.make();
+            e.x = x;
+            e.y = y;
+            e.z = z;
+            return e;
+        }
+    }
+
+    interface Factory {
+        Entity make();
+    }
+
+    static {
+        Offline.init(); // entity constructors may touch the game's string table
+    }
+
+    private static final Map<Integer, Mapping> TABLE = new HashMap<>();
+
+    /** Thing types handled elsewhere (player starts, teleport destinations) or meaningless in single player. */
+    static final Set<Integer> MARKERS = new HashSet<>();
+    /** Key cards and skulls: locked doors are converted as open doors, so keys are not needed. */
+    static final Set<Integer> KEYS = new HashSet<>();
+    /** Health and armor bonuses: Doom scatters dozens of these; Delver has no item that small. */
+    static final Set<Integer> BONUSES = new HashSet<>();
+
+    static {
+        for (int t : new int[] {1, 2, 3, 4, 11, 14, 87, 88, 89}) MARKERS.add(t);
+        for (int t : new int[] {5, 6, 13, 38, 39, 40}) KEYS.add(t);
+        BONUSES.add(2014);
+        BONUSES.add(2015);
+
+        // Monsters: the mod's own set in data/monsters.dat (theme DOOMDELVER). Each is a copy of a Delver
+        // monster (the one named here) with stats retuned for a level-1 player; see that file to rebalance.
+        monster(3004, "zombieman", "ZOMBIEMAN", "zombie");
+        monster(9, "shotgun guy", "SHOTGUN GUY", "mage");
+        monster(65, "chaingunner", "CHAINGUNNER", "skeleton mage");
+        monster(84, "SS soldier", "SS SOLDIER", "thief");
+        monster(3001, "imp", "IMP", "goblin");
+        monster(3006, "lost soul", "LOST SOUL", "animated skull");
+        monster(3002, "demon", "DEMON", "spider");
+        monster(3005, "cacodemon", "CACODEMON", "eye");
+        monster(71, "pain elemental", "PAIN ELEMENTAL", "eye");
+        monster(3003, "baron of hell", "BARON", "goblin warrior");
+        monster(66, "revenant", "REVENANT", "skeleton");
+        monster(68, "arachnotron", "ARACHNOTRON", "spider");
+        // From the Enemy Pack Mod (a required mod), used as they are: level-1 monsters with their own stats.
+        workshopMonster(69, "hell knight", "DUNGEON", "ARMORED KNIGHT");
+        workshopMonster(58, "spectre", "CAVE", "GHOSTLY ZOMBIE THUG");  // see-through, like Doom's spectre
+        workshopMonster(67, "mancubus", "DUNGEON", "ZOMBIE THUG");
+        monster(64, "arch-vile", "ARCH-VILE", "skeleton mage");
+        monster(16, "cyberdemon", "CYBERDEMON", "lich");
+        monster(7, "spider mastermind", "SPIDER MASTERMIND", "lich");
+
+        // Weapons and ammo: the mod's guns (entities.dat, category "Doom Delver").
+        prefab(2001, "shotgun", Kind.WEAPON, "Shotgun");
+        prefab(82, "super shotgun", Kind.WEAPON, "Double Shotgun");
+        prefab(2002, "chaingun", Kind.WEAPON, "Chaingun");
+        prefab(2003, "rocket launcher", Kind.WEAPON, "Rocket Launcher");
+        prefab(2004, "plasma rifle", Kind.WEAPON, "Plasma Gun");
+        prefab(2006, "BFG", Kind.WEAPON, "Storm Cannon");
+        prefab(2007, "clip", Kind.AMMO, "Bullets");
+        prefab(2048, "box of bullets", Kind.AMMO, "Box of Bullets");
+        prefab(2008, "shells", Kind.AMMO, "Shells");
+        prefab(2049, "box of shells", Kind.AMMO, "Box of Shells");
+        prefab(2010, "rocket", Kind.AMMO, "Rocket");
+        prefab(2046, "box of rockets", Kind.AMMO, "Box of Rockets");
+        prefab(2047, "cell", Kind.AMMO, "Cell");
+        prefab(17, "cell pack", Kind.AMMO, "Cell Pack");
+        prefab(8, "backpack", Kind.AMMO, "Box of Bullets,Box of Shells"); // a Prefab name list picks one at random
+        item(2005, "chainsaw", Kind.WEAPON, ItemSpawner.ItemType.melee, null, Item.ItemCondition.normal);
+
+        // Health, armor and power-ups: Delver items. Food heals over time; scrolls of health heal at once.
+        item(2011, "stimpack", Kind.HEALTH, ItemSpawner.ItemType.food, null, Item.ItemCondition.normal);
+        item(2012, "medikit", Kind.HEALTH, ItemSpawner.ItemType.food, "Steak", Item.ItemCondition.normal);
+        item(2013, "soulsphere", Kind.HEALTH, ItemSpawner.ItemType.scrolls, "Scroll of Greater Health", Item.ItemCondition.normal);
+        item(83, "megasphere", Kind.HEALTH, ItemSpawner.ItemType.scrolls, "Scroll of Greater Health", Item.ItemCondition.normal);
+        item(2018, "green armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.normal);
+        item(2019, "blue armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.excellent);
+        item(2023, "berserk", Kind.POWERUP, ItemSpawner.ItemType.melee, null, Item.ItemCondition.excellent);
+        item(2022, "invulnerability", Kind.POWERUP, ItemSpawner.ItemType.potions, null, Item.ItemCondition.normal);
+        item(2024, "partial invisibility", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Invisibility", Item.ItemCondition.normal);
+        item(2025, "radiation suit", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Levitate", Item.ItemCondition.normal);
+
+        // Obstacles.
+        Mapping barrel = new Mapping(2035, "barrel", Kind.OBSTACLE, "Breakables/Barrel", () -> new Prefab("Breakables", "Barrel"));
+        barrel.solid = true;
+        put(barrel);
+
+        // Decorations: Delver set pieces. Solid in Doom (lamps, columns, trees, rocks) stays solid here.
+        for (int t : new int[] {85, 86, 2028, 35, 44, 45, 46, 55, 56, 57, 70}) {
+            // Lamps and torches: a lit brazier (0.75 tiles wide), or a glowing crystal (0.4) where space is tight.
+            Mapping m = decoration(t, lightName(t), "Generator", "Temple Brazier", true);
+            m.bulky = true;
+            m.tight = new Mapping(t, lightName(t), Kind.DECORATION, "Lights/Crystal", () -> new Prefab("Lights", "Crystal"));
+            m.tight.solid = true;
+        }
+        decoration(34, "candle", "Clutter", "Candle_1", false);
+        for (int t : new int[] {30, 32, 48}) decoration(t, pillarName(t), "Architecture Meshes", "Large Column", true);
+        for (int t : new int[] {31, 33, 36, 37}) decoration(t, pillarName(t), "Architecture Meshes", "Small Column", true);
+        decoration(54, "big tree", "Misc Meshes", "Tree", true);
+        decoration(43, "burnt tree", "Misc Meshes", "Tree_Pine", true);
+        decoration(47, "stalagmite", "Misc Meshes", "Rock Debris", true).bulky = true; // a tile wide: open areas only
+        for (int t : new int[] {25, 26, 27, 28, 41, 42}) decoration(t, "skull pole or totem", "Misc Meshes", "Obelisk", true);
+        for (int t : new int[] {10, 12, 15, 18, 19, 20, 21, 22, 23}) decoration(t, "corpse", "Clutter", "Skeleton", false);
+        for (int t : new int[] {24, 79, 80, 81}) decoration(t, "pool of blood", "Clutter", "Bones_1,Bones_2", false);
+        decoration(29, "pile of skulls", "Clutter", "Skull", false);
+    }
+
+    private static String lightName(int type) {
+        switch (type) {
+            case 85: return "tall tech lamp";
+            case 86: return "short tech lamp";
+            case 2028: return "floor lamp";
+            case 35: return "candelabra";
+            case 44: case 45: case 46: return "tall torch";
+            case 55: case 56: case 57: return "short torch";
+            default: return "burning barrel";
+        }
+    }
+
+    private static String pillarName(int type) {
+        switch (type) {
+            case 48: return "tech column";
+            case 30: case 32: return "tall pillar";
+            default: return "short pillar";
+        }
+    }
+
+    static Mapping get(int type) {
+        return TABLE.get(type);
+    }
+
+    static Iterable<Mapping> all() {
+        return TABLE.values();
+    }
+
+    private static void monster(int type, String doomName, String name, String looksLike) {
+        put(new Mapping(type, doomName, Kind.MONSTER, MONSTER_THEME + "/" + name + " (a Delver " + looksLike + ")", () -> {
+            MonsterSpawner s = new MonsterSpawner();
+            s.monsterTheme = MONSTER_THEME;
+            s.monsterName = name;
+            s.placeOnFloor = true;
+            // A few placement attempts within this radius, so monsters packed closer than Delver allows still spawn.
+            s.spawnRadius = 0.2f;
+            return s;
+        }));
+    }
+
+    private static void workshopMonster(int type, String doomName, String theme, String name) {
+        put(new Mapping(type, doomName, Kind.MONSTER, theme + "/" + name + " (Enemy Pack Mod)", () -> {
+            MonsterSpawner s = new MonsterSpawner();
+            s.monsterTheme = theme;
+            s.monsterName = name;
+            s.placeOnFloor = true;
+            s.spawnRadius = 0.2f;
+            return s;
+        }));
+    }
+
+    private static Mapping decoration(int type, String doomName, String category, String name, boolean solid) {
+        Mapping m = new Mapping(type, doomName, Kind.DECORATION, category + "/" + name, () -> new Prefab(category, name));
+        m.solid = solid;
+        put(m);
+        return m;
+    }
+
+    private static void prefab(int type, String doomName, Kind kind, String name) {
+        put(new Mapping(type, doomName, kind, CATEGORY + "/" + name, () -> new Prefab(CATEGORY, name)));
+    }
+
+    private static void item(int type, String doomName, Kind kind, ItemSpawner.ItemType itemType, String itemName,
+                             Item.ItemCondition condition) {
+        String desc = (itemName != null ? itemName : "random " + itemType)
+                + (condition != Item.ItemCondition.normal ? " (" + condition + ")" : "");
+        put(new Mapping(type, doomName, kind, desc, () -> {
+            ItemSpawner s = new ItemSpawner();
+            s.itemType = itemType; // also the fallback if itemName is not found
+            s.itemName = itemName;
+            s.itemCondition = condition;
+            return s;
+        }));
+    }
+
+    private static void put(Mapping m) {
+        if (TABLE.put(m.type, m) != null) throw new IllegalStateException("thing type mapped twice: " + m.type);
+    }
+
+    private Things() {}
+}

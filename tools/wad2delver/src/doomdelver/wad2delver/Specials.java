@@ -1,0 +1,247 @@
+package doomdelver.wad2delver;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The vanilla Doom line specials the converter acts on, grouped by what they do to the map,
+ * plus the floor-height rules (lowest/highest neighbour, stair building) they use.
+ */
+final class Specials {
+    // Player teleports (the destination is a type-14 thing in a sector with the line's tag).
+    static final Set<Integer> TELEPORT = set(39, 97);
+    // Lifts: the tagged sector lowers to its lowest neighbour floor, waits, and returns.
+    static final Set<Integer> LIFT = set(10, 21, 62, 88, 120, 121, 122, 123);
+    static final Set<Integer> FAST_LIFT = set(120, 121, 122, 123);
+    // Level exits.
+    static final Set<Integer> EXIT_SWITCH = set(11, 51);
+    static final Set<Integer> EXIT_WALK = set(52, 124);
+    // Specials that need no conversion: monster-only teleports, door closers (doors stay open),
+    // and light changes.
+    static final Set<Integer> IGNORED = set(125, 126, 3, 16, 42, 50, 75, 76, 107, 110, 113, 116,
+            12, 13, 17, 35, 79, 80, 81, 104, 138, 139);
+
+    enum Kind {
+        LOWER_TO_LOWEST(true), LOWER_TO_HIGHEST(true), LOWER_TO_8_ABOVE_HIGHEST(true),
+        RAISE_TO_LOWEST_CEILING(false), RAISE_TO_NEXT_HIGHER(false), RAISE_24(false), RAISE_512(false),
+        STAIRS_8(true), STAIRS_16(true);
+
+        /**
+         * Keep this move even when it doesn't add reachable area: lowering floors open passages and built
+         * stairs are the designed route. Raising floors can seal passages, so they must earn their place.
+         */
+        final boolean keepOnTie;
+
+        Kind(boolean keepOnTie) {
+            this.keepOnTie = keepOnTie;
+        }
+    }
+
+    /** Every floor move applied in its final state, in map order (a Doom player who triggered everything). */
+    int[] applyAll(int[] floor, int[] ceil) {
+        int[] f = floor;
+        for (FloorChange fc : floorChanges) {
+            int[] next = apply(fc, f, ceil);
+            if (next != null) f = next;
+        }
+        return f;
+    }
+
+    static final Map<Integer, Kind> FLOOR = new java.util.HashMap<>();
+
+    static {
+        for (int s : new int[] {23, 37, 38, 60, 82, 84}) FLOOR.put(s, Kind.LOWER_TO_LOWEST);
+        for (int s : new int[] {19, 45, 83, 102}) FLOOR.put(s, Kind.LOWER_TO_HIGHEST);
+        for (int s : new int[] {36, 70, 71, 98}) FLOOR.put(s, Kind.LOWER_TO_8_ABOVE_HIGHEST);
+        for (int s : new int[] {5, 24, 64, 91, 101}) FLOOR.put(s, Kind.RAISE_TO_LOWEST_CEILING);
+        for (int s : new int[] {18, 20, 22, 69, 95, 119, 128, 129, 130, 131, 132}) FLOOR.put(s, Kind.RAISE_TO_NEXT_HIGHER);
+        for (int s : new int[] {58, 59, 92, 93}) FLOOR.put(s, Kind.RAISE_24);
+        FLOOR.put(140, Kind.RAISE_512);
+        for (int s : new int[] {7, 8}) FLOOR.put(s, Kind.STAIRS_8);
+        for (int s : new int[] {100, 127}) FLOOR.put(s, Kind.STAIRS_16);
+    }
+
+    static boolean handled(int special) {
+        return TELEPORT.contains(special) || LIFT.contains(special) || EXIT_SWITCH.contains(special)
+                || EXIT_WALK.contains(special) || IGNORED.contains(special) || FLOOR.containsKey(special);
+    }
+
+    /** One tagged floor move (e.g. "lower tag 5 to lowest neighbour"), tried in its final state. */
+    static final class FloorChange {
+        final Kind kind;
+        final int tag;
+        final int special;
+
+        FloorChange(Kind kind, int tag, int special) {
+            this.kind = kind;
+            this.tag = tag;
+            this.special = special;
+        }
+
+        @Override
+        public String toString() {
+            return kind.name().toLowerCase().replace('_', ' ') + " (tag " + tag + ", special " + special + ")";
+        }
+    }
+
+    final DoomMap map;
+    /** Neighbouring sectors (sharing a two-sided line), per sector. */
+    final int[][] neighbours;
+    /** Lines touching each sector, in map order (for stair building). */
+    final int[][] sectorLines;
+    final List<FloorChange> floorChanges = new ArrayList<>();
+    /** tag -> teleport lines with that tag. */
+    final Map<Integer, List<Integer>> teleports = new LinkedHashMap<>();
+    /** tag -> whether any lift line with that tag is a fast (blazing) lift. */
+    final Map<Integer, Boolean> lifts = new LinkedHashMap<>();
+    final List<Integer> exitSwitches = new ArrayList<>();
+    final List<Integer> exitLines = new ArrayList<>();
+
+    Specials(DoomMap map) {
+        this.map = map;
+        int n = map.sectors.length;
+        List<Set<Integer>> nb = new ArrayList<>();
+        List<List<Integer>> sl = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            nb.add(new HashSet<>());
+            sl.add(new ArrayList<>());
+        }
+        for (int i = 0; i < map.lines.length; i++) {
+            DoomMap.Line l = map.lines[i];
+            int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+            if (a >= 0) sl.get(a).add(i);
+            if (b >= 0 && b != a) sl.get(b).add(i);
+            if (a >= 0 && b >= 0 && a != b) {
+                nb.get(a).add(b);
+                nb.get(b).add(a);
+            }
+        }
+        neighbours = new int[n][];
+        sectorLines = new int[n][];
+        for (int i = 0; i < n; i++) {
+            neighbours[i] = nb.get(i).stream().mapToInt(Integer::intValue).toArray();
+            sectorLines[i] = sl.get(i).stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < map.lines.length; i++) {
+            DoomMap.Line l = map.lines[i];
+            int s = l.special;
+            if (TELEPORT.contains(s) && l.tag != 0) teleports.computeIfAbsent(l.tag, k -> new ArrayList<>()).add(i);
+            if (LIFT.contains(s) && l.tag != 0) lifts.merge(l.tag, FAST_LIFT.contains(s), (x, y) -> x || y);
+            if (EXIT_SWITCH.contains(s)) exitSwitches.add(i);
+            if (EXIT_WALK.contains(s)) exitLines.add(i);
+            Kind k = FLOOR.get(s);
+            if (k != null && l.tag != 0 && seen.add(k + ":" + l.tag)) floorChanges.add(new FloorChange(k, l.tag, s));
+        }
+    }
+
+    /** Per sector: the floor a lift lowers to, or Integer.MAX_VALUE for sectors that aren't lifts. */
+    int[] liftLowFloors(int[] floor) {
+        int[] low = new int[map.sectors.length];
+        Arrays.fill(low, Integer.MAX_VALUE);
+        for (int tag : lifts.keySet()) {
+            for (int s : sectorsWithTag(tag)) {
+                int l = lowestFloorAround(s, floor, true);
+                if (l < floor[s]) low[s] = l;
+            }
+        }
+        return low;
+    }
+
+    List<Integer> sectorsWithTag(int tag) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < map.sectors.length; i++) if (map.sectors[i].tag == tag) out.add(i);
+        return out;
+    }
+
+    int lowestFloorAround(int s, int[] floor, boolean includeSelf) {
+        int v = includeSelf ? floor[s] : Integer.MAX_VALUE;
+        for (int x : neighbours[s]) v = Math.min(v, floor[x]);
+        return v == Integer.MAX_VALUE ? floor[s] : v;
+    }
+
+    int highestFloorAround(int s, int[] floor) {
+        int v = Integer.MIN_VALUE;
+        for (int x : neighbours[s]) v = Math.max(v, floor[x]);
+        return v == Integer.MIN_VALUE ? floor[s] : v;
+    }
+
+    /** Applies a floor change in its final state, returning new floor heights (or null if nothing changes). */
+    int[] apply(FloorChange fc, int[] floor, int[] ceil) {
+        int[] out = Arrays.copyOf(floor, floor.length);
+        if (fc.kind == Kind.STAIRS_8 || fc.kind == Kind.STAIRS_16) {
+            buildStairs(fc.tag, fc.kind == Kind.STAIRS_8 ? 8 : 16, out);
+        } else {
+            for (int s : sectorsWithTag(fc.tag)) {
+                int t;
+                switch (fc.kind) {
+                    case LOWER_TO_LOWEST: t = lowestFloorAround(s, floor, true); break;
+                    case LOWER_TO_HIGHEST: t = highestFloorAround(s, floor); break;
+                    case LOWER_TO_8_ABOVE_HIGHEST: {
+                        int hi = highestFloorAround(s, floor);
+                        t = hi != floor[s] ? hi + 8 : floor[s];
+                        break;
+                    }
+                    case RAISE_TO_LOWEST_CEILING: {
+                        int lo = Integer.MAX_VALUE;
+                        for (int x : neighbours[s]) lo = Math.min(lo, ceil[x]);
+                        t = Math.min(lo == Integer.MAX_VALUE ? ceil[s] : lo, ceil[s]);
+                        break;
+                    }
+                    case RAISE_TO_NEXT_HIGHER: {
+                        int next = Integer.MAX_VALUE;
+                        for (int x : neighbours[s]) if (floor[x] > floor[s]) next = Math.min(next, floor[x]);
+                        t = next == Integer.MAX_VALUE ? floor[s] : next;
+                        break;
+                    }
+                    case RAISE_24: t = floor[s] + 24; break;
+                    case RAISE_512: t = floor[s] + 512; break;
+                    default: t = floor[s];
+                }
+                out[s] = Math.min(t, ceil[s]); // a floor never passes its own ceiling
+            }
+        }
+        return Arrays.equals(out, floor) ? null : out;
+    }
+
+    /** Vanilla EV_BuildStairs, run to completion. */
+    private void buildStairs(int tag, int step, int[] floor) {
+        Set<Integer> built = new HashSet<>();
+        for (int start : sectorsWithTag(tag)) {
+            if (built.contains(start)) continue;
+            int sec = start;
+            String texture = map.sectors[sec].floorFlat;
+            int height = floor[sec] + step;
+            floor[sec] = height;
+            built.add(sec);
+            boolean ok;
+            do {
+                ok = false;
+                for (int li : sectorLines[sec]) {
+                    DoomMap.Line l = map.lines[li];
+                    if (l.back == DoomMap.NO_SIDE || l.front == DoomMap.NO_SIDE) continue;
+                    if (map.sectorOf(l.front) != sec) continue;
+                    int next = map.sectorOf(l.back);
+                    if (!map.sectors[next].floorFlat.equals(texture)) continue;
+                    height += step;
+                    if (built.contains(next)) continue;
+                    floor[next] = height;
+                    built.add(next);
+                    sec = next;
+                    ok = true;
+                    break;
+                }
+            } while (ok);
+        }
+    }
+
+    private static Set<Integer> set(Integer... v) {
+        return new HashSet<>(Arrays.asList(v));
+    }
+}

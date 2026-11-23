@@ -5,5 +5,16 @@
 # Downloaded tools
 /tools/vineflower/
 
+# WAD files are other people's content; never commit them
+*.wad
+*.WAD
+/DOOMS_19.*
+/wads/
+
+# Converter build output
+/tools/wad2delver/build/
+
 # Compiled code-mod classes (built from java-src/ by tools/build-java.ps1)
 /mod/DoomDelver/java/
+/tools/wad2delver/build-importer/
+/mod/DoomDelver/importer/*.jar
