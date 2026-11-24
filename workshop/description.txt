@@ -1,0 +1,54 @@
+[h1]Doom Delver[/h1]
+
+Play Doom maps inside Delver, with Delver's own art, monsters and items.
+
+A new game starts in a gallery. Every map hangs there as a framed picture of its layout: walk into a picture to play that map, and its portal brings you back in front of it.
+
+[h2]What's in it[/h2]
+[list]
+[*]Four community-made Doom maps, converted and ready to play: Revolver, Lakeside, DooMgate Training Camp and Blinded by Fear.
+[*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom game's own. Up to 30 maps, each at easy, medium and hard, chosen in game.
+[*]Doom's mechanisms, rebuilt from Delver's own parts: doors, coloured keys, switches, lifts, teleporters, secrets, crushers, moving platforms, damaging floors and level exits.
+[*]Doom's bestiary on Delver's monsters, with Doom's speeds and attacks: zombiemen shoot, imps throw fireballs, demons rush you.
+[*]A pistol, shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon.
+[*]Lighting that follows each Doom room's brightness, with glowing slime and lava.
+[/list]
+
+[h2]Required[/h2]
+Subscribe to both and switch them on in [b]Manage Mods[/b]:
+[list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=892124048]Guns![/url] for the gun and ammo art.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2806440139]Enemy Pack Mod[/url] for a few of the monsters.
+[/list]
+
+[h2]Importing your own maps[/h2]
+The importer comes with this mod and needs nothing else installed; it runs on Delver's own Java.
+[olist]
+[*]Open the mod's folder: [i]Steam\steamapps\workshop\content\249630\WORKSHOP_ID\importer[/i]
+[*]Double-click [b]Import Maps.bat[/b]. The first time, say yes to the desktop shortcut and you won't need that folder again.
+[*]Drop a .wad file (or a .zip or .pk3 holding one) on the window and press [b]Import maps[/b].
+[*]Start a new game. Your maps hang east of where you start.
+[/olist]
+Classic Doom format, "Doom in Hexen format" and UDMF maps all work. Scripts (ACS), 3D floors and polyobjects are not converted. After this mod updates, press [b]Update all[/b] in the importer to get the improvements in your maps.
+
+Windows is the tested system. Launchers for Linux and macOS are included and untested.
+
+[h2]Good to know[/h2]
+[list]
+[*]Doom's own textures, sounds and music are not used or included. Surfaces get the nearest Delver texture.
+[*]Maps are rebuilt on Delver's tile grid: 64 Doom units to a tile. Thin walls become a tile thick and odd angles become steps.
+[*]Start a [b]new game[/b] after subscribing, and after importing maps.
+[*]It replaces Delver's own dungeon while it is switched on. Switch it off in Manage Mods to play the normal game.
+[/list]
+
+[h2]Credits[/h2]
+The bundled maps are conversions of their authors' work, used under the terms in each map's original text file, which is included unchanged in the mod's [i]credits[/i] folder:
+[list]
+[*]Revolver by Sam Stackhouse (2008)
+[*]Lakeside by Megalyth (2013)
+[*]DooMgate Training Camp by DooMgater (2005)
+[*]Blinded by Fear by Patrik Höglund (2002)
+[/list]
+Gun art is from Guns!, and three monsters from Enemy Pack Mod; neither mod's files are included here. Key cards, bonus pickups, rocket and cell icons and the slime and blood textures are original to this mod.
+
+Doom is a trademark of id Software. This mod is not affiliated with or endorsed by id Software or Bethesda, and contains none of their game data.

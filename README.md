@@ -33,6 +33,7 @@ The game searches `.` (the base game), then each folder in `<Delver>\mods\`, the
 - **Levels and rooms:** edit them with `DelvEdit.exe` in the game folder.
 - **Code: editor only.** The engine can load precompiled `.class` files from `<mod>/java/<package path>/`, but only `DelvEdit.exe` turns that loader on, and only when it is started with the argument `enable-mod-classes=true`. The game itself (`delver.exe`) never does, so players never get Java code mods. Workshop mods have to work with data and assets alone.
 - **Workshop metadata:** `modInfo.json` (`{workshopId, title, image}`) and `modPreview.png` sit at the mod root.
+- **Uploading:** `tools/package-workshop.ps1` makes `dist/DoomDelver`, a clean copy of the mod as committed, and checks it. That folder is what gets uploaded, from DelvEdit's *File > Upload Mod to Workshop*; a working copy can hold things that must not ship. The steps, the page's description and what to test as a subscriber are in `workshop/UPLOAD.md` and `workshop/description.txt`.
 
 ## Converting community maps: `wad2delver` (prototype)
 
