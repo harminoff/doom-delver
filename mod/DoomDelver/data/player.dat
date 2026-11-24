@@ -3,6 +3,9 @@
     "class": "com.interrupt.dungeoneer.entities.Player",
     "maxHp": 8,
     "hp": 8,
+    "stats": { "SPD": 12 },
+    "headBobSpeed": 0.183,
+    "headBobHeight": 1.0,
     "startingInventory": [
         {
             "class": "com.interrupt.dungeoneer.entities.items.Gun",
