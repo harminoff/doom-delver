@@ -113,6 +113,10 @@ public final class Converter {
         public int thinWallTiles, windowTiles, islandTiles;
         /** Tiles of unreachable sectors given to a thin wall or frame that runs across them. */
         public int claimedTiles;
+        /** How many of those were tiles the player could have stood on. */
+        public int claimedStandable;
+        /** Such tiles left to the player after all, because taking them cut something off. */
+        public int claimsRefused;
         /** Tiles given to a thin frame sector (a window's sill and lintel, a beam) that a neighbouring room would have won. */
         public int frameTiles;
         /** Thin walls were left out because keeping them cut off too much of the map. */
@@ -190,6 +194,8 @@ public final class Converter {
         int[] tileSector;
         int openTiles, diagonalTiles, slopedTiles;
         int thinWallTiles, windowTiles, islandTiles, frameTiles, claimedTiles;
+        /** Tiles a thin wall or frame took from a sector the player can stand in (see rasterize). */
+        List<Integer> standable = new ArrayList<>();
         boolean[] sectorSeen;
         int[] sectorTiles;
     }
@@ -287,11 +293,36 @@ public final class Converter {
                 for (int s = 0; s < more.length; s++) claimable[s] |= more[s];
             }
             for (int s = 0; s < claimable.length; s++) claimable[s] = !claimable[s];
-            {
-                Raster claimed = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), thinWalls, claimable);
-                if (claimed.claimedTiles > 0) {
-                    ras = claimed;
-                    r.claimedTiles = claimed.claimedTiles;
+            // Between two places the player can stand, a wall or window costs one of them a tile. Each such
+            // tile is taken on its own, and kept only if the player loses nothing but that tile by it: a
+            // corridor that shares its tiles with a wall stays open, at the price of a gap in that wall.
+            Raster base = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), thinWalls, claimable, 0);
+            Raster all = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), thinWalls, claimable, 2);
+            ras = base;
+            r.claimedTiles = base.claimedTiles;
+            int now = reachCount(map, g, ras, sp, floor, start);
+            for (int idx : all.standable) {
+                Tile oldTile = ras.tiles[idx];
+                int oldSector = ras.tileSector[idx];
+                ras.tiles[idx] = all.tiles[idx];
+                ras.tileSector[idx] = all.tiles[idx] == null ? -1 : all.tileSector[idx];
+                int count = reachCount(map, g, ras, sp, floor, start);
+                if (count >= now - 1) {
+                    now = count;
+                    if (oldSector >= 0) ras.sectorTiles[oldSector]--;
+                    if (ras.tileSector[idx] >= 0) ras.sectorTiles[ras.tileSector[idx]]++;
+                    if (ras.tiles[idx] == null) {
+                        ras.openTiles--;
+                        ras.thinWallTiles++;
+                    } else {
+                        ras.frameTiles++;
+                    }
+                    r.claimedTiles++;
+                    r.claimedStandable++;
+                } else {
+                    ras.tiles[idx] = oldTile;
+                    ras.tileSector[idx] = oldSector;
+                    r.claimsRefused++;
                 }
             }
         }
@@ -485,15 +516,17 @@ public final class Converter {
     }
 
     static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o, int[] openFloor, boolean thinWalls) {
-        return rasterize(map, g, floor, ceil, o, openFloor, thinWalls, null);
+        return rasterize(map, g, floor, ceil, o, openFloor, thinWalls, null, 0);
     }
 
     /**
      * @param claimable per sector, whether a thin wall or frame may take its tiles on sight (see below):
      *                  sectors the player can never stand in. Null = none.
+     * @param anywhere  what may also take a tile of a sector the player can stand in: 0 nothing, 1 a frame,
+     *                  2 a frame or a wall. The caller checks what that costs.
      */
     static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o, int[] openFloor, boolean thinWalls,
-                            boolean[] claimable) {
+                            boolean[] claimable, int anywhere) {
         int u = g.u, n = g.n, w = g.w, h = g.h, minX = g.minX, maxY = g.maxY;
         double v = g.v;
         if (openFloor == null) openFloor = floor;
@@ -601,12 +634,16 @@ public final class Converter {
                 // Thinner still (a 16-unit window wall is a quarter of a tile): a band of thin wall and frame
                 // that runs right across the tile takes it if the tile would otherwise go to a sector the
                 // player can never stand in, such as the strip of sky behind a window. Nothing playable is lost.
-                if (diag == null && force == -1 && claimable != null && majority >= 0 && claimable[majority]) {
+                // Elsewhere it costs the player a tile to stand on, which the caller weighs (see convert).
+                if (diag == null && force == -1 && claimable != null && majority >= 0) {
                     boolean across = false;
                     for (int k = 0; k < n; k++) across |= rowThin[k] == n || colThin[k] == n;
-                    if (across) {
-                        force = frameCount > 0 && frameCount >= thinSolid ? frameBest : -2;
+                    int want = frameCount > 0 && frameCount >= thinSolid ? frameBest : -2;
+                    boolean free = claimable[majority];
+                    if (across && want != majority && (free || anywhere >= (want >= 0 ? 1 : 2))) {
+                        force = want;
                         ras.claimedTiles++;
+                        if (!free) ras.standable.add(tx + ty * w);
                     }
                 }
                 if (force == -2) {
@@ -639,8 +676,16 @@ public final class Converter {
                 // tiles of rise in total. Partly open tiles count too (a staircase between walls off the grid).
                 if (diag == null) {
                     java.util.TreeSet<Integer> heights = new java.util.TreeSet<>();
-                    for (int sx = 0; sx < n; sx++) for (int sy = 0; sy < n; sy++) if (grid[sx][sy] >= 0) heights.add(floor[grid[sx][sy]]);
                     boolean gentle = true;
+                    for (int sx = 0; sx < n; sx++) {
+                        for (int sy = 0; sy < n; sy++) {
+                            if (grid[sx][sy] < 0) continue;
+                            heights.add(floor[grid[sx][sy]]);
+                            // A pool is flat, and so is the walkway beside it: the step between them is a
+                            // bank, not a stair. Sloping it tilts the liquid's surface.
+                            if (Textures.liquid(map.sectors[grid[sx][sy]].floorFlat) != Textures.Liquid.NONE) gentle = false;
+                        }
+                    }
                     Integer prev = null;
                     for (int f : heights) {
                         if (prev != null && f - prev > DOOM_STEP) gentle = false;

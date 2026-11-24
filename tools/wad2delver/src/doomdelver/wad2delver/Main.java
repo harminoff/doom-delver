@@ -177,8 +177,8 @@ public final class Main {
                 r.barrierLines, r.barrierPieces, r.barPanels, r.monstersTeleportIn);
         System.out.printf("  floor moves: %d happen in play on %d tile(s), %d already in their finished state%n",
                 r.liveFloorMoves, r.liveFloorTiles, r.floorMovesPreApplied);
-        System.out.printf("  thin geometry: %d thin-wall tile(s)%s, %d window tile(s), %d frame tile(s), %d taken from unreachable areas, %d small platform(s) or pit(s), %d sky tile(s)%n",
-                r.thinWallTiles, r.thinWallsDropped ? " left out (they cut off too much of the map)" : "", r.windowTiles, r.frameTiles, r.claimedTiles, r.islandTiles, r.skyTiles);
+        System.out.printf("  thin geometry: %d thin-wall tile(s)%s, %d window tile(s), %d frame tile(s), %d taken by walls and windows along the grid (%d of them standable, %d more left alone), %d small platform(s) or pit(s), %d sky tile(s)%n",
+                r.thinWallTiles, r.thinWallsDropped ? " left out (they cut off too much of the map)" : "", r.windowTiles, r.frameTiles, r.claimedTiles, r.claimedStandable, r.claimsRefused, r.islandTiles, r.skyTiles);
         if (!r.floorChangesApplied.isEmpty()) System.out.println("  floor moves kept: " + r.floorChangesApplied);
         if (!r.floorChangesSkipped.isEmpty()) System.out.println("  floor moves left as-is (no reachability gain): " + r.floorChangesSkipped);
         if (r.startTileX >= 0) {
