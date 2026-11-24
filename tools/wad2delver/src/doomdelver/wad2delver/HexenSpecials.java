@@ -93,15 +93,21 @@ final class HexenSpecials {
         l.label = name(special) + " (" + special + ")";
         int tag = args[0];
         switch (special) {
+            // A tagged door keeps how it is set off: a switch (used) or a line to walk over.
             case 11: // Door_Open (tag, speed, lighttag)
-                doom(l, tag == 0 ? 31 : 2, tag);
+                doom(l, tag == 0 ? 31 : use ? 103 : 2, tag);
                 return;
             case 12: case 14: case 202: // Door_Raise, Door_Animated, Generic_Door
-                doom(l, tag == 0 ? 1 : 63, tag);
+                doom(l, tag == 0 ? 1 : use ? 63 : 90, tag);
                 return;
-            case 13: // Door_LockedRaise (tag, speed, delay, lock, lighttag)
-                doom(l, tag == 0 ? 26 : 133, tag);
+            case 13: { // Door_LockedRaise (tag, speed, delay, lock, lighttag)
+                // ZDoom locks 1-3 are the red, blue and yellow cards and 4-6 the skulls; anything else counts as blue.
+                int lock = args.length > 3 ? args[3] : 0;
+                int colour = lock == 1 || lock == 4 ? 2 : lock == 3 || lock == 6 ? 1 : 0; // 0 blue, 1 yellow, 2 red
+                int[] manual = {26, 27, 28}, remote = {133, 137, 135};
+                doom(l, tag == 0 ? manual[colour] : remote[colour], tag);
                 return;
+            }
             case 62: case 63: case 206: case 203: { // Plat_DownWaitUpStay, Plat_DownByValue, ...Lip, Generic_Lift
                 int t = tagOrBack(l, tag);
                 if (t == 0) break;

@@ -42,15 +42,19 @@ are not, so keep the route through your map free of them.
 - Scale: 64 map units = 1 Delver tile. Make corridors at least 64 units wide.
   Details smaller than about 24 units are lost.
 - Walls at 0, 45 or 90 degrees convert cleanly. Other angles become a staircase of tiles.
-- Steps: a Delver player climbs about 22 units. Taller stairs still work when each step is
+- Steps: steps up to 24 units can be climbed, as in Doom. Taller stairs still work when each step is
   narrower than 64 units, because they are turned into ramps.
 - Needed: a player 1 start.
 - Converted:
-  - doors (all of them start open);
+  - doors: closed doors become doors that slide up when you press Use. A door that can't be fitted
+    wall to wall on the tile grid, or isn't at 0 or 90 degrees, is left as an open gap;
+  - columns thinner than a tile, as a column set piece;
+  - windows, thin walls and small platforms, each rounded to a whole tile;
   - lifts (line specials 10, 21, 62, 88, 120-123);
   - teleporters (39 and 97, each with a teleport destination thing);
   - exits (11, 51, 52, 124).
-- One-time floor moves and self-raising stairs are applied in their finished state.
+- One-time floor moves happen when you press their switch (a button) or cross their line.
+  Self-raising stairs are already built when you arrive.
 - Monsters, weapons, ammo, health, armour, power-ups, barrels and most decorations become their
   Delver counterparts.
 - Walls, floors and ceilings get Delver textures chosen by the standard Doom texture names
@@ -59,5 +63,10 @@ are not, so keep the route through your map free of them.
   not used; give walls a standard Doom or OTEX texture of the same kind and they will get the
   matching Delver texture.
 - Nukage, slime and blood hurt only where the sector has a damaging special, as in Doom.
-- Not converted yet: keys and locked doors, crushers, damaging floors that are not a liquid,
+- Keys and locked doors work, but with one kind of key: any key opens any locked door, and you get
+  enough keys for every locked door. Doors worked by a switch or by walking over a line open that
+  way: the switch is a button you press.
+- Lines marked impassable (railings, bars, grates) block you here too. Monsters in a closet with a
+  teleport line appear at its destination when you come near.
+- Not converted yet: crushers, damaging floors that are not a liquid,
   moving platforms, Boom's generalised specials, and ZDoom scripts, 3D floors and polyobjects.

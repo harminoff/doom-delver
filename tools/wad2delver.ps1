@@ -38,6 +38,7 @@ param(
     [ValidateSet('easy', 'medium', 'hard')][string]$Skill = 'medium', # which Doom skill's monsters and items
     [switch]$NoThings,         # no monsters or items
     [switch]$NoTextures,       # Delver's default textures everywhere
+    [switch]$NoFixtures,       # no sliding doors or pillars: doors stay open gaps, thin columns are lost
     [string]$WriteTestWad,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver"
 )
@@ -91,6 +92,7 @@ $argsList = @(Resolve-FullPath $Wad) + @($Maps | Where-Object { $_ }) + @(
     '--threshold', $Threshold.ToString($inv), '--lights', $Lights, '--skill', $Skill)
 if ($NoThings) { $argsList += '--no-things' }
 if ($NoTextures) { $argsList += '--no-textures' }
+if ($NoFixtures) { $argsList += '--no-fixtures' }
 if ($PreviewDir) { $argsList += @('--preview-dir', (Resolve-FullPath $PreviewDir)) }
 if ($NoDungeons) { $argsList += '--no-dungeons' }
 if ($NoHub) { $argsList += '--no-hub' }

@@ -19,6 +19,11 @@ import java.util.Map;
  * closed door, a room with a lift, a hurting nukage pool and an exit switch, a narrow 48-unit corridor off
  * the 64-unit grid, and an open-air room with a teleporter pad that sends the player to the octagon.
  *
+ * South of the hall, behind a blue-key door, is an annex for the things a tile grid can't show: a column
+ * thinner than a tile, a window (a sill too thin for a tile) onto a yard, an alcove behind an impassable
+ * barred line, and a door to the yard that only a switch opens. Off on its own is a sealed closet whose
+ * two imps have a teleport line to the octagon.
+ *
  * The same map is written in each map format the converter reads, and they should all convert alike:
  * MAP01 vanilla Doom, MAP02 a copy (multi-map conversion), MAP03 UDMF with ZDoom (Hexen-style) specials,
  * MAP04 the Hexen binary format, MAP05 UDMF with Doom specials. MAP03 and MAP04 also have a script line,
@@ -40,6 +45,8 @@ public final class TestMap {
     /** Lines that only the Hexen-style formats get (a script). */
     private final Map<Integer, int[]> hexenOnly = new LinkedHashMap<>();
     private int liftSector;
+    /** Sides that show a middle texture (bars) on a two-sided line. */
+    private final java.util.Set<Integer> barSides = new java.util.HashSet<>();
 
     public static void main(String[] args) throws IOException {
         Path out = java.nio.file.Paths.get(args.length > 0 ? args[0] : "testmap.wad");
@@ -50,7 +57,7 @@ public final class TestMap {
     TestMap build() {
         // Hall: outer wall, a free-standing pillar (hole), and the outline of a raised platform.
         int hall = sector(0, 128, 160, "FLOOR4_8", "CEIL3_5");
-        loop(hall, 0, 0, 0, 512, 88, 512, 136, 512, 512, 512, 512, 320, 512, 256, 512, 0);
+        loop(hall, 0, 0, 0, 512, 88, 512, 136, 512, 512, 512, 512, 320, 512, 256, 512, 0, 128, 0, 64, 0);
         loop(hall, 192, 320, 256, 320, 256, 384, 192, 384);       // pillar: counter-clockwise, hall on the right
         loop(hall, 320, 64, 448, 64, 448, 192, 320, 192);          // platform outline, seen from the hall
 
@@ -94,9 +101,36 @@ public final class TestMap {
         int pad = sector(0, 128, 200, "GATE1", "F_SKY1");
         loop(pad, 160, 864, 160, 928, 224, 928, 224, 864);
 
-        // The door sector goes last so its neighbours own the front sides; it is shut (floor == ceiling).
+        // Annex south of the hall, behind a blue-key door.
+        int annex = sector(0, 128, 160, "FLOOR4_8", "CEIL3_5");
+        loop(annex, 0, -320, 0, -192, 0, -64, 64, -64, 128, -64, 384, -64, 384, -320, 320, -320, 256, -320, 120, -320, 96, -320);
+        loop(annex, 200, -200, 224, -200, 224, -176, 200, -176);   // a 24-unit column (a hole), thinner than a tile
+        // An alcove behind bars: the line between it and the annex is impassable and has a middle texture.
+        int alcove = sector(0, 128, 160, "FLAT14", "CEIL3_5");
+        loop(alcove, 384, -320, 384, -64, 512, -64, 512, -320);
+        int bars = line(384, -64, 384, -320);
+        lines.get(bars)[2] |= 1;
+        barSides.add(lines.get(bars)[5]);
+        barSides.add(lines.get(bars)[6]);
+        // A yard south of the annex, seen through a window and reached through a door only a switch opens.
+        int yard = sector(0, 160, 192, "GRASS1", "F_SKY1");
+        loop(yard, 0, -640, 0, -384, 96, -384, 120, -384, 256, -384, 320, -384, 384, -384, 384, -640);
+        int sill = sector(40, 104, 160, "FLAT20", "FLAT20");       // 24 units wide: too thin to win a tile
+        loop(sill, 96, -384, 96, -320, 120, -320, 120, -384);
+        // A sealed closet, connected to nothing, with a teleport line to the octagon across its middle.
+        int closetA = sector(0, 128, 128, "FLOOR7_1", "CEIL5_1");
+        loop(closetA, 576, -256, 576, -128, 640, -128, 640, -256);
+        int closetB = sector(0, 128, 128, "FLOOR7_1", "CEIL5_1");
+        loop(closetB, 640, -256, 640, -128, 704, -128, 704, -256);
+
+        // The door sectors go last so their neighbours own the front sides; they are shut (floor == ceiling).
         int door = sector(64, 64, 160, "FLAT20", "FLAT20");
         loop(door, 1216, 256, 1216, 320, 1280, 320, 1280, 256);
+        int keyDoor = sector(0, 0, 160, "FLAT20", "FLAT20");
+        loop(keyDoor, 64, -64, 64, 0, 128, 0, 128, -64);
+        int switchDoor = sector(0, 0, 160, "FLAT20", "FLAT20");
+        sectors.get(switchDoor)[4] = 12;
+        loop(switchDoor, 256, -384, 256, -320, 320, -320, 320, -384);
 
         // Mechanisms, in Doom form (special, tag) and Hexen form.
         for (int i = 0; i < lines.size(); i++) {
@@ -104,7 +138,10 @@ public final class TestMap {
             if (l[6] >= 0 && sides.get(l[6])[0] == door) mechanism(i, 1, 0, 12, 0, 16, 150, 0, 0, true, true);   // DR door
             if (l[6] >= 0 && sides.get(l[6])[0] == liftSector) mechanism(i, 88, 7, 62, 7, 32, 105, 0, 0, false, true); // WR lift
             if (l[6] >= 0 && sides.get(l[6])[0] == pad) mechanism(i, 97, 10, 70, 5, 0, 0, 0, 0, false, true);    // WR teleport
+            if (l[6] >= 0 && sides.get(l[6])[0] == keyDoor) mechanism(i, 26, 0, 13, 0, 16, 150, 2, 0, true, true); // DR blue-key door
         }
+        mechanism(line(0, -320, 0, -192), 103, 12, 11, 12, 16, 0, 0, 0, true, false);   // S1 switch: open the yard door
+        mechanism(line(640, -128, 640, -256), 97, 10, 70, 5, 0, 0, 0, 0, false, true);  // the closet's way out
         mechanism(line(512, 320, 512, 256), 38, 11, 21, 11, 8, 0, 0, 0, false, false);  // W1 lower platform to lowest
         mechanism(line(1536, 448, 1536, 128), 11, 0, 243, 0, 0, 0, 0, 0, true, false);  // S1 exit switch
         hexenOnly.put(line(0, 1024, 256, 1024), new int[] {80, 1, 0, 0, 0, 0, 1, 0});   // ACS_Execute: no Doom counterpart
@@ -173,7 +210,11 @@ public final class TestMap {
             {1100, 300, 90, 3003, 4, 0},   // baron: hard skill only
             {1000, 200, 0, 3004, 23, 0},   // zombieman: multiplayer only
             {60, 460, 0, 2028, 7, 0},      // floor lamp: a set piece
-            {200, 450, 0, 5, 7, 0},        // blue key card: doors are open, not needed
+            {200, 450, 0, 5, 7, 0},        // blue key card, for the annex door
+            {160, -128, 0, 2014, 7, 0},    // health bonus in the annex
+            {448, -192, 0, 2049, 7, 0},    // box of shells behind the bars
+            {608, -192, 0, 3001, 7, 0},    // two imps shut in the closet
+            {672, -192, 180, 3001, 7, 0},
             {992, 420, 90, 14, 7, 5},      // teleport destination (thing ID 5) in the octagon
             {300, 300, 0, 9001, 7, 0},     // ZDoom map spot: editor-only, places nothing
     };
@@ -211,6 +252,7 @@ public final class TestMap {
     }
 
     private String[] sideTextures(int side) {
+        if (barSides.contains(side)) return new String[] {"BROWN1", "BROWN1", "MIDBARS3"};
         return twoSided(side) ? new String[] {"BROWN1", "BROWN1", "-"} : new String[] {"-", "-", "STARTAN3"};
     }
 
@@ -325,7 +367,7 @@ public final class TestMap {
             b.append("linedef /* ").append(i).append(" */\n{\n  v1 = ").append(l[0]).append(";\n  v2 = ").append(l[1])
              .append(";\n  sidefront = ").append(l[5]).append(";\n");
             if (l[6] >= 0) b.append("  sideback = ").append(l[6]).append(";\n  twosided = true;\n");
-            else b.append("  blocking = true;\n");
+            if (l[6] < 0 || (l[2] & 1) != 0) b.append("  blocking = true;\n");
             if (zdoom) {
                 int[] h = hexenSpecial(i, false);
                 if (h != null) {

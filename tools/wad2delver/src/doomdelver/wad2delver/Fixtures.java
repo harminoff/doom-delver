@@ -1,0 +1,797 @@
+package doomdelver.wad2delver;
+
+import com.interrupt.dungeoneer.entities.Door;
+import com.interrupt.dungeoneer.entities.Prefab;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.tiles.Tile;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Things the tile grid can't show, added as entities: doors and thin columns.
+ *
+ * Doors: the layout is built with every door sector open (see {@link Converter}), so a door is only a gap.
+ * Here each door sector that starts closed gets Delver {@link Door}s that slide up when used. A Delver door
+ * is one tile wide and one tile tall, so a door gets one panel per tile across the passage, linked to open
+ * together, and the ceiling over the panels is lowered to door height (a lintel).
+ *
+ * Columns: a pillar narrower than a tile leaves its tile open and disappears. Each small solid shape
+ * (a closed loop of one-sided lines, or a small closed sector) whose tile came out open gets a Delver
+ * column set piece at its centre.
+ */
+final class Fixtures {
+    /** Height of a Delver door, in tiles. */
+    private static final float DOOR_HEIGHT = 1f;
+    /** Doors wider than this many tiles are left as open gaps. */
+    private static final int MAX_DOOR_TILES = 8;
+    /** How many tiles a row of panels may grow at each end to reach a wall. */
+    private static final int SEAL_REACH = 1;
+    /** Largest solid shape treated as a column, in tiles: anything bigger fills a tile of its own. */
+    private static final double MAX_COLUMN = 0.875;
+    private static final double MIN_COLUMN = 0.1;
+    private static final String COLUMNS = "Architecture Meshes";
+
+    /** One converted door: its Doom sector and the Delver doors (panels) standing in it. */
+    static final class DoorSet {
+        int sector;
+        String id;
+        List<Door> panels = new ArrayList<>();
+    }
+
+    // Doom door lines. Manual ones are used on the door itself; the others open the doors with their tag.
+    private static final int[] MANUAL_PLAIN = {1, 31, 117, 118};
+    private static final int[][] MANUAL_KEY = {{26, 32}, {27, 34}, {28, 33}};         // blue, yellow, red
+    private static final int[][] SWITCH_KEY = {{99, 133}, {136, 137}, {134, 135}};    // blue, yellow, red
+    private static final int[] WALK = {2, 4, 86, 90, 105, 106, 108, 109};
+    private static final int[] SWITCH = {29, 61, 63, 103, 111, 112, 114, 115, 46};    // 46 is shot, not used
+    private static final int[][] KEY_THINGS = {{5, 40}, {6, 39}, {13, 38}};           // card and skull: blue, yellow, red
+    private static final String[] COLOURS = {"blue", "yellow", "red"};
+
+    private static boolean in(int[] set, int v) {
+        for (int x : set) if (x == v) return true;
+        return false;
+    }
+
+    /**
+     * Key doors and doors worked from elsewhere, as in Doom.
+     *
+     * A door with a key line is locked and takes a key. Delver has one kind of key and a door uses one up, so
+     * the three colours become one: each Doom key gives as many Delver keys as there are doors of its colour
+     * (shared out if the map has several keys of that colour). A colour whose key can't be placed where the
+     * player can reach it leaves its doors unlocked.
+     *
+     * A door with no line of its own to use, only switches or walk-over lines elsewhere, can't be opened by
+     * hand: each switch becomes a button on the tile in front of it and each walk-over line a touch trigger
+     * on the tiles it crosses. Once open such a door stays open. If none of a door's triggers is reachable
+     * the door opens by hand after all.
+     */
+    static void addLocksAndSwitches(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, Converter.Options o,
+                                    boolean[] reserved, Converter.Result r, List<DoorSet> doors) {
+        int w = g.w, h = g.h, u = g.u;
+        int skillBit = o.skill <= 1 ? 1 : o.skill >= 3 ? 4 : 2;
+        // What each door sector's lines say about it.
+        Map<Integer, Integer> colour = new HashMap<>();       // sector -> 0..2
+        Set<Integer> byHand = new HashSet<>();
+        Map<Integer, List<DoomMap.Line>> remote = new HashMap<>(); // sector -> its switch and walk-over lines
+        Map<Integer, List<Integer>> byTag = new HashMap<>();
+        for (int s = 0; s < map.sectors.length; s++) {
+            if (map.sectors[s].tag != 0) byTag.computeIfAbsent(map.sectors[s].tag, k -> new ArrayList<>()).add(s);
+        }
+        for (DoomMap.Line l : map.lines) {
+            int back = map.sectorOf(l.back);
+            if (back >= 0 && in(MANUAL_PLAIN, l.special)) byHand.add(back);
+            for (int c = 0; c < 3; c++) {
+                if (back >= 0 && in(MANUAL_KEY[c], l.special)) colour.put(back, c);
+                if (in(SWITCH_KEY[c], l.special)) for (int s : byTag.getOrDefault(l.tag, new ArrayList<>())) colour.put(s, c);
+            }
+            if (l.tag != 0 && (in(WALK, l.special) || in(SWITCH, l.special))) {
+                for (int s : byTag.getOrDefault(l.tag, new ArrayList<>())) remote.computeIfAbsent(s, k -> new ArrayList<>()).add(l);
+            }
+        }
+
+        // Keys.
+        int[] doorsOf = new int[3];
+        for (DoorSet d : doors) if (colour.containsKey(d.sector)) doorsOf[colour.get(d.sector)]++;
+        for (int c = 0; c < 3; c++) {
+            if (doorsOf[c] == 0) continue;
+            List<DoomMap.Thing> keys = new ArrayList<>();
+            List<int[]> tilesAt = new ArrayList<>();
+            for (DoomMap.Thing t : map.things) {
+                if (!in(KEY_THINGS[c], t.type) || (t.flags & 16) != 0 || (t.flags & skillBit) == 0) continue;
+                int[] at = Converter.tileOf(g, t.x, t.y);
+                if (!Converter.standable(ras.tiles, w, h, at[0], at[1])) {
+                    int[] near = Converter.nearestOpen(ras.tiles, w, h, at[0], at[1], null);
+                    if (near == null || Math.max(Math.abs(near[0] - at[0]), Math.abs(near[1] - at[1])) > 1) continue;
+                    at = near;
+                }
+                if (r.reachableMask != null && !r.reachableMask[at[0] + at[1] * w]) continue;
+                keys.add(t);
+                tilesAt.add(at);
+            }
+            if (keys.isEmpty()) {
+                r.doorsUnlockedNoKey += doorsOf[c];
+                r.notes += doorsOf[c] + " " + COLOURS[c] + " door(s) left unlocked: no " + COLOURS[c] + " key the player can reach.\n";
+                continue;
+            }
+            for (DoorSet d : doors) {
+                if (!Integer.valueOf(c).equals(colour.get(d.sector))) continue;
+                for (Door p : d.panels) {
+                    p.isLocked = true;
+                    p.takesKey = true;
+                }
+                r.lockedDoors++;
+            }
+            int each = (doorsOf[c] + keys.size() - 1) / keys.size();
+            for (int k = 0; k < keys.size(); k++) {
+                int[] at = tilesAt.get(k);
+                Tile t = ras.tiles[at[0] + at[1] * w];
+                for (int n = 0; n < each; n++) {
+                    // Side by side, so each can be picked up.
+                    float px = at[0] + 0.5f + (n - (each - 1) / 2f) * 0.18f, py = at[1] + 0.5f;
+                    com.interrupt.dungeoneer.entities.items.Key key = new com.interrupt.dungeoneer.entities.items.Key(px, py);
+                    key.z = t.getFloorHeight(px, py) + 0.5f;
+                    level.entities.add(key);
+                    r.keysPlaced++;
+                }
+                r.keyThingsUsed.add(keys.get(k));
+            }
+        }
+
+        // Doors worked from a switch or a walk-over line.
+        for (DoorSet d : doors) {
+            List<DoomMap.Line> lines = remote.get(d.sector);
+            if (lines == null || byHand.contains(d.sector) || colour.containsKey(d.sector)) continue;
+            List<com.interrupt.dungeoneer.entities.Entity> made = new ArrayList<>();
+            boolean reachable = false;
+            Set<Integer> used = new HashSet<>();
+            for (DoomMap.Line l : lines) {
+                double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+                double len = Math.hypot(x2 - x1, y2 - y1);
+                if (len == 0) continue;
+                if (in(SWITCH, l.special)) {
+                    double fx = (y2 - y1) / len, fy = -(x2 - x1) / len; // unit normal toward the front (right) side
+                    int[] t = Converter.tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
+                    int[] at = Converter.nearestOpen(ras.tiles, w, h, t[0], t[1], null);
+                    if (at == null || Math.max(Math.abs(at[0] - t[0]), Math.abs(at[1] - t[1])) > 1 || !used.add(-1 - (at[0] + at[1] * w))) continue;
+                    Tile tile = ras.tiles[at[0] + at[1] * w];
+                    com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(d.id);
+                    b.message = "A door opens.";
+                    mount(b, ras.tiles, w, h, at[0], at[1], -fx, fy);
+                    made.add(b);
+                    made.add(glow(b, at[0] + 0.5f, at[1] + 0.5f));
+                    reachable |= r.reachableMask == null || r.reachableMask[at[0] + at[1] * w];
+                } else {
+                    int steps = Math.max(1, (int) (len / (u / 8.0)));
+                    for (int k = 0; k <= steps; k++) {
+                        int[] t = Converter.tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                        if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                        int i = t[0] + t[1] * w;
+                        Tile tile = ras.tiles[i];
+                        if (tile == null || tile.blockMotion || !used.add(i)) continue;
+                        com.interrupt.dungeoneer.entities.triggers.Trigger touch = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                        touch.x = t[0] + 0.5f;
+                        touch.y = t[1] + 0.5f;
+                        touch.z = tile.floorHeight + 0.3f;
+                        touch.collision.set(0.45f, 0.45f, 1.5f);
+                        touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                        touch.triggersId = d.id;
+                        touch.triggerResets = false;
+                        made.add(touch);
+                        reachable |= r.reachableMask == null || r.reachableMask[i];
+                    }
+                }
+            }
+            if (made.isEmpty() || !reachable) {
+                r.remoteDoorsByHand++;
+                continue;
+            }
+            for (com.interrupt.dungeoneer.entities.Entity e : made) level.entities.add(e);
+            for (Door p : d.panels) {
+                p.isLocked = true;        // "opens elsewhere" when used
+                p.takesKey = false;
+                p.getsStuckOpen = true;   // a second trigger doesn't shut it again
+            }
+            r.remoteDoors++;
+            r.doorTriggers += made.size();
+        }
+    }
+
+    static List<DoorSet> addDoors(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
+                                  Converter.Result r) {
+        List<DoorSet> sets = new ArrayList<>();
+        int w = g.w, h = g.h;
+        int number = 0;
+        for (int s : new java.util.TreeSet<>(Converter.doorSectors(map))) {
+            if (map.sectors[s].ceiling > map.sectors[s].floor) continue; // starts open: stays a gap
+            // The door's faces are its two-sided lines; they run across the passage.
+            double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+            double alongX = 0, alongY = 0;
+            for (DoomMap.Line l : map.lines) {
+                int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+                if (a != s && b != s) continue;
+                for (int v : new int[] {l.v1, l.v2}) {
+                    minX = Math.min(minX, map.vx[v]);
+                    maxX = Math.max(maxX, map.vx[v]);
+                    minY = Math.min(minY, map.vy[v]);
+                    maxY = Math.max(maxY, map.vy[v]);
+                }
+                if (a >= 0 && b >= 0 && a != b) {
+                    alongX += Math.abs(map.vx[l.v2] - map.vx[l.v1]);
+                    alongY += Math.abs(map.vy[l.v2] - map.vy[l.v1]);
+                }
+            }
+            if (alongX + alongY == 0) { r.doorsLeftOpen++; continue; }
+            boolean acrossX = alongX >= 3 * alongY; // panels in a row along x, passage along y
+            if (!acrossX && alongY < 3 * alongX) { r.doorsLeftOpen++; continue; } // a diagonal door
+
+            // Level coordinates of the door: its extent across the passage, and its middle along it.
+            double lo, hi, mid;
+            if (acrossX) {
+                lo = (minX - g.minX) / g.u + 1;
+                hi = (maxX - g.minX) / g.u + 1;
+                mid = (g.maxY - (minY + maxY) / 2) / g.u + 1;
+            } else {
+                lo = (g.maxY - maxY) / g.u + 1;
+                hi = (g.maxY - minY) / g.u + 1;
+                mid = ((minX + maxX) / 2 - g.minX) / g.u + 1;
+            }
+            int first = (int) Math.floor(lo + 0.1), last = (int) Math.floor(hi - 0.1);
+            int row = (int) Math.floor(mid);
+
+            // The panels must reach a wall at both ends, or the player could walk round the door. Walls beside a
+            // Doom door are often thinner than a tile and missing here, so the row may grow a little to find one.
+            while (first <= last && !free(ras, w, h, acrossX, first, row, reserved)) first++;
+            while (last >= first && !free(ras, w, h, acrossX, last, row, reserved)) last--;
+            for (int k = 0; k < SEAL_REACH && free(ras, w, h, acrossX, first - 1, row, reserved); k++) first--;
+            for (int k = 0; k < SEAL_REACH && free(ras, w, h, acrossX, last + 1, row, reserved); k++) last++;
+            if (last < first || last - first >= MAX_DOOR_TILES
+                    || free(ras, w, h, acrossX, first - 1, row, reserved) || free(ras, w, h, acrossX, last + 1, row, reserved)) {
+                r.doorsLeftOpen++;
+                continue;
+            }
+            List<int[]> panels = new ArrayList<>();
+            for (int i = first; i <= last; i++) {
+                if (free(ras, w, h, acrossX, i, row, reserved)) panels.add(acrossX ? new int[] {i, row} : new int[] {row, i});
+            }
+
+            DoorSet set = new DoorSet();
+            set.sector = s;
+            set.id = "door-" + (++number);
+            sets.add(set);
+            String id = set.id;
+            double along = Math.max(row + 0.1, Math.min(row + 0.9, mid));
+            for (int[] p : panels) {
+                Tile t = ras.tiles[p[0] + p[1] * w];
+                t.ceilHeight = Math.min(t.ceilHeight, t.floorHeight + DOOR_HEIGHT);
+                Door door = new Door();
+                door.x = acrossX ? p[0] + 0.5f : (float) along;
+                door.y = acrossX ? (float) along : p[1] + 0.5f;
+                door.z = t.floorHeight + 0.5f; // entity z is world height + 0.5
+                door.doorOpenType = Door.DoorOpenType.SLIDE_UP;
+                // NORTH and SOUTH doors span y (thin in x); EAST and WEST doors span x.
+                door.doorDirection = acrossX ? Door.DoorDirection.EAST : Door.DoorDirection.NORTH;
+                door.collision.set(acrossX ? 0.5f : 0.1f, acrossX ? 0.1f : 0.5f, 0.96f);
+                door.breakable = false;
+                door.openSound = "door_stone_open.mp3";
+                door.closingSound = "door_stone_close.mp3";
+                door.closedSound = "door_stone_closed.mp3";
+                door.id = id;
+                // Using one panel triggers the others (Level.trigger skips the one that fired it).
+                if (panels.size() > 1) door.triggersId = id;
+                set.panels.add(door);
+                level.entities.add(door);
+                reserved[p[0] + p[1] * w] = true;
+                r.doorPanels++;
+            }
+            r.doors++;
+        }
+        return sets;
+    }
+
+    static void addColumns(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
+                           Converter.Result r) {
+        List<double[]> shapes = new ArrayList<>(); // {minX, maxX, minY, maxY} in Doom units
+
+        // Closed loops of one-sided lines: group those lines by shared corners.
+        Map<Long, Integer> group = new HashMap<>();
+        Map<Long, Integer> degree = new HashMap<>();
+        List<DoomMap.Line> oneSided = new ArrayList<>();
+        for (DoomMap.Line l : map.lines) {
+            if (map.sectorOf(l.front) >= 0 && map.sectorOf(l.back) >= 0) continue;
+            oneSided.add(l);
+            for (int v : new int[] {l.v1, l.v2}) degree.merge(key(map, v), 1, Integer::sum);
+        }
+        int next = 0;
+        boolean merged = true;
+        for (DoomMap.Line l : oneSided) {
+            group.putIfAbsent(key(map, l.v1), next++);
+            group.putIfAbsent(key(map, l.v2), next++);
+        }
+        while (merged) {
+            merged = false;
+            for (DoomMap.Line l : oneSided) {
+                long a = key(map, l.v1), b = key(map, l.v2);
+                int ga = group.get(a), gb = group.get(b);
+                if (ga == gb) continue;
+                int low = Math.min(ga, gb);
+                group.put(a, low);
+                group.put(b, low);
+                merged = true;
+            }
+        }
+        Map<Integer, double[]> boxes = new HashMap<>();
+        Set<Integer> open = new HashSet<>(); // groups with a loose end or a branch: not a simple loop
+        for (DoomMap.Line l : oneSided) {
+            for (int v : new int[] {l.v1, l.v2}) {
+                int gr = group.get(key(map, v));
+                if (degree.get(key(map, v)) != 2) open.add(gr);
+                grow(boxes.computeIfAbsent(gr, k -> emptyBox()), map.vx[v], map.vy[v]);
+            }
+        }
+        for (Map.Entry<Integer, double[]> e : boxes.entrySet()) {
+            if (!open.contains(e.getKey())) shapes.add(e.getValue());
+        }
+
+        // Small sectors with no height that aren't doors.
+        Set<Integer> doors = Converter.doorSectors(map);
+        Map<Integer, double[]> sectorBoxes = new HashMap<>();
+        for (DoomMap.Line l : map.lines) {
+            for (int s : new int[] {map.sectorOf(l.front), map.sectorOf(l.back)}) {
+                if (s < 0 || doors.contains(s) || map.sectors[s].ceiling > map.sectors[s].floor) continue;
+                double[] box = sectorBoxes.computeIfAbsent(s, k -> emptyBox());
+                grow(box, map.vx[l.v1], map.vy[l.v1]);
+                grow(box, map.vx[l.v2], map.vy[l.v2]);
+            }
+        }
+        shapes.addAll(sectorBoxes.values());
+
+        int w = g.w, h = g.h;
+        Set<Long> placed = new HashSet<>();
+        for (double[] box : shapes) {
+            double size = Math.max(box[1] - box[0], box[3] - box[2]) / g.u;
+            if (size > MAX_COLUMN || size < MIN_COLUMN) continue;
+            double cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2;
+            int inside = Converter.sectorAtPoint(map, cx, cy);
+            if (inside >= 0 && map.sectors[inside].ceiling > map.sectors[inside].floor) continue; // open inside: a tiny room
+            double px = (cx - g.minX) / g.u + 1, py = (g.maxY - cy) / g.u + 1;
+            int tx = (int) Math.floor(px), ty = (int) Math.floor(py);
+            if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+            Tile t = ras.tiles[tx + ty * w];
+            if (t == null || t.blockMotion || t.tileSpaceType != Tile.TileSpaceType.EMPTY) continue; // already solid
+            if (!placed.add(Math.round(cx) * 100003L + Math.round(cy))) continue;
+            if (reserved[tx + ty * w] || (tx == r.startTileX && ty == r.startTileY)
+                    || (tx == r.returnPortalX && ty == r.returnPortalY)) {
+                r.columnsInTheWay++;
+                continue;
+            }
+            boolean tall = t.ceilHeight - t.floorHeight >= 1.5f;
+            // Wide columns need open space all round, or they would plug a one-tile corridor.
+            boolean wide = size > 0.625 && Converter.roomy(ras.tiles, w, h, tx, ty);
+            String name = wide ? (tall ? "Cold_Column" : "Small Wide Column") : (tall ? "Large Column" : "Small Column");
+            Prefab column = new Prefab(COLUMNS, name);
+            column.x = (float) px;
+            column.y = (float) py;
+            column.z = t.getFloorHeight((float) px, (float) py) + 0.5f;
+            level.entities.add(column);
+            r.columns++;
+        }
+    }
+
+    /** Doom floor specials set off by walking over the line; the rest are switches (or are shot). */
+    private static final int[] WALK_FLOORS = {37, 38, 82, 84, 19, 83, 36, 98, 5, 91, 22, 95, 119, 128, 129, 130, 58, 59, 92, 93, 8, 100};
+
+    /** One floor move made to happen in play. */
+    private static final class Move {
+        Specials.FloorChange change;
+        List<Integer> tiles = new ArrayList<>();
+        /** Per trigger: {tile, 1 for a switch or 0 for a walk-over tile}, with the switch wall's direction. */
+        List<int[]> triggers = new ArrayList<>();
+        List<double[]> facing = new ArrayList<>();
+        boolean fired;
+    }
+
+    /**
+     * Makes the floor moves the converter applied happen in play: the floor starts where the map has it and
+     * a {@link com.interrupt.dungeoneer.entities.triggers.TriggeredElevator} per tile takes it to its finished
+     * height when the move's switch is pressed or its line is crossed.
+     *
+     * A move stays in its finished state from the start if any of its tiles is a ramp, a diagonal or already
+     * holds a mechanism; if its lines came from a parameterised special (how those are set off isn't known
+     * here); or if the player could never set it off. That last test plays the map through: starting with
+     * every candidate floor in its original place, a move fires once the player can reach one of its
+     * triggers, and whatever never fires is left finished.
+     */
+    static void addFloorMoves(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
+                              Converter.Result r, Map<Integer, Specials.FloorChange> movedBy, int[] baseFloor, int[] finalFloor,
+                              Converter.Links links, int[] startTile) {
+        int w = g.w, h = g.h, u = g.u;
+        Map<Specials.FloorChange, Move> moves = new java.util.LinkedHashMap<>();
+        Set<Specials.FloorChange> unfit = new HashSet<>();
+        Set<Specials.FloorChange> all = new HashSet<>(movedBy.values());
+        for (int i = 0; i < w * h; i++) {
+            Tile t = ras.tiles[i];
+            int s = ras.tileSector[i];
+            if (t == null || s < 0) continue;
+            Specials.FloorChange fc = movedBy.get(s);
+            if (fc == null || baseFloor[s] == finalFloor[s]) continue;
+            if (t.tileSpaceType != Tile.TileSpaceType.EMPTY || reserved[i]
+                    || t.slopeNE != 0 || t.slopeNW != 0 || t.slopeSE != 0 || t.slopeSW != 0) unfit.add(fc);
+            moves.computeIfAbsent(fc, k -> new Move()).tiles.add(i);
+        }
+        for (java.util.Iterator<Map.Entry<Specials.FloorChange, Move>> it = moves.entrySet().iterator(); it.hasNext();) {
+            Map.Entry<Specials.FloorChange, Move> e = it.next();
+            Specials.FloorChange fc = e.getKey();
+            Move mv = e.getValue();
+            mv.change = fc;
+            if (!unfit.contains(fc) && fc.special < 100000) {
+                Set<Integer> used = new HashSet<>();
+                for (DoomMap.Line l : map.lines) {
+                    if (l.tag != fc.tag || Specials.FLOOR.get(l.special) != fc.kind) continue;
+                    double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+                    double len = Math.hypot(x2 - x1, y2 - y1);
+                    if (len == 0) continue;
+                    if (in(WALK_FLOORS, l.special)) {
+                        int steps = Math.max(1, (int) (len / (u / 8.0)));
+                        for (int k = 0; k <= steps; k++) {
+                            int[] t = Converter.tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                            if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                            int i = t[0] + t[1] * w;
+                            if (ras.tiles[i] == null || !used.add(i)) continue;
+                            mv.triggers.add(new int[] {i, 0});
+                            mv.facing.add(new double[2]);
+                        }
+                    } else {
+                        double fx = (y2 - y1) / len, fy = -(x2 - x1) / len; // unit normal toward the front (right) side
+                        int[] t = Converter.tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
+                        int[] at = Converter.nearestOpen(ras.tiles, w, h, t[0], t[1], null);
+                        if (at == null || Math.max(Math.abs(at[0] - t[0]), Math.abs(at[1] - t[1])) > 1 || !used.add(-1 - (at[0] + at[1] * w))) continue;
+                        mv.triggers.add(new int[] {at[0] + at[1] * w, 1});
+                        mv.facing.add(new double[] {fx, fy});
+                    }
+                }
+            }
+            if (mv.triggers.isEmpty()) it.remove();
+        }
+
+        // Play it through from the map's own floor heights.
+        for (Move mv : moves.values()) setFloors(mv, ras, g, baseFloor);
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            boolean[] reach = Converter.reachable(ras.tiles, w, h, startTile[0], startTile[1], links);
+            for (Move mv : moves.values()) {
+                if (mv.fired) continue;
+                for (int[] t : mv.triggers) {
+                    if (!reach[t[0]]) continue;
+                    mv.fired = true;
+                    setFloors(mv, ras, g, finalFloor);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+
+        int number = 0;
+        for (Move mv : moves.values()) {
+            if (!mv.fired) {
+                setFloors(mv, ras, g, finalFloor);
+                continue;
+            }
+            setFloors(mv, ras, g, baseFloor);
+            String id = "floor-" + (++number);
+            for (int i : mv.tiles) {
+                Tile t = ras.tiles[i];
+                int s = ras.tileSector[i];
+                com.interrupt.dungeoneer.entities.triggers.TriggeredElevator e = new com.interrupt.dungeoneer.entities.triggers.TriggeredElevator();
+                e.id = id;
+                e.x = i % w + 0.5f;
+                e.y = i / w + 0.5f;
+                e.z = t.floorHeight + 0.5f;
+                e.collision.set(0.45f, 0.45f, 0.6f);
+                e.moveAmount = (float) ((finalFloor[s] - baseFloor[s]) / g.v);
+                e.moveSpeed = 0.1f; // Doom floors move at a quarter of a lift's speed
+                e.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
+                e.endWaitTime = 1e18f; // never long enough: a second trigger doesn't send it back
+                e.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.FLOOR;
+                level.entities.add(e);
+                reserved[i] = true;
+                r.liveFloorTiles++;
+            }
+            for (int k = 0; k < mv.triggers.size(); k++) {
+                int i = mv.triggers.get(k)[0];
+                Tile tile = ras.tiles[i];
+                if (mv.triggers.get(k)[1] == 1) {
+                    double[] f = mv.facing.get(k);
+                    com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(id);
+                    mount(b, ras.tiles, w, h, i % w, i / w, -f[0], f[1]);
+                    level.entities.add(b);
+                    level.entities.add(glow(b, i % w + 0.5f, i / w + 0.5f));
+                } else {
+                    com.interrupt.dungeoneer.entities.triggers.Trigger touch = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                    touch.x = i % w + 0.5f;
+                    touch.y = i / w + 0.5f;
+                    touch.z = tile.floorHeight + 0.3f;
+                    touch.collision.set(0.45f, 0.45f, 1.5f);
+                    touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                    touch.triggersId = id;
+                    touch.triggerResets = false;
+                    level.entities.add(touch);
+                }
+            }
+            r.liveFloorMoves++;
+        }
+        r.floorMovesPreApplied = all.size() - r.liveFloorMoves;
+    }
+
+    private static void setFloors(Move mv, Converter.Raster ras, Converter.Grid g, int[] floor) {
+        for (int i : mv.tiles) {
+            Tile t = ras.tiles[i];
+            t.floorHeight = (float) (floor[ras.tileSector[i]] / g.v + Converter.BASE_HEIGHT);
+            t.blockMotion = t.ceilHeight - t.floorHeight <= 0f;
+        }
+    }
+
+    /** How much bigger than the game's own button a switch is, so it can be found. */
+    private static final float SWITCH_SCALE = 2f;
+
+    private static boolean solid(Tile[] tiles, int w, int h, int x, int y) {
+        return x < 0 || y < 0 || x >= w || y >= h || tiles[x + y * w] == null || tiles[x + y * w].blockMotion;
+    }
+
+    /**
+     * Puts a switch flat on a wall of its tile, at hand height: the wall in the direction (wx, wy) if that
+     * is a wall, else whichever wall the tile has. The game's button mesh is a plate that faces along y,
+     * so on a wall across x it is turned a quarter turn. Pressing it pushes it into the wall.
+     */
+    private static void mount(com.interrupt.dungeoneer.entities.triggers.ButtonModel b, Tile[] tiles, int w, int h,
+                              int tx, int ty, double wx, double wy) {
+        int sx = wx < 0 ? -1 : 1, sy = wy < 0 ? -1 : 1;
+        boolean alongX = Math.abs(wx) >= Math.abs(wy);
+        // Walls to try, the wanted one first: {dx, dy}.
+        int[][] tries = alongX
+                ? new int[][] {{sx, 0}, {0, sy}, {0, -sy}, {-sx, 0}}
+                : new int[][] {{0, sy}, {sx, 0}, {-sx, 0}, {0, -sy}};
+        int[] wall = tries[0];
+        for (int[] t : tries) {
+            if (solid(tiles, w, h, tx + t[0], ty + t[1])) {
+                wall = t;
+                break;
+            }
+        }
+        float out = 0.03f;   // the plate's middle, this far out from the wall
+        float press = 0.03f * SWITCH_SCALE;
+        b.x = tx + 0.5f + wall[0] * (0.5f - out);
+        b.y = ty + 0.5f + wall[1] * (0.5f - out);
+        b.z = tiles[tx + ty * w].floorHeight + 0.5f + 0.3f;
+        b.rotation.set(0f, 0f, wall[0] != 0 ? 90f : 0f);
+        b.triggeredTransformation.set(wall[0] * press, wall[1] * press, 0f);
+    }
+
+    /**
+     * A red light with a glow beside a switch, a little out from its wall towards the middle of its tile:
+     * the game's button is small and the colour of the wall, so a switch is marked the way Doom's lit
+     * switch textures mark it.
+     */
+    private static com.interrupt.dungeoneer.entities.Light glow(com.interrupt.dungeoneer.entities.Entity b, float cx, float cy) {
+        com.interrupt.dungeoneer.entities.Light l = new com.interrupt.dungeoneer.entities.Light();
+        l.x = b.x + (cx - b.x) * 0.4f;
+        l.y = b.y + (cy - b.y) * 0.4f;
+        l.z = b.z + 0.05f;
+        l.isDynamic = false;
+        l.lightColor = new com.badlogic.gdx.graphics.Color(1f, 0.2f, 0.12f, 1f);
+        l.range = 1.8f;
+        l.haloMode = com.interrupt.dungeoneer.entities.Entity.HaloMode.CORONA_ONLY;
+        l.haloSize = 0.3f;
+        return l;
+    }
+
+    /** A button pressed once, as the game's own "Button" prefab but larger. */
+    private static com.interrupt.dungeoneer.entities.triggers.ButtonModel button(String triggersId) {
+        com.interrupt.dungeoneer.entities.triggers.ButtonModel b = new com.interrupt.dungeoneer.entities.triggers.ButtonModel();
+        b.meshFile = "meshes/button.obj";
+        b.textureFile = "door.png";
+        b.useVerb = "Press";
+        b.scale = SWITCH_SCALE;
+        b.triggeredTransformation.set(0f, -0.03f, 0f);
+        b.triggeredRotation.set(0f, 0f, 0f);
+        b.triggerAnimationTime = 10f;
+        b.floating = true;
+        b.triggerResets = false;
+        b.triggersId = triggersId;
+        return b;
+    }
+
+    private static final int[] MONSTER_TELEPORTS = {39, 97, 125, 126};
+
+    /**
+     * Where the monsters of a sealed closet come out: the destination of a teleport line inside the area
+     * they can walk, if the player can reach that destination. Null if there is none.
+     */
+    static int[] closetExit(DoomMap map, Converter.Grid g, Converter.Raster ras, Converter.Links links, Converter.Result r,
+                            int tx, int ty, Map<Integer, int[]> cache) {
+        int w = g.w, h = g.h;
+        if (cache.containsKey(tx + ty * w)) return cache.get(tx + ty * w);
+        // The area the monster can walk, lifts included but not teleporters: those are the way out being looked for.
+        Converter.Links walking = new Converter.Links();
+        walking.liftLow = links.liftLow;
+        walking.teleportTo = new int[w * h];
+        java.util.Arrays.fill(walking.teleportTo, -1);
+        boolean[] closet = Converter.reachable(ras.tiles, w, h, tx, ty, walking);
+        int[] found = null;
+        for (DoomMap.Line l : map.lines) {
+            if (found != null) break;
+            if (l.tag == 0 || !in(MONSTER_TELEPORTS, l.special)) continue;
+            double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+            int steps = Math.max(1, (int) (Math.hypot(x2 - x1, y2 - y1) / (g.u / 8.0)));
+            boolean inside = false;
+            for (int k = 0; k <= steps && !inside; k++) {
+                int[] t = Converter.tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                inside = t[0] >= 0 && t[1] >= 0 && t[0] < w && t[1] < h && closet[t[0] + t[1] * w];
+            }
+            if (!inside) continue;
+            DoomMap.Thing dest = Converter.teleportDest(map, l.tag);
+            if (dest == null) continue;
+            int[] at = Converter.tileOf(g, dest.x, dest.y);
+            if (!Converter.standable(ras.tiles, w, h, at[0], at[1])) {
+                int[] near = Converter.nearestOpen(ras.tiles, w, h, at[0], at[1], null);
+                if (near == null || Math.max(Math.abs(near[0] - at[0]), Math.abs(near[1] - at[1])) > 1) continue;
+                at = near;
+            }
+            if (r.reachableMask[at[0] + at[1] * w] && !closet[at[0] + at[1] * w]) found = at;
+        }
+        for (int i = 0; i < w * h; i++) if (closet[i]) cache.put(i, found);
+        return found;
+    }
+
+    /** How near the player comes to a teleport destination before its monsters appear, in tiles. */
+    private static final float AMBUSH_RANGE = 3.5f;
+
+    /** Holds a monster back until the player nears its teleport destination, then spawns it there. */
+    static void makeAmbush(Level level, com.interrupt.dungeoneer.entities.Entity made, String id, int tx, int ty, Tile tile,
+                           Set<String> triggers, Converter.Result r) {
+        if (!(made instanceof com.interrupt.dungeoneer.entities.MonsterSpawner)) return;
+        com.interrupt.dungeoneer.entities.MonsterSpawner spawner = (com.interrupt.dungeoneer.entities.MonsterSpawner) made;
+        try {
+            // Not a public field, but it is the one the editor sets and the level file stores.
+            java.lang.reflect.Field wait = com.interrupt.dungeoneer.entities.MonsterSpawner.class.getDeclaredField("waitForTrigger");
+            wait.setAccessible(true);
+            wait.setBoolean(spawner, true);
+        } catch (ReflectiveOperationException ex) {
+            return; // this game version has no such field: the monster simply stands at the destination
+        }
+        spawner.id = id;
+        spawner.doTeleportEffect = true;
+        spawner.spawnRadius = 1.2f; // several monsters share a destination
+        spawner.placeAttempts = 30;
+        if (triggers.add(id)) {
+            com.interrupt.dungeoneer.entities.triggers.Trigger near = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+            near.x = tx + 0.5f;
+            near.y = ty + 0.5f;
+            near.z = tile.floorHeight - 1f;
+            near.collision.set(AMBUSH_RANGE, AMBUSH_RANGE, 3.5f);
+            near.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+            near.triggersId = id;
+            near.triggerResets = false;
+            level.entities.add(near);
+        }
+        r.monstersTeleportIn++;
+    }
+
+    /**
+     * The lines Doom marks impassable: railings, barred windows, invisible edges. A two-sided line can be
+     * walked through unless flagged, and the tile grid knows nothing of the flag, so each flagged line gets
+     * solid pieces along it. A line with a middle texture (bars, a grate, a fence) that runs along the grid
+     * shows as barred panels; other pieces are invisible.
+     */
+    static void addBarriers(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
+                            Converter.Result r) {
+        int w = g.w, h = g.h;
+        for (DoomMap.Line l : map.lines) {
+            if ((l.flags & 1) == 0 || l.front < 0 || l.back < 0) continue;
+            double x1 = (map.vx[l.v1] - g.minX) / (double) g.u + 1, y1 = (g.maxY - map.vy[l.v1]) / (double) g.u + 1;
+            double x2 = (map.vx[l.v2] - g.minX) / (double) g.u + 1, y2 = (g.maxY - map.vy[l.v2]) / (double) g.u + 1;
+            double len = Math.hypot(x2 - x1, y2 - y1);
+            if (len < 0.05) continue;
+            boolean alongX = Math.abs(y2 - y1) < 0.02, alongY = Math.abs(x2 - x1) < 0.02;
+            boolean bars = !"-".equals(map.sides[l.front].middle) || !"-".equals(map.sides[l.back].middle);
+            int before = r.barrierPieces;
+            if (alongX || alongY) {
+                // One piece per tile the line runs through, as long as the line is within that tile.
+                double a = alongX ? Math.min(x1, x2) : Math.min(y1, y2), b = alongX ? Math.max(x1, x2) : Math.max(y1, y2);
+                double across = alongX ? y1 : x1;
+                for (int i = (int) Math.floor(a); i <= (int) Math.floor(b - 1e-6); i++) {
+                    double lo = Math.max(a, i), hi = Math.min(b, i + 1);
+                    if (hi - lo < 0.05) continue;
+                    int tx = alongX ? i : (int) Math.floor(across), ty = alongX ? (int) Math.floor(across) : i;
+                    Tile t = open(ras, w, h, tx, ty);
+                    // A line on a tile edge belongs to either tile: take the open one.
+                    if (t == null && Math.abs(across - Math.round(across)) < 0.02) {
+                        if (alongX) ty--; else tx--;
+                        t = open(ras, w, h, tx, ty);
+                    }
+                    if (t == null) continue;
+                    float mid = (float) ((lo + hi) / 2), half = (float) ((hi - lo) / 2);
+                    if (bars && hi - lo > 0.9 && !reserved[tx + ty * w]) {
+                        Door panel = new Door();
+                        panel.x = alongX ? i + 0.5f : (float) across;
+                        panel.y = alongX ? (float) across : i + 0.5f;
+                        panel.z = t.floorHeight + 0.5f;
+                        panel.doorMesh = "meshes/door_bars.obj";
+                        panel.doorDirection = alongX ? Door.DoorDirection.EAST : Door.DoorDirection.NORTH;
+                        panel.collision.set(alongX ? 0.5f : 0.06f, alongX ? 0.06f : 0.5f, 0.96f);
+                        panel.isLocked = true; // never opens: nothing triggers it and it takes no key
+                        panel.takesKey = false;
+                        panel.breakable = false;
+                        level.entities.add(panel);
+                        r.barPanels++;
+                    } else {
+                        level.entities.add(blocker(alongX ? mid : (float) across, alongX ? (float) across : mid,
+                                t.floorHeight, alongX ? half : 0.06f, alongX ? 0.06f : half));
+                    }
+                    r.barrierPieces++;
+                }
+            } else {
+                // Any other angle: a chain of small pieces.
+                int steps = Math.max(1, (int) Math.ceil(len / 0.2));
+                for (int k = 0; k <= steps; k++) {
+                    double px = x1 + (x2 - x1) * k / steps, py = y1 + (y2 - y1) * k / steps;
+                    Tile t = open(ras, w, h, (int) Math.floor(px), (int) Math.floor(py));
+                    if (t == null) continue;
+                    level.entities.add(blocker((float) px, (float) py, t.floorHeight, 0.11f, 0.11f));
+                    r.barrierPieces++;
+                }
+            }
+            if (r.barrierPieces > before) r.barrierLines++;
+        }
+    }
+
+    private static Tile open(Converter.Raster ras, int w, int h, int tx, int ty) {
+        if (tx < 0 || ty < 0 || tx >= w || ty >= h) return null;
+        Tile t = ras.tiles[tx + ty * w];
+        return t == null || t.blockMotion ? null : t;
+    }
+
+    /** An invisible solid box standing on the floor. */
+    private static com.interrupt.dungeoneer.entities.Entity blocker(float x, float y, float floorHeight, float halfX, float halfY) {
+        com.interrupt.dungeoneer.entities.Model m = new com.interrupt.dungeoneer.entities.Model();
+        m.x = x;
+        m.y = y;
+        m.z = floorHeight + 0.5f;
+        m.artType = com.interrupt.dungeoneer.entities.Entity.ArtType.hidden;
+        m.hidden = true;
+        m.isSolid = true;
+        m.isDynamic = false;
+        m.collision.set(halfX, halfY, 3f);
+        return m;
+    }
+
+    /** A flat open tile a door panel can stand in: tile {@code i} of the row across the passage. */
+    private static boolean free(Converter.Raster ras, int w, int h, boolean acrossX, int i, int row, boolean[] reserved) {
+        int tx = acrossX ? i : row, ty = acrossX ? row : i;
+        if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
+        Tile t = ras.tiles[tx + ty * w];
+        return t != null && !t.blockMotion && t.tileSpaceType == Tile.TileSpaceType.EMPTY && !reserved[tx + ty * w];
+    }
+
+    private static long key(DoomMap map, int v) {
+        return ((long) map.vx[v] << 32) ^ (map.vy[v] & 0xffffffffL);
+    }
+
+    private static double[] emptyBox() {
+        return new double[] {Double.MAX_VALUE, -Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE};
+    }
+
+    private static void grow(double[] box, double x, double y) {
+        box[0] = Math.min(box[0], x);
+        box[1] = Math.max(box[1], x);
+        box[2] = Math.min(box[2], y);
+        box[3] = Math.max(box[3], y);
+    }
+
+    private Fixtures() {}
+}

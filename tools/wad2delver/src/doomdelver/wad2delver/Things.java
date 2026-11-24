@@ -91,14 +91,12 @@ final class Things {
 
     /** Key cards and skulls: locked doors are converted as open doors, so keys are not needed. */
     static final Set<Integer> KEYS = new HashSet<>();
-    /** Health and armor bonuses: Doom scatters dozens of these; Delver has no item that small. */
+    /** Things skipped as too small to matter. Empty now: health and armor bonuses become gold coins. */
     static final Set<Integer> BONUSES = new HashSet<>();
 
     static {
         for (int t : new int[] {1, 2, 3, 4, 11, 14, 87, 88, 89}) MARKERS.add(t);
         for (int t : new int[] {5, 6, 13, 38, 39, 40}) KEYS.add(t);
-        BONUSES.add(2014);
-        BONUSES.add(2015);
 
         // Monsters: the mod's own set in data/monsters.dat (theme DOOMDELVER). Each is a copy of a Delver
         // monster (the one named here) with stats retuned for a level-1 player; see that file to rebalance.
@@ -145,6 +143,10 @@ final class Things {
         item(2012, "medikit", Kind.HEALTH, ItemSpawner.ItemType.food, "Steak", Item.ItemCondition.normal);
         item(2013, "soulsphere", Kind.HEALTH, ItemSpawner.ItemType.scrolls, "Scroll of Greater Health", Item.ItemCondition.normal);
         item(83, "megasphere", Kind.HEALTH, ItemSpawner.ItemType.scrolls, "Scroll of Greater Health", Item.ItemCondition.normal);
+        // Doom scatters these by the dozen, and Delver has no health or armour item that small: its small
+        // scattered pickup is the gold coin.
+        put(new Mapping(2014, "health bonus", Kind.HEALTH, "Gold (1 coin)", () -> new com.interrupt.dungeoneer.entities.items.Gold(1)));
+        put(new Mapping(2015, "armor bonus", Kind.ARMOR, "Gold (1 coin)", () -> new com.interrupt.dungeoneer.entities.items.Gold(1)));
         item(2018, "green armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.normal);
         item(2019, "blue armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.excellent);
         item(2023, "berserk", Kind.POWERUP, ItemSpawner.ItemType.melee, null, Item.ItemCondition.excellent);

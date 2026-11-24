@@ -106,9 +106,9 @@ public final class MyMaps {
                         : single ? title : title + " " + mapName;
                 slots.add(new Slot(slot, name, wadName + " " + mapName));
                 imported++;
-                log.line(String.format("%s: imported as \"%s\" (slot %02d). Playable vs Doom: %.0f%%; %d monsters, %d other things.",
+                log.line(String.format("%s: imported as \"%s\" (slot %02d). Playable vs Doom: %.0f%%; %d monsters, %d other things, %d door(s), %d column(s).",
                         mapName, name, slot, 100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles),
-                        count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER)));
+                        count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER), r.doors, r.columns));
             } catch (Exception ex) {
                 log.line(mapName + ": not imported - " + (ex instanceof IOException ? ex.getMessage() : ex.toString()));
             }

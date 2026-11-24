@@ -91,7 +91,7 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - **Hexen format** (maps with a `BEHAVIOR` lump), as ZDoom maps for Doom in that format use.
 - The rest of the converter works in Doom terms, so the other formats are translated as they're read:
   - The ZDoom and Hexen namespaces use parameterised specials, which name their target in their arguments. Each one with a Doom counterpart becomes that Doom special:
-    - doors become open doors (`Door_Raise`, `Door_Open`, `Door_LockedRaise`, `Generic_Door`);
+    - doors (`Door_Raise`, `Door_Open`, `Door_LockedRaise`, `Generic_Door`) become the matching Doom door: a tagged one keeps whether it is used (a switch) or walked over, and a locked one keeps its key colour;
     - platforms become lifts (`Plat_DownWaitUpStay` and friends, `Generic_Lift`);
     - teleports keep their destination thing, found by its thing ID (`Teleport`, `Teleport_NoFog`). Teleports only monsters can trigger are monster closets and are skipped, like Doom's monster-only teleports;
     - exits become exits (`Exit_Normal`, `Exit_Secret`, `Teleport_NewMap`, `Teleport_EndGame`);
@@ -105,12 +105,31 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
   - Maps for Heretic, Hexen or Strife keep their layout but lose their things, whose numbers mean something else there.
 - Slopes, 3D floors, portals and other source-port extensions are ignored; such maps convert, but those parts come out flat or missing.
 - **Tested on a real map:** Malphas Domain by Delisk (idgames, CC BY 4.0), a GZDoom UDMF map with OTEX textures. It converts in about 2 seconds, with 96% playable vs Doom and its 185 monsters placed. Its 23 script (ACS) lines are the only specials not converted. It isn't part of the mod.
-- The test WAD (`-WriteTestWad`) has the same map in each format. They convert alike: the Doom-namespace UDMF map gives a byte-identical level to the Doom-format one, and the ZDoom and Hexen ones differ only in made-up IDs.
+- The test WAD (`-WriteTestWad`) has the same map in each format. It is small enough to walk in a minute and has one of each thing the converter handles: a lift, a door, a platform lowered by a line, stairs, 45° walls, a teleporter, sky, a hurting pool, and, in an annex behind a blue-key door, a thin column, a window, a barred alcove, a switch-operated door and a sealed monster closet with a teleport line. They convert alike: the Doom-namespace UDMF map gives a byte-identical level to the Doom-format one, and the ZDoom and Hexen ones differ only in made-up IDs.
 
 **Layout:**
 - Each area's floor and ceiling height becomes the heights of its tiles.
 - 45° walls become diagonal tiles.
-- Closed doors are opened so the map is walkable.
+- **Doors** (`Fixtures.java`): the layout is built with every door open, then each door that starts closed gets Delver doors that slide up when used.
+  - A Delver door is one tile wide and one tile tall, so a door gets one panel per tile across the passage. Using one panel opens the rest. The ceiling over the panels drops to door height.
+  - The row of panels must reach a wall at both ends, and may grow one tile each way to find one. A door that still can't be sealed, a diagonal door, or one more than 8 tiles wide stays an open gap. The converter prints how many.
+  - Monsters open unlocked doors if their `canOpenDoors` is on in `monsters.dat` (the game's default), never locked ones.
+- **Impassable lines** (`Fixtures.addBarriers`, off with `--no-barriers`): a two-sided line Doom flags impassable (a railing, a barred window, an invisible edge) gets solid pieces along it, one per tile for lines along the grid and a chain of small ones at other angles. Where such a line has a middle texture and fills a tile's width, the piece is a barred panel (the game's `door_bars` mesh on a door that never opens); the rest are invisible.
+- **Teleport ambushes** (`Fixtures.closetExit`, off with `--no-ambushes`): a monster the player can't reach, in an area with a teleport line, is a closet monster. It is placed at that line's destination instead and held back until the player comes within 3.5 tiles, then appears with the teleport effect. Doom wakes these by sound; nearness is the stand-in.
+- **Monsters stand still** until they see the player (`"wanders": false` on every monster in the mod's `monsters.dat`), as Doom's do. Delver's default is to wander.
+- **Keys and locked doors** (`Fixtures.addLocksAndSwitches`, off with `--no-locks`): a door with a key line is locked and takes a key.
+  - Delver has one kind of key and a door uses one up, so Doom's three colours become one. Each Doom key gives as many Delver keys as there are doors of its colour, so there are always enough, but any key opens any locked door.
+  - If no key of a colour can be placed where the player can reach it, that colour's doors are left unlocked and the converter says so.
+- **Switch and walk-over doors:** a door with no line of its own to use can't be opened by hand (the game says it opens elsewhere). Each of its switches becomes a button on the tile in front of the switch, and each walk-over line a touch trigger on the tiles it crosses. Once open, such a door stays open. If none of a door's triggers is reachable, the door opens by hand instead.
+- **Step heights** (`Options.fitSteps`, off with `--no-step-fit`): heights use about 71 Doom units per tile, not 64, so Doom's tallest step (24 units) comes out just under the 0.35 tiles Delver's player can climb. Rooms are about 9% lower than they are wide.
+- **Thin columns** (`Fixtures.java`): a solid shape narrower than a tile (a closed loop of one-sided lines, or a small sector with no height) whose tile came out open gets a Delver column set piece at its centre, large or small to suit its width and the ceiling height.
+- `-NoFixtures` leaves both out.
+- **Geometry thinner than a tile** (`Options.thinGeometry`, off with `--no-thin` on the Java command line):
+  - **Thin walls:** a wall that crosses a tile from edge to edge, with open space both sides, makes that tile solid. Without this the two sides merged into one room. If keeping thin walls loses more than a tenth of the reachable tiles (a corridor sharing its tiles with a wall), the map is converted without them and the converter says so.
+  - **Windows:** a sill or ledge too thin for a tile, sitting in a wall, turns the wall tiles it covers into window tiles: its raised floor and lowered ceiling leave an opening you can see through but not walk through.
+  - **Small platforms and pits:** a small sector standing inside one other sector (a pedestal, a pool) that won no tile takes the tile at its centre.
+  - **Low platforms** a step high are no longer flattened: a tile is only made a ramp if its corners end up at different heights.
+- **Sky:** the game ignores a level file's skybox when the level is entered by a warp, so every converted map with sky also gets a `SkyboxArea` covering the level.
 - Doom's per-area brightness becomes a grid of static lights.
 - The player start carries over.
 - The grid slides to line up with as many walls as possible.
@@ -157,7 +176,10 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 **Mechanisms** (logic in `Specials.java`):
 - **Teleporters** (specials 39, 97): a `TeleportArea` on each tile beside the teleport line (or on a small teleport pad), plus a `WarpMarker` at the Doom destination, facing the Doom angle. A destination that lands on a teleporter tile is moved off it, so the player doesn't bounce straight back.
 - **Lifts** (10, 21, 62, 88, 120–123): one `TriggeredElevator` per lift tile, sharing an id. Touch triggers on and around the lift lower it; it waits 3 s and rises, carrying the player. Lifts too thin for a tile of their own (Doom "lift strips") take over the tile they cover most.
-- **One-time floor moves** (lower or raise to a neighbour, by 24 or 512 units, self-building stairs 7, 8, 100, 127): Delver can't replay them, so each is tried in its final state. A move is kept only if more of the map becomes reachable; lowering floors and built stairs are also kept on a tie. Raising floors therefore can't seal off the route by accident.
+- **One-time floor moves** (lower or raise to a neighbour, by 24 or 512 units, self-building stairs 7, 8, 100, 127): each is first tried in its final state. A move is kept only if more of the map becomes reachable; lowering floors and built stairs are also kept on a tie. Raising floors therefore can't seal off the route by accident.
+  - **Kept moves happen in play** where they can (`Fixtures.addFloorMoves`, off with `--no-live-floors`): the floor starts where the map has it, and a `TriggeredElevator` on each tile takes it to its finished height when the move's switch (a button) is pressed or its line is crossed. It moves once and stays.
+  - A move is left in its finished state from the start if one of its tiles is a ramp, a diagonal or already holds a mechanism (so built stairs stay built), if it came from a parameterised special, or if the player could never set it off. That last test plays the map through from its original floor heights: a move fires once the player can reach one of its triggers, and what never fires is left finished.
+  - The converter prints how many moves happen in play and how many are already finished.
 - **Exits** (11, 51 switches; 52, 124 walk-over lines): become "EXIT TO MAP SELECT" warps.
 - **Ignored as not needed:** monster-only teleporters, door closers and light changes.
 
@@ -208,7 +230,9 @@ Other mods:
   | candle | candle |
 
   Props that are solid in Doom stay solid. A solid prop never goes on the start tile or on a lift, teleporter or exit tile. One too wide for a one-tile corridor goes only where all eight neighbouring tiles are open; elsewhere it's swapped for a slimmer one or left out, so a prop can't block the way.
-- **Left out:** keys (doors are already open), health and armour bonuses (Doom scatters dozens), computer maps, light amplification, and hanging bodies.
+- **Health and armour bonuses** become single gold coins: Delver's small scattered pickup.
+- **Keys** become Delver keys where a locked door needs them (see **Layout**); a key with no door to open is left out.
+- **Left out:** computer maps, light amplification, and hanging bodies.
 
 **Diagnostics:** each run reports:
 - how many tiles are reachable from the start, counting lifts and teleporters
@@ -249,12 +273,16 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 - monsters waking on sight or sound, or waiting in ambush: Delver's monsters behave as Delver's do
 - game balance: monster stats, gun damage and ammo counts are a first guess that hasn't been played yet
 - floors that move repeatedly (perpetual platforms, crushers), and floors that raise by the height of a texture (specials 30, 96)
-- coloured key locks (doors are simply open)
+- built stairs and floor moves on ramps stay in their finished state, and floors that move repeatedly aren't converted
+- seen working in game on the test map (2026-11-23): a lift, a sliding door, the sky, a platform lowered by a walk-over line, a key and its locked door, a thin column, a window tile, barred panels, a wall switch and the door it opens, a teleport ambush and a bonus turned into gold. Not yet seen: invisible barriers (the test map has none) and a switch that moves a floor
+- key colours (one kind of key opens every locked door), and doors opened by shooting a switch (they get a button)
+- locked and switch-operated doors haven't been played: a door could end up shut with its key or switch behind it if the converted layout differs from the original
+- the player's speed and head bob (`player.dat`: `stats.SPD`, `headBobSpeed`, `headBobHeight`) are calculated values that haven't been felt in game
 - Boom's generalised line specials, and the source-port features listed under **Map formats** (scripts, 3D floors, slopes, polyobjects)
 
-**Scale:** 64 Doom units per tile (`-Units`). Delver's player is 0.65 units tall against Doom's 56, so maps feel about 1.35× larger. The player can step up 0.35 units, about 22 Doom units, so taller steps block movement. Detail narrower than about a third of a tile is lost, and walls at angles other than 0°, 45° and 90° become staircases.
+**Scale:** 64 Doom units per tile (`-Units`). Delver's player is 0.65 units tall against Doom's 56, so maps feel about 1.35× larger. The player can step up 0.35 units, so heights are squeezed slightly (about 71 Doom units per tile) to make Doom's 24-unit steps climbable; taller steps block movement. Detail narrower than about a third of a tile is lost, and walls at angles other than 0°, 45° and 90° become staircases.
 
-**Testing in game:** `mod/DoomDelver/data/dungeons.dat` replaces Delver's whole dungeon: a new game starts in the map selector, whose menu lists the converted community maps (credits in `mod/DoomDelver/CREDITS.md`). The mod's `player.dat` also changes the starting kit for every new game. Turn the mod off in **Manage Mods** to play normal Delver. The required Workshop mods (Guns!, Enemy Pack Mod) must be on.
+**Testing in game:** `mod/DoomDelver/data/dungeons.dat` replaces Delver's whole dungeon: a new game starts in the map selector, whose menu lists the converted community maps (credits in `mod/DoomDelver/CREDITS.md`). The mod's `player.dat` also changes the starting kit for every new game, and makes the player faster with a slower, deeper head bob, to suit maps built for a fast player. Turn the mod off in **Manage Mods** to play normal Delver. The required Workshop mods (Guns!, Enemy Pack Mod) must be on.
 
 Start a **new game** after reconverting or changing the mod's data. A save keeps its own copy of each level it has visited, and the starting kit is only handed out at the start.
 

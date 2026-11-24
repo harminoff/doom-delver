@@ -163,6 +163,15 @@ final class Surfaces {
             sky.meshFile = "meshes/sky.obj";
             sky.textureFile = "sky.png";
             level.skybox = sky;
+            // The game doesn't read a level file's skybox when it loads the level through a warp (Level.load
+            // copies tiles, entities and fog only), which is how every converted map is entered. A SkyboxArea
+            // sets the renderer's sky while the player is inside it, so one covers the whole level.
+            com.interrupt.dungeoneer.entities.areas.SkyboxArea area = new com.interrupt.dungeoneer.entities.areas.SkyboxArea();
+            area.x = w / 2f;
+            area.y = h / 2f;
+            area.z = -100f;
+            area.collision.set(w / 2f + 1f, h / 2f + 1f, 200f);
+            level.entities.add(area);
         }
 
         // 3. Walls: each face on the tile it belongs to, seen from its open neighbour.

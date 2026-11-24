@@ -34,7 +34,7 @@ public final class Main {
         }
         if (args.length < 1) {
             System.err.println("usage: wad2delver <file.wad> [MAP ...] [--mod DIR] [--preview-dir DIR] [--no-dungeons]");
-            System.err.println("                  [--skill easy|medium|hard] [--no-things] [--no-textures] [--units N] [--samples N] [--threshold F] [--lights N]");
+            System.err.println("                  [--skill easy|medium|hard] [--no-things] [--no-textures] [--no-fixtures] [--units N] [--samples N] [--threshold F] [--lights N]");
             System.err.println("       wad2delver <file.wad> --list");
             System.exit(2);
         }
@@ -66,6 +66,13 @@ public final class Main {
                 case "--skill": options.skill = parseSkill(args[++i]); break;
                 case "--no-things": options.things = false; break;
                 case "--no-textures": options.textures = false; break;
+                case "--no-fixtures": options.doors = false; options.columns = false; break;
+                case "--no-thin": options.thinGeometry = false; break;
+                case "--no-locks": options.doorLocks = false; break;
+                case "--no-barriers": options.barriers = false; break;
+                case "--no-ambushes": options.ambushes = false; break;
+                case "--no-live-floors": options.liveFloors = false; break;
+                case "--no-step-fit": options.fitSteps = false; break;
                 default:
                     if (args[i].startsWith("--")) throw new IllegalArgumentException("unknown option " + args[i]);
                     requested.add(args[i].toUpperCase(Locale.ROOT));
@@ -155,7 +162,17 @@ public final class Main {
                 r.slopedTiles, r.doorSectorsOpened, r.lights);
         System.out.printf("  mechanisms: %d teleporter(s) on %d tile(s), %d lift(s) on %d tile(s), %d exit(s)%n",
                 r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
-        if (!r.floorChangesApplied.isEmpty()) System.out.println("  floor moves applied in final state: " + r.floorChangesApplied);
+        System.out.printf("  fixtures: %d door(s) as %d sliding panel(s), %d door(s) left open, %d column(s), %d column(s) in the way%n",
+                r.doors, r.doorPanels, r.doorsLeftOpen, r.columns, r.columnsInTheWay);
+        System.out.printf("  locks: %d key door(s) with %d key(s) placed, %d left unlocked (no reachable key); %d switch or walk-over door(s) with %d trigger(s), %d left openable by hand%n",
+                r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand);
+        System.out.printf("  barriers: %d impassable line(s) blocked with %d piece(s), %d of them barred panel(s); %d monster(s) set to teleport in%n",
+                r.barrierLines, r.barrierPieces, r.barPanels, r.monstersTeleportIn);
+        System.out.printf("  floor moves: %d happen in play on %d tile(s), %d already in their finished state%n",
+                r.liveFloorMoves, r.liveFloorTiles, r.floorMovesPreApplied);
+        System.out.printf("  thin geometry: %d thin-wall tile(s)%s, %d window tile(s), %d small platform(s) or pit(s), %d sky tile(s)%n",
+                r.thinWallTiles, r.thinWallsDropped ? " left out (they cut off too much of the map)" : "", r.windowTiles, r.islandTiles, r.skyTiles);
+        if (!r.floorChangesApplied.isEmpty()) System.out.println("  floor moves kept: " + r.floorChangesApplied);
         if (!r.floorChangesSkipped.isEmpty()) System.out.println("  floor moves left as-is (no reachability gain): " + r.floorChangesSkipped);
         if (r.startTileX >= 0) {
             System.out.printf("  reachable from the start: %d of %d open tiles (%.0f%%)%n",
@@ -177,7 +194,7 @@ public final class Main {
             StringBuilder left = new StringBuilder();
             if (r.thingsOtherSkill > 0) left.append(", ").append(r.thingsOtherSkill).append(" for other skills");
             if (r.thingsMultiplayer > 0) left.append(", ").append(r.thingsMultiplayer).append(" multiplayer-only");
-            if (r.keysSkipped > 0) left.append(", ").append(r.keysSkipped).append(" key(s) (doors are open)");
+            if (r.keysSkipped > 0) left.append(", ").append(r.keysSkipped).append(" key(s) with no door to open");
             if (r.bonusesSkipped > 0) left.append(", ").append(r.bonusesSkipped).append(" health/armor bonus(es)");
             int unmapped = 0;
             for (int n : r.unmappedThings.values()) unmapped += n;
