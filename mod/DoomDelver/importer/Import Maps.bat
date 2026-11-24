@@ -1,6 +1,7 @@
 @echo off
 rem Doom Delver importer: adds Doom maps (from any WAD you own) to your "My Maps" mod.
 rem It runs on Delver's own Java, so there is nothing to install.
+rem Drop WAD files (or .zip / .pk3 files holding one) on this file to open the importer with them.
 setlocal
 set "HERE=%~dp0"
 set "GAME="
@@ -35,4 +36,4 @@ if not exist "%HERE%DoomDelverImporter.jar" (
   pause
   exit /b 1
 )
-start "" "%JAVA%" -cp "%HERE%DoomDelverImporter.jar;%GAME%\delver.jar" doomdelver.wad2delver.Importer "%GAME%"
+start "" "%JAVA%" -cp "%HERE%DoomDelverImporter.jar;%GAME%\delver.jar" doomdelver.wad2delver.Importer "%GAME%" %*

@@ -11,20 +11,28 @@ there's nothing else to install.
 
 Using it
 --------
-1. Double-click "Import Maps.bat" in this folder.
+1. Double-click "Import Maps.bat" in this folder. The first time, it offers to put a shortcut on
+   your desktop and in the Start menu, so you never have to find this folder again.
    (The Steam Workshop copy of this folder is in
-   <Steam>\steamapps\workshop\content\249630\<Doom Delver's Workshop id>\importer.)
-2. Click "Choose WAD..." and pick a .wad file. The window lists its maps and shows the text file
-   that came with it.
-3. Click "Import selected maps". Each map is imported at all three Doom skills.
+   <Steam>\steamapps\workshop\content9630\<Doom Delver's Workshop id>\importer.)
+2. Drop a .wad file on the window, or click "Choose a file...". A .zip or .pk3 with a WAD inside
+   works too. The window lists the maps, draws the one you click from above, and shows the text
+   file that came with it.
+3. Click "Import". Each map is imported at all three Doom skills.
 4. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
    of where you start. Walk into a picture and pick easy, medium or hard to play its map.
 
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.
 
-Your maps live in <Delver>\mods\DoomDelver-MyMaps, with up to 30 maps. Remove maps in the importer,
-not by deleting files.
+Your maps live in <Delver>\mods\DoomDelver-MyMaps, with up to 30 maps. In the importer you can
+move them up and down (they hang in the game in that order), rename them and remove them. Do it
+there, not by deleting files.
+
+Importing a WAD you already imported replaces its maps where they are. "Update all" converts
+every map again from its WAD: do that after Doom Delver updates, to get its improvements.
+
+On Linux or macOS, try "import-maps.sh" or "Import Maps.command" in this folder. They are untested.
 
 Any WAD you own works, including a game's own data file (an IWAD, such as DOOM.WAD or DOOM2.WAD).
 Imported maps stay on your computer. Before sharing maps converted from someone else's WAD, check

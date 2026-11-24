@@ -49,6 +49,10 @@ public final class MyMaps {
         public final String name, source;
         /** True if the slot holds the map at all three Doom skills (a level each), false if it has one level. */
         public final boolean skills;
+        /** Where the WAD it came from is, so it can be converted again; empty if not known. */
+        public String path = "";
+        /** True once the player has given it a name of their own, which a new import keeps. */
+        public boolean renamed;
 
         Slot(int number, String name, String source) {
             this(number, name, source, false);
@@ -149,13 +153,28 @@ public final class MyMaps {
         String wadName = wadPath.getFileName().toString();
         boolean single = wad.mapNames().size() == 1;
         String base = title == null ? wadName.replaceFirst("(?i)\\.wad$", "") : title;
-        // Slots are handed out first, so a map can point at the slot of the one after it.
+        // Slots are handed out first, so a map can point at the slot of the one after it. A map that is
+        // already here keeps its slot and is replaced; the others take the free slots in order.
         Map<String, Integer> planned = new LinkedHashMap<>();
-        for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS && planned.size() < maps.size(); n++) {
-            final int k = n;
-            if (slots.stream().noneMatch(s -> s.number == k)) planned.put(maps.get(planned.size()).toUpperCase(Locale.ROOT), n);
+        Map<Integer, Slot> replaced = new LinkedHashMap<>();
+        for (String mapName : maps) {
+            String key = mapName.toUpperCase(Locale.ROOT);
+            Slot here = null;
+            for (Slot s : slots) if (s.source.equalsIgnoreCase(wadName + " " + mapName)) here = s;
+            if (here != null) {
+                planned.put(key, here.number);
+                replaced.put(here.number, here);
+                continue;
+            }
+            for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS; n++) {
+                final int k = n;
+                if (slots.stream().noneMatch(s -> s.number == k) && !planned.containsValue(n)) {
+                    planned.put(key, n);
+                    break;
+                }
+            }
         }
-        int imported = 0;
+        int imported = 0, doorsOpen = 0, worst = 100;
         List<Integer> failed = new ArrayList<>();
         for (String mapName : maps) {
             Integer slot = planned.get(mapName.toUpperCase(Locale.ROOT));
@@ -163,6 +182,7 @@ public final class MyMaps {
                 log.line("No free slots left (" + HubBuilder.MY_MAPS_SLOTS + " maps). Remove some to import more.");
                 break;
             }
+            Slot before = replaced.get(slot);
             try {
                 DoomMap map = DoomMap.read(wad, mapName);
                 String next = Chain.next(mapName, wad.mapNames()), secret = Chain.secret(mapName, wad.mapNames());
@@ -181,10 +201,21 @@ public final class MyMaps {
                     if (skill == 1) r = one;
                 }
                 String name = single && title != null ? title : base + " " + mapName;
-                slots.add(new Slot(slot, name, wadName + " " + mapName, true));
+                if (before != null) {
+                    // It had one level before skills were chosen in game: that file is no longer its level.
+                    if (!before.skills) Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot)).toPath());
+                    slots.removeIf(s -> s.number == slot);
+                }
+                Slot made = new Slot(slot, before != null && before.renamed ? before.name : name, wadName + " " + mapName, true);
+                made.renamed = before != null && before.renamed;
+                made.path = wadPath.toAbsolutePath().toString();
+                slots.add(made);
                 imported++;
-                log.line(String.format("%s: imported as \"%s\" (slot %02d), at all three skills. Playable vs Doom: %.0f%%; on medium %d monsters, %d other things, %d door(s), %d column(s).%s",
-                        mapName, name, slot, 100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles),
+                int playable = (int) Math.floor(100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles));
+                worst = Math.min(worst, playable);
+                doorsOpen += r.doorsLeftOpen;
+                log.line(String.format("%s: %s as \"%s\" (slot %02d), at all three skills. Playable vs Doom: %d%%; on medium %d monsters, %d other things, %d door(s), %d column(s).%s",
+                        mapName, before != null ? "replaced" : "imported", made.name, slot, playable,
                         count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER), r.doors, r.columns,
                         r.exitsToNextMap > 0 && nextSlot != null ? " Its exit leads to " + next + "." : ""));
             } catch (Exception ex) {
@@ -192,13 +223,162 @@ public final class MyMaps {
                 for (int skill = 0; skill < HubBuilder.SKILLS.length; skill++) {
                     Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot, skill)).toPath());
                 }
+                if (before != null && before.skills) slots.removeIf(s -> s.number == slot); // its old levels are gone too
                 log.line(mapName + ": not imported - " + (ex instanceof IOException ? ex.getMessage() : ex.toString()));
             }
         }
         options.nextMarker = options.nextName = options.secretMarker = options.secretName = null;
         for (int slot : failed) unlink(slot); // nothing may lead to a slot that stayed empty
         save();
+        lastSummary = imported + " of " + maps.size() + " map(s) from " + wadName + " " + (replaced.isEmpty() ? "imported" : "imported or replaced") + "."
+                + (failed.isEmpty() ? "" : " " + failed.size() + " could not be converted (see the log).")
+                + (doorsOpen > 0 ? " " + doorsOpen + " door(s) couldn't be fitted and stay open." : "")
+                + (imported > 0 && worst < 100 ? " The least complete map is " + worst + "% playable against Doom." : "");
         return imported;
+    }
+
+    /** What the last import did, in a sentence or two for the player. */
+    public String lastSummary = "";
+
+    /**
+     * Converts every map again from the WAD it came from, with the converter as it is now. Maps keep their
+     * slots and names. Returns how many were converted; ones whose WAD isn't known or has gone are named in
+     * the log.
+     */
+    public int updateAll(Converter.Options options, Log log) throws IOException {
+        Map<String, List<String>> byWad = new LinkedHashMap<>();
+        int skipped = 0;
+        for (Slot s : new ArrayList<>(slots)) {
+            String map = s.source.contains(" ") ? s.source.substring(s.source.lastIndexOf(' ') + 1) : "";
+            if (s.path.isEmpty() || map.isEmpty() || !new File(s.path).exists()) {
+                log.line("\"" + s.name + "\" (slot " + s.number + ") can't be updated: "
+                        + (s.path.isEmpty() ? "it was added before the importer kept track of where its WAD is. Import that WAD once more."
+                        : "its WAD is no longer at " + s.path + "."));
+                skipped++;
+                continue;
+            }
+            byWad.computeIfAbsent(s.path, k -> new ArrayList<>()).add(map);
+        }
+        int done = 0;
+        StringBuilder summary = new StringBuilder();
+        for (Map.Entry<String, List<String>> e : byWad.entrySet()) {
+            done += importWad(Paths.get(e.getKey()), e.getValue(), options, log);
+            summary.append(lastSummary).append(' ');
+        }
+        lastSummary = done + " map(s) converted again." + (skipped > 0 ? " " + skipped + " left as they were (see the log)." : "");
+        return done;
+    }
+
+    /** Gives a map a name of the player's own: on its sign in the gallery and in its difficulty menu. */
+    public void rename(int slot, String name) throws IOException {
+        for (Slot s : new ArrayList<>(slots)) {
+            if (s.number != slot) continue;
+            Slot renamed = new Slot(s.number, name, s.source, s.skills);
+            renamed.path = s.path;
+            renamed.renamed = true;
+            slots.remove(s);
+            slots.add(renamed);
+        }
+        save();
+    }
+
+    /**
+     * Moves a map one place along the gallery: it swaps slots with the one before ({@code up}) or after it,
+     * which may be empty. Every level's ways back and ways on are pointed at the new slots. Returns the
+     * slot it ends up in.
+     */
+    public int move(int slot, boolean up) throws IOException {
+        int other = up ? slot - 1 : slot + 1;
+        if (other < 1 || other > HubBuilder.MY_MAPS_SLOTS) return slot;
+        // Files first: level(s), picture and difficulty menu of each slot change places.
+        List<String[]> pairs = new ArrayList<>();
+        pairs.add(new String[] {HubBuilder.slotFile(slot), HubBuilder.slotFile(other)});
+        for (int k = 0; k < HubBuilder.SKILLS.length; k++) pairs.add(new String[] {HubBuilder.slotFile(slot, k), HubBuilder.slotFile(other, k)});
+        pairs.add(new String[] {Gallery.pictureFile(HubBuilder.slotFile(slot)), Gallery.pictureFile(HubBuilder.slotFile(other))});
+        pairs.add(new String[] {"data/" + storyFile(slot), "data/" + storyFile(other)});
+        for (String[] pair : pairs) {
+            File a = new File(dir, pair[0]), b = new File(dir, pair[1]), tmp = new File(dir, pair[0] + ".moving");
+            if (a.exists()) Files.move(a.toPath(), tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if (b.exists()) Files.move(b.toPath(), a.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if (tmp.exists()) Files.move(tmp.toPath(), b.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        List<Slot> moved = new ArrayList<>();
+        for (Slot s : slots) {
+            int n = s.number == slot ? other : s.number == other ? slot : s.number;
+            Slot t = new Slot(n, s.name, s.source, s.skills);
+            t.path = s.path;
+            t.renamed = s.renamed;
+            moved.add(t);
+        }
+        slots.clear();
+        slots.addAll(moved);
+        // Then the markers inside every level.
+        Map<String, String> swap = new java.util.HashMap<>();
+        swap.put(HubBuilder.slotMarker(slot), HubBuilder.slotMarker(other));
+        swap.put(HubBuilder.slotMarker(other), HubBuilder.slotMarker(slot));
+        for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
+            swap.put(HubBuilder.slotMarker(slot, k), HubBuilder.slotMarker(other, k));
+            swap.put(HubBuilder.slotMarker(other, k), HubBuilder.slotMarker(slot, k));
+        }
+        swap.put(Gallery.frameMarker(HubBuilder.slotFile(slot)), Gallery.frameMarker(HubBuilder.slotFile(other)));
+        swap.put(Gallery.frameMarker(HubBuilder.slotFile(other)), Gallery.frameMarker(HubBuilder.slotFile(slot)));
+        for (Slot s : slots) {
+            for (String rel : s.files()) {
+                File file = new File(dir, rel);
+                Level level = file.exists() ? LevelDump.load(file) : null;
+                if (level == null) continue;
+                boolean changed = false;
+                for (com.badlogic.gdx.utils.Array<Entity> list : Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
+                    if (list == null) continue;
+                    for (Entity e : list) {
+                        if (!(e instanceof TriggeredWarp)) continue;
+                        String to = swap.get(((TriggeredWarp) e).toWarpMarkerId);
+                        // A level's own way back follows it; ways on follow the slot they lead to.
+                        if (to != null) {
+                            ((TriggeredWarp) e).toWarpMarkerId = to;
+                            changed = true;
+                        }
+                    }
+                }
+                if (changed) KryoSerializer.saveLevel(new FileHandle(file), level);
+            }
+        }
+        save();
+        return other;
+    }
+
+    /**
+     * The WAD to import for a file the player chose: the file itself, or for a .zip or .pk3 the first WAD
+     * inside it that has maps, unpacked (with any text file beside it) into this mod's "wads" folder, where
+     * it stays so the maps can be converted again later.
+     */
+    public Path wadFrom(Path chosen) throws IOException {
+        String lower = chosen.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (!lower.endsWith(".zip") && !lower.endsWith(".pk3")) return chosen;
+        File out = new File(new File(dir, "wads"), chosen.getFileName().toString().replaceFirst("\\.[^.]*$", ""));
+        out.mkdirs();
+        Path found = null;
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(chosen.toFile())) {
+            for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zip.entries(); en.hasMoreElements();) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                String name = new File(e.getName()).getName();
+                String n = name.toLowerCase(Locale.ROOT);
+                if (e.isDirectory() || !(n.endsWith(".wad") || n.endsWith(".txt"))) continue;
+                Path to = new File(out, name).toPath();
+                try (java.io.InputStream in = zip.getInputStream(e)) {
+                    Files.copy(in, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                if (n.endsWith(".wad") && found == null) {
+                    try {
+                        if (!Wad.read(to).mapNames().isEmpty()) found = to;
+                    } catch (IOException notAWad) {
+                        // keep looking
+                    }
+                }
+            }
+        }
+        if (found == null) throw new IOException(chosen.getFileName() + " has no WAD with maps in it");
+        return found;
     }
 
     /** The marker that leads on to a slot at this skill: its skill's own, or the plain one if it has one level. */
@@ -324,7 +504,10 @@ public final class MyMaps {
         File list = new File(dir, LIST_FILE);
         if (!list.exists()) return;
         for (JsonValue v : new JsonReader().parse(new FileHandle(list))) {
-            slots.add(new Slot(v.getInt("slot"), v.getString("name"), v.getString("source", ""), v.getBoolean("skills", false)));
+            Slot slot = new Slot(v.getInt("slot"), v.getString("name"), v.getString("source", ""), v.getBoolean("skills", false));
+            slot.path = v.getString("path", "");
+            slot.renamed = v.getBoolean("renamed", false);
+            slots.add(slot);
         }
         slots.sort((a, b) -> Integer.compare(a.number, b.number));
     }
@@ -337,8 +520,8 @@ public final class MyMaps {
         StringBuilder list = new StringBuilder("[\n");
         for (int i = 0; i < slots.size(); i++) {
             Slot s = slots.get(i);
-            list.append(String.format(Locale.ROOT, "  {\"slot\": %d, \"name\": %s, \"source\": %s, \"skills\": %s}%s%n",
-                    s.number, MenuStory.str(s.name), MenuStory.str(s.source), s.skills, i + 1 < slots.size() ? "," : ""));
+            list.append(String.format(Locale.ROOT, "  {\"slot\": %d, \"name\": %s, \"source\": %s, \"skills\": %s, \"path\": %s, \"renamed\": %s}%s%n",
+                    s.number, MenuStory.str(s.name), MenuStory.str(s.source), s.skills, MenuStory.str(s.path), s.renamed, i + 1 < slots.size() ? "," : ""));
         }
         write(LIST_FILE, list.append("]\n").toString());
 
@@ -391,6 +574,9 @@ public final class MyMaps {
      *        MyMaps --dir DIR --delver-level FILE --name NAME
      *        MyMaps --dir DIR --remove N
      *        MyMaps --dir DIR --refresh      (write every picture and frame again)
+     *        MyMaps --dir DIR --update-all   (convert every map again from its WAD)
+     *        MyMaps --dir DIR --rename N NAME
+     *        MyMaps --dir DIR --move N up|down
      * (--game DIR uses DIR/mods/DoomDelver-MyMaps instead of --dir.)
      */
     public static void main(String[] args) throws Exception {
@@ -398,7 +584,8 @@ public final class MyMaps {
         String wad = null, delverLevel = null, name = null;
         List<String> maps = new ArrayList<>();
         int remove = -1;
-        boolean refresh = false;
+        boolean refresh = false, updateAll = false, moveUp = false;
+        int renameSlot = -1, moveSlot = -1;
         Converter.Options o = new Converter.Options();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -413,16 +600,22 @@ public final class MyMaps {
                 case "--remove": remove = Integer.parseInt(args[++i]); break;
                 case "--list": break;
                 case "--refresh": refresh = true; break;
+                case "--update-all": updateAll = true; break;
+                case "--rename": renameSlot = Integer.parseInt(args[++i]); name = args[++i]; break;
+                case "--move": moveSlot = Integer.parseInt(args[++i]); moveUp = args[++i].equalsIgnoreCase("up"); break;
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
         }
         if (dir == null) throw new IllegalArgumentException("pass --dir or --game");
         MyMaps mm = new MyMaps(dir);
         Log log = System.out::println;
-        if (wad != null) mm.importWad(Paths.get(wad), maps, o, log);
+        if (wad != null) { mm.importWad(mm.wadFrom(Paths.get(wad)), maps, o, log); System.out.println(mm.lastSummary); }
         if (delverLevel != null) mm.importDelverLevel(Paths.get(delverLevel), name != null ? name : Paths.get(delverLevel).getFileName().toString(), log);
         if (remove > 0) mm.remove(remove);
         if (refresh) mm.refresh();
+        if (updateAll) { mm.updateAll(o, System.out::println); System.out.println(mm.lastSummary); }
+        if (renameSlot > 0) mm.rename(renameSlot, name);
+        if (moveSlot > 0) mm.move(moveSlot, moveUp);
         System.out.println(mm.dir + ": " + mm.slots.size() + " map(s), " + mm.freeSlots() + " free slot(s)");
         for (Slot s : mm.slots) System.out.println("  " + s);
     }

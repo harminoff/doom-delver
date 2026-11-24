@@ -4,27 +4,34 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.TransferHandler;
 import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Image;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -34,36 +41,48 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.prefs.Preferences;
 
 /**
  * The Doom Delver importer: a small window for players to add maps to their My Maps mod ({@link MyMaps}).
  * It runs on Delver's own Java with delver.jar on the class path (see the importer's "Import Maps.bat"),
  * so nothing else needs installing.
  *
- * usage: Importer [DELVER_FOLDER]
+ * usage: Importer [DELVER_FOLDER [FILE...]]   (files: WADs, or .zip / .pk3 archives holding one; they are
+ * what the player dropped on the launcher)
  */
 public final class Importer {
     private final File gameDir;
     private final MyMaps myMaps;
+    private final Preferences prefs = Preferences.userRoot().node("doomdelver/importer");
 
     private final JFrame frame = new JFrame("Doom Delver - Import Maps");
     private final JTextField wadField = new JTextField();
     private final DefaultListModel<String> mapModel = new DefaultListModel<>();
     private final JList<String> mapList = new JList<>(mapModel);
     private final JTextArea aboutText = new JTextArea();
+    private final JLabel picture = new JLabel("", SwingConstants.CENTER);
     private final JCheckBox things = new JCheckBox("Monsters, items and set pieces", true);
-    private final JButton importButton = new JButton("Import selected maps");
+    private final JButton importButton = new Flat("Import maps", true);
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
     private final JList<MyMaps.Slot> slotList = new JList<>(slotModel);
     private final JLabel slotLabel = new JLabel();
-    private final JTextArea logText = new JTextArea(6, 60);
+    private final JLabel status = new JLabel(" ");
+    private final JLabel running = new JLabel(" ");
+    private final JProgressBar progress = new JProgressBar();
+    private final JTextArea logText = new JTextArea(3, 60);
+    private final List<JButton> busyButtons = new ArrayList<>();
     private Path wad;
+    private SwingWorker<?, ?> picturing;
 
     Importer(File gameDir) {
         this.gameDir = gameDir;
         this.myMaps = new MyMaps(MyMaps.inGame(gameDir));
         build();
         refreshSlots();
+        writeLauncher();
+        checkRunning();
     }
 
     public static void main(String[] args) {
@@ -78,7 +97,14 @@ public final class Importer {
                     "Doom Delver importer", JOptionPane.ERROR_MESSAGE);
             return;
         }
-        SwingUtilities.invokeLater(() -> new Importer(game).frame.setVisible(true));
+        List<File> files = new ArrayList<>();
+        for (int i = 1; i < args.length; i++) if (new File(args[i]).isFile()) files.add(new File(args[i]));
+        SwingUtilities.invokeLater(() -> {
+            Importer app = new Importer(game);
+            app.frame.setVisible(true);
+            app.offerShortcut();
+            if (!files.isEmpty()) app.dropped(files);
+        });
     }
 
     /** The folder holding the delver.jar we were started with. */
@@ -90,108 +116,419 @@ public final class Importer {
         }
     }
 
+    /** The folder this importer runs from (where its jar and launchers are), or null if that can't be told. */
+    private static File home() {
+        try {
+            File jar = new File(Importer.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return jar.isFile() ? jar.getParentFile() : null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
     JFrame frame() {
         return frame;
     }
 
+    // ---------------------------------------------------------------- how it looks
+
+    /**
+     * The window's own look: dark, flat and roomy, drawn here so it needs no library and looks the same on
+     * every system. Dialogs and the file chooser keep the system's look.
+     */
+    private static final Color BACK = new Color(0x1b1d22), CARD = new Color(0x25282f), FIELD = new Color(0x1f2228),
+            LINE = new Color(0x363a44), TEXT = new Color(0xe8e9ec), DIM = new Color(0x9aa0ab),
+            ACCENT = new Color(0xe07a2f), ACCENT_HOT = new Color(0xf08f45), BUTTON = new Color(0x333842), BUTTON_HOT = new Color(0x414753);
+
+    private static Font font(int style, float size) {
+        for (String name : new String[] {"Segoe UI", "SF Pro Text", "Helvetica Neue", "Noto Sans", Font.SANS_SERIF}) {
+            Font f = new Font(name, style, Math.round(size));
+            if (f.getFamily().equalsIgnoreCase(name) || name.equals(Font.SANS_SERIF)) return f.deriveFont(size);
+        }
+        return new Font(Font.SANS_SERIF, style, Math.round(size));
+    }
+
+    /** A flat button with rounded corners: the accent colour for the main action, grey for the rest. */
+    private static final class Flat extends JButton {
+        private final boolean primary;
+        private boolean hot;
+
+        Flat(String text, boolean primary) {
+            super(text);
+            this.primary = primary;
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setOpaque(false);
+            setForeground(primary ? Color.WHITE : TEXT);
+            setFont(font(primary ? Font.BOLD : Font.PLAIN, primary ? 14f : 12.5f));
+            setBorder(BorderFactory.createEmptyBorder(primary ? 9 : 6, primary ? 22 : 13, primary ? 9 : 6, primary ? 22 : 13));
+            setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseEntered(java.awt.event.MouseEvent e) {
+                    hot = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(java.awt.event.MouseEvent e) {
+                    hot = false;
+                    repaint();
+                }
+            });
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g0) {
+            java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            Color fill = primary ? (hot ? ACCENT_HOT : ACCENT) : (hot ? BUTTON_HOT : BUTTON);
+            if (!isEnabled()) fill = new Color(0x2c3038);
+            else if (getModel().isPressed()) fill = fill.darker();
+            g.setColor(fill);
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+            g.dispose();
+            setForeground(!isEnabled() ? new Color(0x6c727d) : primary ? Color.WHITE : TEXT);
+            super.paintComponent(g0);
+        }
+    }
+
+    private JButton button(String text, Runnable action) {
+        JButton b = new Flat(text, false);
+        b.addActionListener(e -> action.run());
+        busyButtons.add(b);
+        return b;
+    }
+
+    /** A scroll pane with no border and a thin flat scroll bar. */
+    private static JScrollPane scroll(java.awt.Component c) {
+        JScrollPane sp = new JScrollPane(c);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.getViewport().setBackground(FIELD);
+        sp.setBackground(FIELD);
+        for (javax.swing.JScrollBar bar : new javax.swing.JScrollBar[] {sp.getVerticalScrollBar(), sp.getHorizontalScrollBar()}) {
+            bar.setPreferredSize(new Dimension(10, 10));
+            bar.setBackground(FIELD);
+            bar.setUnitIncrement(16);
+            bar.setUI(new javax.swing.plaf.basic.BasicScrollBarUI() {
+                @Override
+                protected void configureScrollBarColors() {
+                    thumbColor = new Color(0x4a505c);
+                    trackColor = FIELD;
+                }
+
+                @Override
+                protected JButton createDecreaseButton(int o) {
+                    return none();
+                }
+
+                @Override
+                protected JButton createIncreaseButton(int o) {
+                    return none();
+                }
+
+                private JButton none() {
+                    JButton b = new JButton();
+                    b.setPreferredSize(new Dimension(0, 0));
+                    return b;
+                }
+
+                @Override
+                protected void paintThumb(java.awt.Graphics g0, javax.swing.JComponent c2, java.awt.Rectangle r) {
+                    java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(thumbColor);
+                    g.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 6, 6);
+                    g.dispose();
+                }
+            });
+        }
+        return sp;
+    }
+
+    /** A card: a small heading over its content, on a rounded panel. */
+    private static JPanel titled(String title, java.awt.Component c) {
+        JPanel card = new JPanel(new BorderLayout(0, 8)) {
+            @Override
+            protected void paintComponent(java.awt.Graphics g0) {
+                java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+                g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(CARD);
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+                g.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(BorderFactory.createEmptyBorder(12, 14, 14, 14));
+        JLabel head = new JLabel(title.toUpperCase(Locale.ROOT));
+        head.setFont(font(Font.BOLD, 11f));
+        head.setForeground(DIM);
+        card.add(head, BorderLayout.NORTH);
+        card.add(c, BorderLayout.CENTER);
+        return card;
+    }
+
+    private static JPanel clear(java.awt.LayoutManager layout) {
+        JPanel p = new JPanel(layout);
+        p.setOpaque(false);
+        return p;
+    }
+
+    private static void dark(JTextArea t) {
+        t.setBackground(FIELD);
+        t.setForeground(TEXT);
+        t.setCaretColor(TEXT);
+        t.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        t.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+    }
+
+    /** A list on the dark field, with roomy rows; the selection is the accent colour. */
+    private static <T> void dark(JList<T> list, java.util.function.Function<T, String> html) {
+        list.setBackground(FIELD);
+        list.setForeground(TEXT);
+        list.setFixedCellHeight(28);
+        list.setCellRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public java.awt.Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean selected, boolean focus) {
+                JLabel cell = (JLabel) super.getListCellRendererComponent(l, value, index, selected, false);
+                cell.setText("<html>" + html.apply((T) value) + "</html>");
+                cell.setFont(font(Font.PLAIN, 13f));
+                cell.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+                cell.setBackground(selected ? new Color(0x4a3524) : FIELD);
+                cell.setForeground(TEXT);
+                return cell;
+            }
+        });
+    }
+
+    private static String esc(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private void build() {
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        JPanel root = new JPanel(new BorderLayout(8, 8));
-        root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel root = new JPanel(new BorderLayout(12, 12));
+        root.setBackground(BACK);
+        root.setBorder(BorderFactory.createEmptyBorder(16, 16, 14, 16));
 
-        // 1. Pick a WAD.
-        JPanel pick = new JPanel(new BorderLayout(6, 6));
-        pick.add(new JLabel("WAD file:"), BorderLayout.WEST);
+        // 1. Title, and picking a WAD.
+        JLabel title = new JLabel("Import Doom maps");
+        title.setFont(font(Font.BOLD, 22f));
+        title.setForeground(TEXT);
+        JLabel note = new JLabel("<html><body style='width: 700px'>Drop a WAD, or a .zip or .pk3 holding one, anywhere on this window. "
+                + "Any Doom WAD you own works: a game's own, community-made maps, or yours. Imported maps stay on this computer; "
+                + "before sharing maps converted from someone else's WAD, check the author's terms in its text file.</html>");
+        note.setFont(font(Font.PLAIN, 12.5f));
+        note.setForeground(DIM);
         wadField.setEditable(false);
+        wadField.setBackground(FIELD);
+        wadField.setForeground(TEXT);
+        wadField.setCaretColor(TEXT);
+        wadField.setFont(font(Font.PLAIN, 13f));
+        wadField.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE), BorderFactory.createEmptyBorder(6, 9, 6, 9)));
+        wadField.setText("No file chosen yet");
+        JPanel pick = clear(new BorderLayout(8, 0));
         pick.add(wadField, BorderLayout.CENTER);
-        JButton browse = new JButton("Choose WAD...");
-        browse.addActionListener(e -> chooseWad());
-        pick.add(browse, BorderLayout.EAST);
-        JLabel note = new JLabel("<html><body style='width: 620px'>Converts the maps in any Doom WAD you own: a game's own WAD, community-made maps, or your own. "
-                + "Imported maps stay on this computer. Before sharing maps converted from someone else's WAD, "
-                + "check the author's terms shown below; a commercial game's maps are not yours to share.</html>");
-        note.setFont(note.getFont().deriveFont(Font.PLAIN, note.getFont().getSize2D() - 1f));
-        JPanel top = new JPanel(new BorderLayout(4, 4));
-        top.add(pick, BorderLayout.NORTH);
-        top.add(note, BorderLayout.SOUTH);
+        pick.add(button("Choose a file...", this::chooseWad), BorderLayout.EAST);
+        JPanel head = clear(new BorderLayout(0, 6));
+        head.add(title, BorderLayout.NORTH);
+        head.add(note, BorderLayout.CENTER);
+        JPanel top = clear(new BorderLayout(0, 12));
+        top.add(head, BorderLayout.NORTH);
+        top.add(pick, BorderLayout.SOUTH);
 
-        // 2. Its maps and text file.
-        mapList.setVisibleRowCount(10);
-        JPanel maps = titled("Maps (Ctrl-click to pick)", new JScrollPane(mapList));
-        maps.setPreferredSize(new Dimension(230, 280));
-        maps.setMinimumSize(new Dimension(180, 100));
+        // 2. Its maps, a picture of the one selected, and its text file.
+        mapList.setVisibleRowCount(8);
+        mapList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) showPicture();
+        });
+        dark(mapList, name -> esc(name));
+        JPanel maps = titled("Maps", scroll(mapList));
+        maps.setPreferredSize(new Dimension(170, 280));
+        picture.setPreferredSize(new Dimension(196, 240));
+        picture.setOpaque(true);
+        picture.setBackground(new Color(0x14141a));
+        picture.setForeground(DIM);
+        picture.setFont(font(Font.PLAIN, 12f));
+        JPanel shown = titled("From above", picture);
+        shown.setPreferredSize(new Dimension(226, 280));
         aboutText.setEditable(false);
         aboutText.setLineWrap(false);
-        aboutText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-        JPanel about = titled("About this WAD (its text file)", new JScrollPane(aboutText));
-        JSplitPane wadSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, maps, about);
-        wadSplit.setResizeWeight(0.3);
-        wadSplit.setPreferredSize(new Dimension(860, 280));
+        dark(aboutText);
+        JPanel about = titled("About this WAD", scroll(aboutText));
+        JPanel left = clear(new BorderLayout(12, 0));
+        left.add(maps, BorderLayout.WEST);
+        left.add(shown, BorderLayout.CENTER);
+        JPanel wadSplit = clear(new BorderLayout(12, 0));
+        wadSplit.add(left, BorderLayout.WEST);
+        wadSplit.add(about, BorderLayout.CENTER);
+        wadSplit.setPreferredSize(new Dimension(920, 280));
+        wadSplit.setMinimumSize(new Dimension(600, 240));
 
         // 3. Options and import.
-        JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        options.add(new JLabel("Each map is imported at all three Doom skills; you pick one in game."));
-        options.add(things);
+        JPanel options = clear(new FlowLayout(FlowLayout.LEFT, 12, 0));
         importButton.setEnabled(false);
         importButton.addActionListener(e -> importSelected());
         options.add(importButton);
-        JButton delver = new JButton("Add a DelvEdit level...");
-        delver.addActionListener(e -> addDelverLevel());
-        options.add(delver);
+        things.setOpaque(false);
+        things.setForeground(TEXT);
+        things.setFont(font(Font.PLAIN, 12.5f));
+        things.setFocusPainted(false);
+        options.add(things);
+        JLabel skills = new JLabel("All three difficulties are imported; you pick one in game.");
+        skills.setFont(font(Font.PLAIN, 12.5f));
+        skills.setForeground(DIM);
+        options.add(skills);
 
         // 4. What's in My Maps.
-        JPanel slots = new JPanel(new BorderLayout(4, 4));
-        slotList.setVisibleRowCount(6);
-        JScrollPane slotScroll = new JScrollPane(slotList);
-        slotScroll.setPreferredSize(new Dimension(860, 130));
-        slotScroll.setMinimumSize(new Dimension(200, 110));
+        slotList.setVisibleRowCount(5);
+        dark(slotList, s -> "<b style='color:#e07a2f'>" + String.format("%02d", s.number) + "</b>&nbsp;&nbsp;&nbsp;" + esc(s.name)
+                + "&nbsp;&nbsp;<span style='color:#8b919c'>" + esc(s.source) + (s.skills ? "" : " &middot; one difficulty") + "</span>");
+        JScrollPane slotScroll = scroll(slotList);
+        slotScroll.setPreferredSize(new Dimension(900, 146));
+        JPanel slotButtons = clear(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        slotButtons.add(button("Move up", () -> moveSelected(true)));
+        slotButtons.add(button("Move down", () -> moveSelected(false)));
+        slotButtons.add(button("Rename", this::renameSelected));
+        slotButtons.add(button("Remove", this::removeSelected));
+        slotButtons.add(button("Update all", this::updateAll));
+        slotButtons.add(button("Add a DelvEdit level", this::addDelverLevel));
+        slotLabel.setFont(font(Font.PLAIN, 12.5f));
+        slotLabel.setForeground(DIM);
+        JPanel slotBar = clear(new BorderLayout(6, 0));
+        slotBar.add(slotLabel, BorderLayout.WEST);
+        slotBar.add(slotButtons, BorderLayout.EAST);
+        JPanel slots = clear(new BorderLayout(0, 10));
         slots.add(slotScroll, BorderLayout.CENTER);
-        JPanel slotBar = new JPanel(new BorderLayout(6, 0));
-        slotBar.add(slotLabel, BorderLayout.CENTER);
-        JButton remove = new JButton("Remove selected");
-        remove.addActionListener(e -> removeSelected());
-        slotBar.add(remove, BorderLayout.EAST);
         slots.add(slotBar, BorderLayout.SOUTH);
-        JPanel mine = titled("My Maps (" + myMaps.dir + ")", slots);
+        JPanel mine = titled("My Maps, in the order they hang in the game", slots);
+        mine.setToolTipText(myMaps.dir.toString());
+        mine.setPreferredSize(new Dimension(920, 250));
+        mine.setMinimumSize(new Dimension(600, 220));
+
+        // 5. What happened, and what next.
+        status.setFont(font(Font.BOLD, 13.5f));
+        status.setForeground(TEXT);
+        progress.setVisible(false);
+        progress.setBorderPainted(false);
+        progress.setPreferredSize(new Dimension(180, 6));
+        progress.setBackground(LINE);
+        progress.setForeground(ACCENT);
+        progress.setUI(new javax.swing.plaf.basic.BasicProgressBarUI());
+        JPanel statusBar = clear(new BorderLayout(12, 0));
+        statusBar.add(status, BorderLayout.CENTER);
+        JPanel bar = clear(new java.awt.GridBagLayout());
+        bar.add(progress);
+        statusBar.add(bar, BorderLayout.EAST);
+        running.setFont(font(Font.PLAIN, 12.5f));
+        running.setForeground(ACCENT_HOT);
+        JPanel next = clear(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        next.add(running);
+        next.add(button("Add a shortcut", () -> makeShortcuts(true)));
+        next.add(button("Play Delver", this::play));
+        JPanel bottomBar = clear(new BorderLayout(8, 0));
+        bottomBar.add(statusBar, BorderLayout.CENTER);
+        bottomBar.add(next, BorderLayout.EAST);
 
         logText.setEditable(false);
+        dark(logText);
         logText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-        JPanel log = titled("Log", new JScrollPane(logText));
+        logText.setForeground(DIM);
+        JPanel log = titled("Details", scroll(logText));
+        JPanel south = clear(new BorderLayout(0, 10));
+        south.add(bottomBar, BorderLayout.NORTH);
+        south.add(log, BorderLayout.CENTER);
 
-        JPanel middle = new JPanel();
+        JPanel middle = clear(null);
         middle.setLayout(new BoxLayout(middle, BoxLayout.Y_AXIS));
         wadSplit.setAlignmentX(0f);
         options.setAlignmentX(0f);
         mine.setAlignmentX(0f);
         middle.add(wadSplit);
-        middle.add(Box.createVerticalStrut(6));
+        middle.add(Box.createVerticalStrut(12));
         middle.add(options);
-        middle.add(Box.createVerticalStrut(6));
+        middle.add(Box.createVerticalStrut(12));
         middle.add(mine);
 
         root.add(top, BorderLayout.NORTH);
         root.add(middle, BorderLayout.CENTER);
-        root.add(log, BorderLayout.SOUTH);
+        root.add(south, BorderLayout.SOUTH);
         frame.setContentPane(root);
-        frame.setSize(new Dimension(900, 720));
+        frame.getContentPane().setBackground(BACK);
+        frame.setSize(new Dimension(1000, 900));
+        frame.setMinimumSize(new Dimension(900, 820));
         frame.setLocationRelativeTo(null);
-        log("Imported maps go into a separate mod, " + MyMaps.FOLDER + ", so updates to Doom Delver never touch them.");
-        log("In the game, use the MY MAPS board in the map selector to play them (start a new game after importing).");
-    }
 
-    private static JPanel titled(String title, java.awt.Component c) {
-        JPanel p = new JPanel(new BorderLayout());
-        p.setBorder(BorderFactory.createTitledBorder(title));
-        p.add(c, BorderLayout.CENTER);
-        return p;
+        // Files dropped anywhere on the window.
+        root.setTransferHandler(new TransferHandler() {
+            @Override
+            public boolean canImport(TransferSupport support) {
+                return support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public boolean importData(TransferSupport support) {
+                try {
+                    dropped((List<File>) support.getTransferable().getTransferData(DataFlavor.javaFileListFlavor));
+                    return true;
+                } catch (Exception ex) {
+                    return false;
+                }
+            }
+        });
+        log("Imported maps go into a separate mod, " + MyMaps.FOLDER + ", so updates to Doom Delver never touch them.");
+        log("In the game they hang as pictures east of where you start: walk into one and pick a difficulty.");
+        say("Choose a WAD, or drop one here.");
     }
 
     private void chooseWad() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("Doom WAD files (*.wad)", "wad"));
+        JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
+        chooser.setFileFilter(new FileNameExtensionFilter("Doom WADs, and .zip or .pk3 files holding one", "wad", "zip", "pk3"));
         if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-        Path p = chooser.getSelectedFile().toPath();
-        openWad(p);
+        openFile(chooser.getSelectedFile().toPath());
+    }
+
+    /** One file opens for a look; several are imported whole, one after the other. */
+    private void dropped(List<File> files) {
+        List<Path> usable = new ArrayList<>();
+        for (File f : files) {
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            if (f.isFile() && (n.endsWith(".wad") || n.endsWith(".zip") || n.endsWith(".pk3"))) usable.add(f.toPath());
+        }
+        if (usable.isEmpty()) {
+            say("That isn't a WAD, or a .zip or .pk3 holding one.");
+            return;
+        }
+        if (usable.size() == 1) {
+            openFile(usable.get(0));
+            return;
+        }
+        Converter.Options o = new Converter.Options();
+        o.things = things.isSelected();
+        runInBackground("Importing every map of " + usable.size() + " files...", usable.size(), () -> {
+            int done = 0;
+            StringBuilder all = new StringBuilder();
+            for (Path p : usable) {
+                done += myMaps.importWad(myMaps.wadFrom(p), new ArrayList<>(), o, this::log);
+                all.append(myMaps.lastSummary).append(' ');
+                step();
+            }
+            myMaps.lastSummary = all.toString().trim();
+            return done;
+        });
+    }
+
+    /** Opens a WAD, or the WAD inside a .zip or .pk3, and lists its maps. */
+    void openFile(Path chosen) {
+        prefs.put("lastFolder", chosen.toAbsolutePath().getParent().toString());
+        try {
+            openWad(myMaps.wadFrom(chosen));
+        } catch (IOException ex) {
+            say("Couldn't open " + chosen.getFileName() + ": " + ex.getMessage());
+        }
     }
 
     void openWad(Path p) {
@@ -204,20 +541,75 @@ public final class Importer {
             Wad w = Wad.read(p);
             List<String> names = w.mapNames();
             if (names.isEmpty()) {
-                log(p.getFileName() + " has no maps.");
+                say(p.getFileName() + " has no maps.");
                 return;
             }
+            wad = p;
             for (String n : names) mapModel.addElement(n);
             mapList.setSelectionInterval(0, names.size() - 1);
             aboutText.setText(textFile(p));
             aboutText.setCaretPosition(0);
-            wad = p;
             importButton.setEnabled(true);
             String title = Main.titleFromTextFile(p);
-            log("Opened " + p.getFileName() + (title != null ? " (\"" + title + "\")" : "") + ": " + names.size() + " map(s).");
+            int here = 0;
+            for (MyMaps.Slot s : myMaps.slots()) if (s.source.toLowerCase(Locale.ROOT).startsWith(p.getFileName().toString().toLowerCase(Locale.ROOT) + " ")) here++;
+            say("Opened " + p.getFileName() + (title != null ? " (\"" + title + "\")" : "") + ": " + names.size() + " map(s)."
+                    + (here > 0 ? " " + here + " are already in My Maps and will be replaced, not added twice." : "") + " Press Import maps.");
         } catch (IOException ex) {
-            log("Couldn't read " + p.getFileName() + ": " + ex.getMessage());
+            say("Couldn't read " + p.getFileName() + ": " + ex.getMessage());
         }
+    }
+
+    /** Draws the selected map from above, as its picture in the game will show it. Converted in the background. */
+    private void showPicture() {
+        if (picturing != null) picturing.cancel(true);
+        String map = mapList.getSelectedValue();
+        Path from = wad;
+        picture.setIcon(null);
+        if (map == null || from == null) {
+            picture.setText("");
+            return;
+        }
+        picture.setText(map + "...");
+        picturing = new SwingWorker<BufferedImage, Void>() {
+            @Override
+            protected BufferedImage doInBackground() throws Exception {
+                PrintStream old = System.out;
+                System.setOut(new PrintStream(new OutputStream() {
+                    @Override
+                    public void write(int b) {
+                        // a preview's messages aren't worth showing
+                    }
+                }));
+                try {
+                    Converter.Options o = new Converter.Options();
+                    o.things = false;
+                    File png = File.createTempFile("doomdelver-preview", ".png");
+                    try {
+                        Gallery.writePicture(Converter.convert(DoomMap.read(Wad.read(from), map), o).level, png);
+                        BufferedImage all = javax.imageio.ImageIO.read(png);
+                        return all.getSubimage(all.getWidth() / 4, 0, all.getWidth() * 3 / 4, all.getHeight());
+                    } finally {
+                        png.delete();
+                    }
+                } finally {
+                    System.setOut(old);
+                }
+            }
+
+            @Override
+            protected void done() {
+                if (isCancelled()) return;
+                try {
+                    BufferedImage img = get();
+                    picture.setText("");
+                    picture.setIcon(new ImageIcon(img.getScaledInstance(144, 192, Image.SCALE_REPLICATE)));
+                } catch (Exception ex) {
+                    picture.setText("(no picture: this map can't be converted)");
+                }
+            }
+        };
+        picturing.execute();
     }
 
     /** The idgames-style text file next to the WAD (same name, .txt), if there is one. */
@@ -237,36 +629,87 @@ public final class Importer {
         if (wad == null) return;
         List<String> chosen = new ArrayList<>(mapList.getSelectedValuesList());
         if (chosen.isEmpty()) {
-            log("Select at least one map.");
+            say("Select at least one map.");
             return;
-        }
-        if (chosen.size() > myMaps.freeSlots()) {
-            log("Only " + myMaps.freeSlots() + " free slot(s): the first ones selected will be imported.");
         }
         Converter.Options o = new Converter.Options();
         o.things = things.isSelected();
         Path target = wad;
-        runInBackground("Importing " + chosen.size() + " map(s) from " + target.getFileName() + "...",
-                () -> myMaps.importWad(target, chosen, o, this::log));
+        runInBackground("Importing " + chosen.size() + " map(s) from " + target.getFileName() + "...", chosen.size(),
+                () -> myMaps.importWad(target, chosen, o, line -> {
+                    log(line);
+                    step();
+                }));
+    }
+
+    private void updateAll() {
+        int n = myMaps.slots().size();
+        if (n == 0) return;
+        int ok = JOptionPane.showConfirmDialog(frame, "Convert all " + n + " map(s) again from their WADs, with this version of the importer?\n"
+                + "They keep their places and names. Do this after Doom Delver updates.", "Update all", JOptionPane.OK_CANCEL_OPTION);
+        if (ok != JOptionPane.OK_OPTION) return;
+        Converter.Options o = new Converter.Options();
+        o.things = things.isSelected();
+        runInBackground("Converting " + n + " map(s) again...", n, () -> myMaps.updateAll(o, line -> {
+            log(line);
+            step();
+        }));
     }
 
     private void addDelverLevel() {
-        JFileChooser chooser = new JFileChooser();
+        JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
         chooser.setFileFilter(new FileNameExtensionFilter("Delver levels (*.bin, *.dat)", "bin", "dat"));
         if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         File f = chooser.getSelectedFile();
-        String name = JOptionPane.showInputDialog(frame, "Name to show in the MY MAPS menu:",
-                f.getName().replaceFirst("\\.[^.]*$", ""));
+        String name = JOptionPane.showInputDialog(frame, "Name to show under its picture:", f.getName().replaceFirst("\\.[^.]*$", ""));
         if (name == null || name.trim().isEmpty()) return;
-        runInBackground("Adding " + f.getName() + "...", () -> {
+        runInBackground("Adding " + f.getName() + "...", 1, () -> {
             myMaps.importDelverLevel(f.toPath(), name.trim(), this::log);
+            myMaps.lastSummary = "Added \"" + name.trim() + "\".";
             return 1;
         });
     }
 
+    private void renameSelected() {
+        MyMaps.Slot s = slotList.getSelectedValue();
+        if (s == null) {
+            say("Select a map in My Maps first.");
+            return;
+        }
+        String name = JOptionPane.showInputDialog(frame, "Name to show under its picture:", s.name);
+        if (name == null || name.trim().isEmpty() || name.trim().equals(s.name)) return;
+        try {
+            myMaps.rename(s.number, name.trim());
+            say("Renamed to \"" + name.trim() + "\".");
+        } catch (IOException ex) {
+            say("Couldn't rename: " + ex.getMessage());
+        }
+        refreshSlots();
+    }
+
+    private void moveSelected(boolean up) {
+        MyMaps.Slot s = slotList.getSelectedValue();
+        if (s == null) {
+            say("Select a map in My Maps first.");
+            return;
+        }
+        try {
+            int now = myMaps.move(s.number, up);
+            refreshSlots();
+            for (int i = 0; i < slotModel.size(); i++) if (slotModel.get(i).number == now) slotList.setSelectedIndex(i);
+            say(now == s.number ? "It is already at that end." : "Moved \"" + s.name + "\" to place " + now + ".");
+        } catch (IOException ex) {
+            say("Couldn't move it: " + ex.getMessage());
+            refreshSlots();
+        }
+    }
+
     private void removeSelected() {
         List<MyMaps.Slot> chosen = slotList.getSelectedValuesList();
-        if (chosen.isEmpty()) return;
+        if (chosen.isEmpty()) {
+            say("Select one or more maps in My Maps first (Ctrl-click for several).");
+            return;
+        }
         int ok = JOptionPane.showConfirmDialog(frame, "Remove " + chosen.size() + " map(s) from My Maps? Their converted levels are deleted "
                 + "(the original WADs are not touched).", "Remove maps", JOptionPane.OK_CANCEL_OPTION);
         if (ok != JOptionPane.OK_OPTION) return;
@@ -275,8 +718,9 @@ public final class Importer {
                 myMaps.remove(s.number);
                 log("Removed \"" + s.name + "\" (slot " + s.number + ").");
             }
+            say("Removed " + chosen.size() + " map(s).");
         } catch (IOException ex) {
-            log("Couldn't remove: " + ex.getMessage());
+            say("Couldn't remove: " + ex.getMessage());
         }
         refreshSlots();
     }
@@ -285,9 +729,17 @@ public final class Importer {
         int run() throws Exception;
     }
 
-    private void runInBackground(String start, Job job) {
-        importButton.setEnabled(false);
-        log(start);
+    private void step() {
+        SwingUtilities.invokeLater(() -> progress.setValue(Math.min(progress.getMaximum(), progress.getValue() + 1)));
+    }
+
+    private void runInBackground(String start, int steps, Job job) {
+        setBusy(true);
+        say(start);
+        progress.setMaximum(Math.max(1, steps));
+        progress.setValue(0);
+        progress.setVisible(true);
+        myMaps.lastSummary = "";
         new SwingWorker<Integer, Void>() {
             @Override
             protected Integer doInBackground() throws Exception {
@@ -304,21 +756,34 @@ public final class Importer {
             protected void done() {
                 try {
                     get();
-                    log("Done. Start a new game in Delver to see the changes in the MY MAPS menu.");
+                    say((myMaps.lastSummary.isEmpty() ? "Done." : myMaps.lastSummary) + " Start a new game in Delver to see it.");
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                    log("Failed: " + (cause.getMessage() != null ? cause.getMessage() : cause.toString()));
+                    say("That didn't work: " + (cause.getMessage() != null ? cause.getMessage() : cause.toString()));
                 }
-                importButton.setEnabled(wad != null);
+                progress.setVisible(false);
+                setBusy(false);
                 refreshSlots();
+                checkRunning();
             }
         }.execute();
+    }
+
+    private void setBusy(boolean busy) {
+        importButton.setEnabled(!busy && wad != null);
+        for (JButton b : busyButtons) b.setEnabled(!busy);
     }
 
     private void refreshSlots() {
         slotModel.clear();
         for (MyMaps.Slot s : myMaps.slots()) slotModel.addElement(s);
-        slotLabel.setText(myMaps.slots().size() + " map(s), " + myMaps.freeSlots() + " free slot(s) of " + HubBuilder.MY_MAPS_SLOTS);
+        slotLabel.setText(myMaps.slots().size() + " map(s), " + myMaps.freeSlots() + " free place(s) of " + HubBuilder.MY_MAPS_SLOTS);
+    }
+
+    /** The one line that says what just happened; it also goes to the details. */
+    private void say(String line) {
+        status.setText(line);
+        log(line);
     }
 
     private void log(String line) {
@@ -327,6 +792,104 @@ public final class Importer {
             logText.setCaretPosition(logText.getDocument().getLength());
         } else {
             SwingUtilities.invokeLater(() -> log(line));
+        }
+    }
+
+    // ---------------------------------------------------------------- outside this window
+
+    private static boolean windows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+    /** Says so if Delver is running (Windows only): what is imported shows in a new game, not the one going. */
+    private void checkRunning() {
+        if (!windows()) return;
+        new SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() throws Exception {
+                Process p = new ProcessBuilder("tasklist", "/V", "/FO", "CSV", "/NH", "/FI", "WINDOWTITLE eq Delver").redirectErrorStream(true).start();
+                String out = new String(readAll(p.getInputStream()), StandardCharsets.ISO_8859_1);
+                p.waitFor();
+                return out.toLowerCase(Locale.ROOT).contains("javaw.exe");
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    running.setText(get() ? "Delver is running: start a new game there to see changes." : " ");
+                } catch (Exception ex) {
+                    running.setText(" ");
+                }
+            }
+        }.execute();
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n; (n = in.read(buf)) > 0;) out.write(buf, 0, n);
+        return out.toByteArray();
+    }
+
+    /** Starts Delver through Steam. */
+    private void play() {
+        try {
+            java.awt.Desktop.getDesktop().browse(new java.net.URI("steam://rungameid/249630"));
+            say("Starting Delver through Steam...");
+        } catch (Exception ex) {
+            say("Couldn't start Delver from here; start it from Steam.");
+        }
+    }
+
+    /**
+     * Leaves a launcher in the My Maps folder, which Steam's "Browse local files" for Delver leads to
+     * (mods, then DoomDelver-MyMaps). It starts the importer where it is now, so it follows mod updates.
+     */
+    private void writeLauncher() {
+        File home = home();
+        if (home == null || !windows()) return;
+        File bat = new File(home, "Import Maps.bat");
+        if (!bat.exists()) return;
+        try {
+            myMaps.dir.mkdirs();
+            Files.write(new File(myMaps.dir, "Import Maps.bat").toPath(),
+                    ("@echo off\r\nrem Starts the Doom Delver importer, which lives in the Doom Delver mod's importer folder.\r\n"
+                            + "call \"" + bat.getAbsolutePath() + "\" %*\r\n").getBytes(StandardCharsets.ISO_8859_1));
+        } catch (IOException ignored) {
+            // a convenience only
+        }
+    }
+
+    /** Asks once, the first time the importer runs, whether to add shortcuts. */
+    private void offerShortcut() {
+        // -Ddoomdelver.noprompt is for automated runs of the window.
+        if (!windows() || home() == null || System.getProperty("doomdelver.noprompt") != null || prefs.getBoolean("askedShortcut", false)) return;
+        prefs.putBoolean("askedShortcut", true);
+        int ok = JOptionPane.showConfirmDialog(frame, "Add a \"Doom Delver - Import Maps\" shortcut to the desktop and the Start menu,\n"
+                + "so this is easy to find next time?", "Shortcut", JOptionPane.YES_NO_OPTION);
+        if (ok == JOptionPane.YES_OPTION) makeShortcuts(false);
+    }
+
+    /** Desktop and Start menu shortcuts to the importer's launcher (Windows). */
+    private void makeShortcuts(boolean report) {
+        File home = home();
+        File bat = home == null ? null : new File(home, "Import Maps.bat");
+        if (!windows() || bat == null || !bat.exists()) {
+            if (report) say("Shortcuts can only be made on Windows, from the importer's own folder.");
+            return;
+        }
+        String target = bat.getAbsolutePath().replace("'", "''"), folder = home.getAbsolutePath().replace("'", "''");
+        String script = "$w = New-Object -ComObject WScript.Shell; "
+                + "foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { "
+                + "$s = $w.CreateShortcut((Join-Path $d 'Doom Delver - Import Maps.lnk')); "
+                + "$s.TargetPath = '" + target + "'; $s.WorkingDirectory = '" + folder + "'; $s.WindowStyle = 7; "
+                + "$s.Description = 'Add Doom maps to Doom Delver'; $s.Save() }";
+        try {
+            Process p = new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script).redirectErrorStream(true).start();
+            readAll(p.getInputStream());
+            say(p.waitFor() == 0 ? "Added a shortcut to the desktop and the Start menu." : "Couldn't add the shortcut.");
+        } catch (Exception ex) {
+            say("Couldn't add the shortcut: " + ex.getMessage());
         }
     }
 
@@ -339,7 +902,7 @@ public final class Importer {
             if (b == '\n') {
                 String s = line.toString().replace("\r", "");
                 line.setLength(0);
-                if (!s.trim().isEmpty()) log("  " + s.trim());
+                if (!s.trim().isEmpty()) log(s);
             } else {
                 line.append((char) b);
             }
