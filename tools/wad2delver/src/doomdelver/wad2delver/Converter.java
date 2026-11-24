@@ -111,6 +111,8 @@ public final class Converter {
         public int columns, columnsInTheWay;
         /** Tiles made solid for a thin wall crossing them, window tiles opened in walls, and small platforms or pits kept. */
         public int thinWallTiles, windowTiles, islandTiles;
+        /** Tiles of unreachable sectors given to a thin wall or frame that runs across them. */
+        public int claimedTiles;
         /** Tiles given to a thin frame sector (a window's sill and lintel, a beam) that a neighbouring room would have won. */
         public int frameTiles;
         /** Thin walls were left out because keeping them cut off too much of the map. */
@@ -187,7 +189,7 @@ public final class Converter {
         Tile[] tiles;
         int[] tileSector;
         int openTiles, diagonalTiles, slopedTiles;
-        int thinWallTiles, windowTiles, islandTiles, frameTiles;
+        int thinWallTiles, windowTiles, islandTiles, frameTiles, claimedTiles;
         boolean[] sectorSeen;
         int[] sectorTiles;
     }
@@ -274,6 +276,25 @@ public final class Converter {
             if (!changed) break;
         }
         for (Specials.FloorChange fc : sp.floorChanges) if (!applied.contains(fc)) r.floorChangesSkipped.add(fc.toString());
+
+        // Thin walls and window frames may take tiles from sectors the player can't reach anyway (see rasterize).
+        if (o.thinGeometry) {
+            // "Can't reach" is Doom's answer, as built or with any floor move: here the missing wall is
+            // just what lets the player into the strip behind it.
+            boolean[] claimable = doomReachableSectors(map, sp, floor, ceil, sp.liftLowFloors(floor), start);
+            for (int[] f : new int[][] {baseFloor, sp.applyAll(baseFloor, ceil)}) {
+                boolean[] more = doomReachableSectors(map, sp, f, ceil, sp.liftLowFloors(f), start);
+                for (int s = 0; s < more.length; s++) claimable[s] |= more[s];
+            }
+            for (int s = 0; s < claimable.length; s++) claimable[s] = !claimable[s];
+            {
+                Raster claimed = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), thinWalls, claimable);
+                if (claimed.claimedTiles > 0) {
+                    ras = claimed;
+                    r.claimedTiles = claimed.claimedTiles;
+                }
+            }
+        }
 
         // 4. Build the Delver level from the final layout.
         int w = g.w, h = g.h;
@@ -464,6 +485,15 @@ public final class Converter {
     }
 
     static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o, int[] openFloor, boolean thinWalls) {
+        return rasterize(map, g, floor, ceil, o, openFloor, thinWalls, null);
+    }
+
+    /**
+     * @param claimable per sector, whether a thin wall or frame may take its tiles on sight (see below):
+     *                  sectors the player can never stand in. Null = none.
+     */
+    static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o, int[] openFloor, boolean thinWalls,
+                            boolean[] claimable) {
         int u = g.u, n = g.n, w = g.w, h = g.h, minX = g.minX, maxY = g.maxY;
         double v = g.v;
         if (openFloor == null) openFloor = floor;
@@ -520,12 +550,16 @@ public final class Converter {
         // inside the map (for solid: with open space on both sides, so a wall between two spaces).
         boolean[] thin = o.thinGeometry ? thinSamples(samples, gw, gh, Math.max(1, (int) Math.floor(0.75 * n))) : new boolean[gw * gh];
         boolean[] frame = frames(map, floor, ceil);
+        int[] allCounts = new int[map.sectors.length], rowThin = new int[n], colThin = new int[n];
 
         for (int ty = 0; ty < h; ty++) {
             for (int tx = 0; tx < w; tx++) {
                 int open = 0, thinSolid = 0;
                 Arrays.fill(counts, 0);
-                int frameBest = -1;
+                Arrays.fill(allCounts, 0);
+                Arrays.fill(rowThin, 0);
+                Arrays.fill(colThin, 0);
+                int frameBest = -1, majority = -1;
                 for (int sx = 0; sx < n; sx++) {
                     for (int sy = 0; sy < n; sy++) {
                         int at = tx * n + sx + (ty * n + sy) * gw;
@@ -536,9 +570,16 @@ public final class Converter {
                             open++;
                             if (openFloor[s] < floor[s]) liftSamples.computeIfAbsent(s, k -> new java.util.HashMap<>()).merge(tx + ty * w, 1, Integer::sum);
                             if (barrier[s]) barrierSamples.computeIfAbsent(s, k -> new java.util.HashMap<>()).merge(tx + ty * w, 1, Integer::sum);
-                            if (thin[at] && frame[s] && ++counts[s] > (frameBest < 0 ? 0 : counts[frameBest])) frameBest = s;
+                            if (++allCounts[s] > (majority < 0 ? 0 : allCounts[majority])) majority = s;
+                            if (thin[at] && frame[s]) {
+                                if (++counts[s] > (frameBest < 0 ? 0 : counts[frameBest])) frameBest = s;
+                                rowThin[sy]++;
+                                colThin[sx]++;
+                            }
                         } else if (thin[at]) {
                             thinSolid++;
+                            rowThin[sy]++;
+                            colThin[sx]++;
                         }
                     }
                 }
@@ -556,6 +597,17 @@ public final class Converter {
                     force = frameCount > 0 && (!thinWalls || frameCount >= thinSolid) ? frameBest : -2;
                 } else if (diag == null && frameCount >= 0.4 * n * n) {
                     force = frameBest;
+                }
+                // Thinner still (a 16-unit window wall is a quarter of a tile): a band of thin wall and frame
+                // that runs right across the tile takes it if the tile would otherwise go to a sector the
+                // player can never stand in, such as the strip of sky behind a window. Nothing playable is lost.
+                if (diag == null && force == -1 && claimable != null && majority >= 0 && claimable[majority]) {
+                    boolean across = false;
+                    for (int k = 0; k < n; k++) across |= rowThin[k] == n || colThin[k] == n;
+                    if (across) {
+                        force = frameCount > 0 && frameCount >= thinSolid ? frameBest : -2;
+                        ras.claimedTiles++;
+                    }
                 }
                 if (force == -2) {
                     ras.thinWallTiles++;

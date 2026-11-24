@@ -141,6 +141,7 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
     - The wall above a lintel and below a sill comes from the tiles themselves, in the wall's own texture, and the pillar between two windows is a solid tile. The wall ends up a tile thick where Doom's was thinner.
     - A window that is out of step with the tile rows shares each of its tiles with wall, and takes them all: the pillars between such windows are lost.
     - The solid tiles count as thin-wall tiles and fall under the same guard as above; frame tiles are always kept.
+    - **Thinner still:** a window wall 16 units thick covers a quarter of a tile, too little for the rule above. Such a band of thin wall and frame that runs right across a tile takes the tile when it would otherwise go to a sector a Doom player can never stand in, such as the strip of sky behind a window (`claimable` in `rasterize`; Doom's reachability, since here the missing wall is what lets the player in). Nothing playable is lost. A thin wall between two places the player can reach, running along tile edges, still vanishes.
   - **Small platforms and pits:** a small sector standing inside one other sector (a pedestal, a pool) that won no tile takes the tile at its centre.
   - **Low platforms** a step high are no longer flattened: a tile is only made a ramp if its corners end up at different heights.
 - **Sky:** the game ignores a level file's skybox when the level is entered by a warp, so every converted map with sky also gets a `SkyboxArea` covering the level.
