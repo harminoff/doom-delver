@@ -112,6 +112,8 @@ public final class Main {
                     throw new IllegalStateException("level did not read back cleanly: " + check.entities.size + " of "
                             + r.level.entities.size + " entities");
                 }
+                String problem = LevelDump.startProblem(check);
+                if (problem != null) throw new IllegalStateException("the game would crash starting this level: " + problem);
                 report(map, r, out, check);
 
                 if (previewDir != null) {

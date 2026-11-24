@@ -1171,9 +1171,12 @@ final class Fixtures {
         return t == null || t.blockMotion ? null : t;
     }
 
-    /** An invisible solid box standing on the floor. */
+    /**
+     * An invisible solid box standing on the floor. It is a plain entity, which draws nothing when hidden:
+     * a Model with no mesh file crashes the game when its level loads (Model.updateDrawable).
+     */
     private static com.interrupt.dungeoneer.entities.Entity blocker(float x, float y, float floorHeight, float halfX, float halfY) {
-        com.interrupt.dungeoneer.entities.Model m = new com.interrupt.dungeoneer.entities.Model();
+        com.interrupt.dungeoneer.entities.Entity m = new com.interrupt.dungeoneer.entities.Entity();
         m.x = x;
         m.y = y;
         m.z = floorHeight + 0.5f;

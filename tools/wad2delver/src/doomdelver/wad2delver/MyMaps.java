@@ -250,6 +250,11 @@ public final class MyMaps {
             Files.deleteIfExists(out.toPath());
             throw new IOException("the level did not read back cleanly (" + check.entities.size + " of " + level.entities.size + " entities)");
         }
+        String problem = LevelDump.startProblem(check);
+        if (problem != null) {
+            Files.deleteIfExists(out.toPath());
+            throw new IOException("the game would crash starting this level: " + problem);
+        }
     }
 
     private int nextFreeSlot() {

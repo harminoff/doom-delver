@@ -33,6 +33,22 @@ public final class LevelDump {
     }
 
     /** Top-down render of a saved level: tiles by floor height, warps magenta, signs white, lights yellow, start red. */
+    /**
+     * Things the game's loader accepts but the game then crashes on when it starts the level, which reading
+     * a level back can't show. Returns what is wrong, or null.
+     */
+    static String startProblem(Level level) {
+        for (com.badlogic.gdx.utils.Array<Entity> list : java.util.Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
+            if (list == null) continue;
+            for (Entity e : list) {
+                if (e instanceof com.interrupt.dungeoneer.entities.Model && ((com.interrupt.dungeoneer.entities.Model) e).meshFile == null) {
+                    return "a " + e.getClass().getSimpleName() + " at " + e.x + ", " + e.y + " has no mesh file";
+                }
+            }
+        }
+        return null;
+    }
+
     static void writePng(Level level, File out) throws java.io.IOException {
         int s = Math.max(6, Math.min(40, 900 / Math.max(level.width, level.height)));
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(level.width * s, level.height * s, java.awt.image.BufferedImage.TYPE_INT_RGB);

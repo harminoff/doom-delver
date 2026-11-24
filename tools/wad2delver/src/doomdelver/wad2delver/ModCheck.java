@@ -675,6 +675,11 @@ public final class ModCheck {
         /** Every monster spawner, item spawner and prefab in the level must name something that exists. */
         int checkSpawns(Level level) {
             int failures = 0, monsterSpawners = 0, itemSpawners = 0, prefabs = 0;
+            String startProblem = LevelDump.startProblem(level);
+            if (startProblem != null) {
+                System.out.println("   the game would crash starting this level: " + startProblem);
+                failures++;
+            }
             for (com.interrupt.dungeoneer.entities.Entity e : level.entities) {
                 if (e instanceof com.interrupt.dungeoneer.entities.MonsterSpawner) {
                     monsterSpawners++;
