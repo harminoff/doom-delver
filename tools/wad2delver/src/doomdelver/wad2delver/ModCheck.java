@@ -591,13 +591,14 @@ public final class ModCheck {
             this.animations = animations;
 
             com.badlogic.gdx.utils.OrderedMap<String, com.interrupt.dungeoneer.entities.Entity> ours = entities.entities.get(Things.CATEGORY);
-            int guns = 0, stacks = 0;
+            int guns = 0, stacks = 0, bonuses = 0;
             if (ours != null) {
                 for (com.badlogic.gdx.utils.ObjectMap.Entry<String, com.interrupt.dungeoneer.entities.Entity> e : ours.entries()) {
                     if (e.value instanceof com.interrupt.dungeoneer.entities.items.Gun) guns++;
                     else if (e.value instanceof com.interrupt.dungeoneer.entities.items.ItemStack) stacks++;
+                    else if (e.value instanceof com.interrupt.dungeoneer.entities.items.Food) bonuses++; // the health and armour bonuses
                     else {
-                        System.out.println("entities.dat: " + e.key + " is a " + e.value.getClass().getSimpleName() + ", expected a Gun or ItemStack");
+                        System.out.println("entities.dat: " + e.key + " is a " + e.value.getClass().getSimpleName() + ", expected a Gun, an ItemStack or a Food");
                         failures++;
                     }
                     failures += checkLooks("entities.dat " + Things.CATEGORY + "/" + e.key, e.value);

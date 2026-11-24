@@ -102,7 +102,13 @@ public final class Converter {
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
         public int doors, doorPanels, doorsLeftOpen;
         /** Doors Doom marks secret, built as a piece of wall that opens. */
-        public int secretDoors;
+        public int secretDoors, diagonalDoors;
+        /** The boss whose last death acts in this map (a Doom thing type, or 0), and the id it fires. */
+        public int bossType;
+        public String bossTarget;
+        public String bossNote = "";
+        /** Why doors were left open: no faces, diagonal, no free tile, too wide, no wall at an end. */
+        public int[] doorsWhy = new int[5];
         List<Integer> secretDoorTiles = new ArrayList<>();
         /** Doors that need a key, keys placed for them, doors that open from a switch or walk-over line, and their triggers. */
         public int lockedDoors, keysPlaced, remoteDoors, doorTriggers;
@@ -245,6 +251,15 @@ public final class Converter {
         // 2. Grid placement.
         Grid g = grid(map, o, r);
         Specials sp = new Specials(map);
+        r.bossType = sp.bossType;
+        // A line that raises a ceiling to let the player through (special 40): ceilings don't move here, so
+        // it is raised from the start. Left low it could shut the way for good.
+        for (DoomMap.Line l : map.lines) {
+            if (l.special != 40 || l.tag == 0) continue;
+            for (int s : sp.sectorsWithTag(l.tag)) {
+                for (int nb : sp.neighbours[s]) ceil[s] = Math.max(ceil[s], ceil[nb]);
+            }
+        }
         DoomMap.Thing start = null;
         for (DoomMap.Thing t : map.things) {
             if (t.type == 1) { start = t; break; }
@@ -410,6 +425,28 @@ public final class Converter {
         Fixtures.addSectorEffects(map, g, ras, level, o, r);
         Fixtures.addCrushersAndPlatforms(map, g, ras, level, sp, floor, ceil, reserved, r);
         if (o.things) addThings(map, g, ras, level, o, r, reserved, startTile == null ? null : links);
+        if (sp.bossType != 0 && startTile != null) {
+            String doomName = sp.bossType == 3003 ? "baron of hell" : sp.bossType == 16 ? "cyberdemon" : "spider mastermind";
+            String monsterTrigger = sp.bossType == 3003 ? "doom-boss-baron" : sp.bossType == 16 ? "doom-boss-cyberdemon" : "doom-boss-spider";
+            Integer count = r.thingCounts.get(doomName);
+            float sx = startTile[0] + 0.5f, sy = startTile[1] + 0.5f, sz = tiles[startTile[0] + startTile[1] * w].floorHeight + 0.5f;
+            String target = r.bossTarget;
+            if (sp.bossExit) {
+                // The level ends: a way out that nothing but the counter can use.
+                TriggeredWarp out = exitWarp(startTile[0], startTile[1], tiles[startTile[0] + startTile[1] * w].floorHeight,
+                        Trigger.TriggerType.USE, 11, o, r);
+                out.id = "boss-exit";
+                out.isSolid = false;
+                level.entities.add(out);
+                target = out.id;
+            }
+            if (count == null || count == 0) r.bossNote = "no " + doomName + " was placed, so its death can't act";
+            else if (target == null) r.bossNote = "the floors tagged 666 start lowered: they can't move here (diagonal or sloped tiles), so the " + doomName + "'s death has nothing to do";
+            else {
+                Fixtures.addBossDeath(level, monsterTrigger, count, target, sx, sy, sz);
+                r.bossNote = "when all " + count + " " + doomName + "(s) are dead: " + (sp.bossExit ? "the level ends" : "the floors tagged 666 lower");
+            }
+        }
 
         for (DoomMap.Line l : map.lines) {
             if (l.special != 0 && !MANUAL_DOORS.contains(l.special) && !REMOTE_DOORS.contains(l.special) && !Specials.handled(l.special)) {

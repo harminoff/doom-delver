@@ -93,7 +93,7 @@ final class Things {
 
     /** Key cards and skulls: locked doors are converted as open doors, so keys are not needed. */
     static final Set<Integer> KEYS = new HashSet<>();
-    /** Things skipped as too small to matter. Empty now: health and armor bonuses become gold coins. */
+    /** Things skipped as too small to matter. Empty now: health and armor bonuses are small pickups of their own. */
     static final Set<Integer> BONUSES = new HashSet<>();
 
     static {
@@ -145,10 +145,11 @@ final class Things {
         item(2012, "medikit", Kind.HEALTH, ItemSpawner.ItemType.food, "Steak", Item.ItemCondition.normal);
         item(2013, "soulsphere", Kind.HEALTH, ItemSpawner.ItemType.scrolls, "Scroll of Greater Health", Item.ItemCondition.normal);
         item(83, "megasphere", Kind.HEALTH, ItemSpawner.ItemType.scrolls, "Scroll of Greater Health", Item.ItemCondition.normal);
-        // Doom scatters these by the dozen, and Delver has no health or armour item that small: its small
-        // scattered pickup is the gold coin.
-        put(new Mapping(2014, "health bonus", Kind.HEALTH, "Gold (1 coin)", () -> new com.interrupt.dungeoneer.entities.items.Gold(1)));
-        put(new Mapping(2015, "armor bonus", Kind.ARMOR, "Gold (1 coin)", () -> new com.interrupt.dungeoneer.entities.items.Gold(1)));
+        // Doom scatters these by the dozen. They are the mod's own small food items (data/entities.dat):
+        // press Use on one and it is eaten on the spot, for a little health. Delver has no armour points,
+        // so the armor bonus does the same. They used to be single gold coins, which did nothing here.
+        prefab(2014, "health bonus", Kind.HEALTH, "Health Bonus");
+        prefab(2015, "armor bonus", Kind.ARMOR, "Armor Bonus");
         item(2018, "green armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.normal);
         item(2019, "blue armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.excellent);
         item(2023, "berserk", Kind.POWERUP, ItemSpawner.ItemType.melee, null, Item.ItemCondition.excellent);

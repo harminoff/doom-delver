@@ -77,7 +77,8 @@ final class Specials {
         for (int s : new int[] {36, 70, 71, 98}) FLOOR.put(s, Kind.LOWER_TO_8_ABOVE_HIGHEST);
         for (int s : new int[] {5, 24, 64, 91, 101}) FLOOR.put(s, Kind.RAISE_TO_LOWEST_CEILING);
         for (int s : new int[] {18, 20, 22, 69, 95, 119, 128, 129, 130, 131, 132}) FLOOR.put(s, Kind.RAISE_TO_NEXT_HIGHER);
-        for (int s : new int[] {58, 59, 92, 93}) FLOOR.put(s, Kind.RAISE_24);
+        for (int s : new int[] {58, 59, 92, 93, 15, 66}) FLOOR.put(s, Kind.RAISE_24);
+        for (int s : new int[] {14, 67}) FLOOR.put(s, Kind.RAISE_BY); // by 32, see the constructor
         FLOOR.put(140, Kind.RAISE_512);
         for (int s : new int[] {7, 8}) FLOOR.put(s, Kind.STAIRS_8);
         for (int s : new int[] {100, 127}) FLOOR.put(s, Kind.STAIRS_16);
@@ -179,11 +180,38 @@ final class Specials {
             if (EXIT_SWITCH.contains(s)) exitSwitches.add(i);
             if (EXIT_WALK.contains(s)) exitLines.add(i);
             Kind k = FLOOR.get(s);
-            if (k != null && l.tag != 0 && seen.add(k + ":" + l.tag + ":" + l.amount)) {
-                floorChanges.add(new FloorChange(k, l.tag, s, l.amount, l.label));
+            // Doom's "raise 32" platforms carry no height of their own.
+            int amount = s == 14 || s == 67 ? 32 : l.amount;
+            if (k != null && l.tag != 0 && seen.add(k + ":" + l.tag + ":" + amount)) {
+                floorChanges.add(new FloorChange(k, l.tag, s, amount, l.label));
             }
         }
+
+        // What Doom does when the last boss of a map slot dies: lower the floors tagged 666, or end the
+        // level. The rule goes by the map's name, as in Doom's own code. The mod's baron, cyberdemon and
+        // spider mastermind fire a trigger as they die (data/monsters.dat); a mancubus is another mod's
+        // monster and can't, so MAP07's floor is lowered from the start.
+        String name = map.name == null ? "" : map.name.toUpperCase(java.util.Locale.ROOT);
+        boolean lower666 = false;
+        switch (name) {
+            case "E1M8": bossType = 3003; lower666 = true; break;
+            case "E4M8": bossType = 7; lower666 = true; break;
+            case "E2M8": bossType = 16; bossExit = true; break;
+            case "E3M8": bossType = 7; bossExit = true; break;
+            case "MAP07": lower666 = true; break;
+            default: break;
+        }
+        boolean tagged = false;
+        for (DoomMap.Sector sec : map.sectors) tagged |= sec.tag == 666;
+        if (lower666 && tagged) floorChanges.add(new FloorChange(Kind.LOWER_TO_LOWEST, 666, BOSS, 0, "when the last boss dies"));
+        else if (!bossExit) bossType = 0;
     }
+
+    /** The "special" of the floor move a boss's death sets off (see the constructor). */
+    static final int BOSS = 90666;
+    /** The Doom thing type whose last death acts in this map, or 0; and whether that ends the level. */
+    int bossType;
+    boolean bossExit;
 
     /** Per sector: the floor a lift lowers to, or Integer.MAX_VALUE for sectors that aren't lifts. */
     int[] liftLowFloors(int[] floor) {

@@ -358,6 +358,30 @@
                 "pickupSound": "pu_metal.mp3",
                 "cost": 20
             },
+            "Health Bonus": {
+                "class": "com.interrupt.dungeoneer.entities.items.Food",
+                "itemType": "potion",
+                "foodType": "food",
+                "foodMod": 0.12,
+                "name": "Health Bonus",
+                "tex": 11,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 2
+            },
+            "Armor Bonus": {
+                "class": "com.interrupt.dungeoneer.entities.items.Food",
+                "itemType": "potion",
+                "foodType": "food",
+                "foodMod": 0.12,
+                "name": "Armor Bonus",
+                "tex": 12,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 2
+            },
             "Rocket": {
                 "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
                 "name": "Rocket",

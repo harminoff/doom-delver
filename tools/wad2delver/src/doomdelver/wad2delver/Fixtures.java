@@ -636,9 +636,22 @@ final class Fixtures {
                     alongY += Math.abs(map.vy[l.v2] - map.vy[l.v1]);
                 }
             }
-            if (alongX + alongY == 0) { r.doorsLeftOpen++; continue; }
+            if (alongX + alongY == 0) { r.doorsLeftOpen++; r.doorsWhy[0]++; continue; }
             boolean acrossX = alongX >= 3 * alongY; // panels in a row along x, passage along y
-            if (!acrossX && alongY < 3 * alongX) { r.doorsLeftOpen++; continue; } // a diagonal door
+            if (!acrossX && alongY < 3 * alongX) {
+                // A diagonal door has no row of tiles to stand panels in. It is a piece of wall that opens,
+                // along the tiles its middle line crosses, if those reach a wall at both ends.
+                List<int[]> across = diagonalDoorTiles(map, g, ras, s, reserved);
+                if (across == null) {
+                    r.doorsLeftOpen++;
+                    r.doorsWhy[1]++;
+                } else {
+                    wallDoor(level, ras, w, across, "wall-door-" + (++number), reserved, r);
+                    r.diagonalDoors++;
+                    r.doors++;
+                }
+                continue;
+            }
 
             // Level coordinates of the door: its extent across the passage, and its middle along it.
             double lo, hi, mid;
@@ -658,11 +671,19 @@ final class Fixtures {
             // Doom door are often thinner than a tile and missing here, so the row may grow a little to find one.
             while (first <= last && !free(ras, w, h, acrossX, first, row, reserved)) first++;
             while (last >= first && !free(ras, w, h, acrossX, last, row, reserved)) last--;
-            for (int k = 0; k < SEAL_REACH && free(ras, w, h, acrossX, first - 1, row, reserved); k++) first--;
-            for (int k = 0; k < SEAL_REACH && free(ras, w, h, acrossX, last + 1, row, reserved); k++) last++;
+            // One tile further each side to find a wall, or two if one isn't enough.
+            int first0 = first, last0 = last;
+            for (int reach = SEAL_REACH; reach <= SEAL_REACH + 1; reach++) {
+                first = first0;
+                last = last0;
+                for (int k = 0; k < reach && free(ras, w, h, acrossX, first - 1, row, reserved); k++) first--;
+                for (int k = 0; k < reach && free(ras, w, h, acrossX, last + 1, row, reserved); k++) last++;
+                if (!free(ras, w, h, acrossX, first - 1, row, reserved) && !free(ras, w, h, acrossX, last + 1, row, reserved)) break;
+            }
             if (last < first || last - first >= MAX_DOOR_TILES
                     || free(ras, w, h, acrossX, first - 1, row, reserved) || free(ras, w, h, acrossX, last + 1, row, reserved)) {
                 r.doorsLeftOpen++;
+                r.doorsWhy[last < first ? 2 : last - first >= MAX_DOOR_TILES ? 3 : 4]++;
                 continue;
             }
             List<int[]> panels = new ArrayList<>();
@@ -683,40 +704,7 @@ final class Fixtures {
             }
             secret &= byHand && map.sectors[s].tag == 0;
             if (secret) {
-                String wallId = "secret-door-" + (++number);
-                for (int[] p : panels) {
-                    Tile t = ras.tiles[p[0] + p[1] * w];
-                    float open = Math.min(t.ceilHeight, t.floorHeight + DOOR_HEIGHT) - t.floorHeight;
-                    // Shut later (closeSecretDoors): until then the tile is open, as a door's is, so that
-                    // what the player can reach is worked out with the door openable.
-                    r.secretDoorTiles.add(p[0] + p[1] * w);
-                    com.interrupt.dungeoneer.entities.triggers.TriggeredElevator lift = new com.interrupt.dungeoneer.entities.triggers.TriggeredElevator();
-                    lift.id = wallId;
-                    lift.x = p[0] + 0.5f;
-                    lift.y = p[1] + 0.5f;
-                    lift.z = t.floorHeight + 0.5f;
-                    lift.collision.set(0.45f, 0.45f, 0.6f);
-                    lift.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.CEILING;
-                    lift.moveAmount = open;
-                    lift.moveSpeed = 0.35f;
-                    lift.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
-                    lift.triggerResets = false;
-                    level.entities.add(lift);
-
-                    // The Use trigger is a little bigger than the tile, so the crosshair finds it before the wall.
-                    com.interrupt.dungeoneer.entities.triggers.Trigger use = new com.interrupt.dungeoneer.entities.triggers.Trigger();
-                    use.x = p[0] + 0.5f;
-                    use.y = p[1] + 0.5f;
-                    use.z = t.floorHeight + 0.5f;
-                    use.collision.set(0.56f, 0.56f, 1.2f);
-                    use.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE;
-                    use.useVerb = "";
-                    use.triggersId = wallId;
-                    use.triggerResets = false;
-                    HubBuilder.makeUsable(use);
-                    level.entities.add(use);
-                    reserved[p[0] + p[1] * w] = true;
-                }
+                wallDoor(level, ras, w, panels, "secret-door-" + (++number), reserved, r);
                 r.secretDoors++;
                 r.doors++;
                 continue;
@@ -758,6 +746,122 @@ final class Fixtures {
             r.doors++;
         }
         return sets;
+    }
+
+    /**
+     * A door that is a piece of wall: its tiles are shut floor to floor (later, see closeSecretDoors), a
+     * ceiling elevator lifts each one, and pressing Use on the wall sets them all off. It stays open.
+     */
+    private static void wallDoor(Level level, Converter.Raster ras, int w, List<int[]> tiles, String id, boolean[] reserved,
+                                 Converter.Result r) {
+        for (int[] p : tiles) {
+            int i = p[0] + p[1] * w;
+            Tile t = ras.tiles[i];
+            float open = Math.min(t.ceilHeight, t.floorHeight + DOOR_HEIGHT) - t.floorHeight;
+            // Shut later: until then the tile is open, as a door's is, so that what the player can reach is
+            // worked out with the door openable.
+            r.secretDoorTiles.add(i);
+            com.interrupt.dungeoneer.entities.triggers.TriggeredElevator lift = new com.interrupt.dungeoneer.entities.triggers.TriggeredElevator();
+            lift.id = id;
+            lift.x = p[0] + 0.5f;
+            lift.y = p[1] + 0.5f;
+            lift.z = t.floorHeight + 0.5f;
+            lift.collision.set(0.45f, 0.45f, 0.6f);
+            lift.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.CEILING;
+            lift.moveAmount = open;
+            lift.moveSpeed = 0.35f;
+            lift.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
+            lift.triggerResets = false;
+            level.entities.add(lift);
+
+            // The Use trigger is a little bigger than the tile, so the crosshair finds it before the wall.
+            com.interrupt.dungeoneer.entities.triggers.Trigger use = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+            use.x = p[0] + 0.5f;
+            use.y = p[1] + 0.5f;
+            use.z = t.floorHeight + 0.5f;
+            use.collision.set(0.56f, 0.56f, 1.2f);
+            use.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE;
+            use.useVerb = "";
+            use.triggersId = id;
+            use.triggerResets = false;
+            HubBuilder.makeUsable(use);
+            level.entities.add(use);
+            reserved[i] = true;
+        }
+    }
+
+    /**
+     * The tiles a diagonal door's middle line crosses, in order, or null if they can't close the passage:
+     * each must be a flat free tile, and the line must run into a wall within a tile of both ends.
+     */
+    private static List<int[]> diagonalDoorTiles(DoomMap map, Converter.Grid g, Converter.Raster ras, int s, boolean[] reserved) {
+        int w = g.w, h = g.h;
+        // The door's longest face, moved to the middle of the door.
+        DoomMap.Line face = null;
+        double best = 0, cx = 0, cy = 0;
+        int corners = 0;
+        for (DoomMap.Line l : map.lines) {
+            int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+            if (a != s && b != s) continue;
+            for (int v : new int[] {l.v1, l.v2}) {
+                cx += map.vx[v];
+                cy += map.vy[v];
+                corners++;
+            }
+            double len = Math.hypot(map.vx[l.v2] - map.vx[l.v1], map.vy[l.v2] - map.vy[l.v1]);
+            if (a >= 0 && b >= 0 && a != b && len > best) {
+                best = len;
+                face = l;
+            }
+        }
+        if (face == null || corners == 0) return null;
+        cx /= corners;
+        cy /= corners;
+        double mx = (map.vx[face.v1] + map.vx[face.v2]) / 2.0, my = (map.vy[face.v1] + map.vy[face.v2]) / 2.0;
+        double ox = cx - mx, oy = cy - my;
+        double x1 = map.vx[face.v1] + ox, y1 = map.vy[face.v1] + oy, x2 = map.vx[face.v2] + ox, y2 = map.vy[face.v2] + oy;
+        double ux = (x2 - x1) / best, uy = (y2 - y1) / best;
+
+        List<int[]> tiles = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        boolean wallBefore = false, wallAfter = false;
+        double step = g.u / 10.0, reach = g.u;
+        for (double d = -reach; d <= best + reach; d += step) {
+            int[] t = Converter.tileOf(g, x1 + ux * d, y1 + uy * d);
+            boolean inside = t[0] >= 0 && t[1] >= 0 && t[0] < w && t[1] < h;
+            Tile tile = inside ? ras.tiles[t[0] + t[1] * w] : null;
+            boolean solid = tile == null || tile.blockMotion;
+            if (d < 0) {
+                if (solid) { wallBefore = true; tiles.clear(); seen.clear(); continue; }
+            } else if (d > best) {
+                if (solid) { wallAfter = true; break; }
+            } else if (solid) {
+                continue; // a wall within the door's own length: nothing to shut there
+            }
+            int i = t[0] + t[1] * w;
+            if (!seen.add(i)) continue;
+            // A tile cut off at 45 degrees is fine: a diagonal door stands between diagonal walls, and the
+            // whole tile shuts and lifts all the same.
+            if (reserved[i] || tile.slopeNE != 0 || tile.slopeNW != 0 || tile.slopeSE != 0 || tile.slopeSW != 0) return null;
+            tiles.add(t);
+        }
+        return wallBefore && wallAfter && !tiles.isEmpty() && tiles.size() <= MAX_DOOR_TILES + 4 ? tiles : null;
+    }
+
+    /**
+     * When the map's last boss dies (see Specials): a counter that every one of them steps as it dies, and
+     * that fires {@code target} on the last. {@code count} is how many were placed.
+     */
+    static void addBossDeath(Level level, String monsterTrigger, int count, String target, float x, float y, float z) {
+        com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger counter = new com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger();
+        counter.id = monsterTrigger;
+        counter.incrementWhenTriggered = true;
+        counter.compareType = com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger.CompareType.EQUAL;
+        counter.testValue = Integer.toString(count);
+        counter.triggersId = target;
+        counter.triggerResets = true;
+        counter.triggerResetTime = 0f;
+        level.entities.add(hidden(counter, x, y, z));
     }
 
     /** Shuts the secret doors' tiles, floor to floor: the last thing before the level's surfaces are textured. */
@@ -942,6 +1046,13 @@ final class Fixtures {
             boolean[] reach = Converter.reachable(ras.tiles, w, h, startTile[0], startTile[1], links);
             for (Move mv : moves.values()) {
                 if (mv.fired) continue;
+                // A boss's death needs no line or switch: it happens wherever the boss dies.
+                if (mv.change.special == Specials.BOSS && r.bossType != 0) {
+                    mv.fired = true;
+                    setFloors(mv, ras, g, finalFloor);
+                    changed = true;
+                    continue;
+                }
                 for (int[] t : mv.triggers) {
                     if (!reach[t[0]]) continue;
                     mv.fired = true;
@@ -960,6 +1071,7 @@ final class Fixtures {
             }
             setFloors(mv, ras, g, baseFloor);
             String id = "floor-" + (++number);
+            if (mv.change.special == Specials.BOSS) r.bossTarget = id;
             for (int i : mv.tiles) {
                 Tile t = ras.tiles[i];
                 int s = ras.tileSector[i];

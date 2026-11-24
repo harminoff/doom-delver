@@ -155,6 +155,11 @@ final class Textures {
         wall("METAL|BRONZE", RUST);                 // Doom's METAL walls are rust brown, as is bronze
         wall("GRAY|ICKWALL", STONE);                // grey concrete
         wall("TEKWALL", COMPUTER);                  // dark circuitry
+        wall("REDWALL", FLESH);                     // plain hell red
+        wall("NUKESLAD|NUKEPOIS", BROWN);           // brown slats with slime
+        wall("CEMPOIS", STONE);
+        wall("AASTINKY", METAL);
+        wall("BLUE", BLUE_STONE);                   // the blue switch, once its SW1/SW2 is off
         wall("WFALL", WATERFALL);
         wall("SFALL", SLIMEFALL);
         wall("BFALL", BLOODFALL);
@@ -192,7 +197,7 @@ final class Textures {
         flat("FLOOR5", DIRT);                        // brown plates, where FLOOR4 is grey ones
         flat("TLITE|GRNLITE|FLAT2$|FLAT17|FLAT22", LIGHT_PANEL); // lights set in a ceiling or floor
         flat("CEIL5|CEIL1_1", DARK_CEILING);         // dark brown ceilings
-        flat("FLAT5_[125]$", WOOD_FLOOR);
+        flat("FLAT5_[125]$|FLAT5$", WOOD_FLOOR);
         flat("FLAT5_3$", CARPET);
         flat("FLOOR7_2$|DEM1", MARBLE_FLOOR);
         flat("RROCK|SLIME09|SLIME1[0-2]", RED_ROCK_FLOOR);
