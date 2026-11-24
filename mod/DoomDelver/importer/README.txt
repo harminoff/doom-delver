@@ -16,10 +16,9 @@ Using it
    <Steam>\steamapps\workshop\content\249630\<Doom Delver's Workshop id>\importer.)
 2. Click "Choose WAD..." and pick a .wad file. The window lists its maps and shows the text file
    that came with it.
-3. Choose a Doom skill (it decides which monsters and items appear) and click
-   "Import selected maps".
+3. Click "Import selected maps". Each map is imported at all three Doom skills.
 4. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
-   of where you start. Walk into a picture to play its map.
+   of where you start. Walk into a picture and pick easy, medium or hard to play its map.
 
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.

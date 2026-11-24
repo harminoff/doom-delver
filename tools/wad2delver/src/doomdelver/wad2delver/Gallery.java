@@ -205,6 +205,16 @@ final class Gallery {
      * placeholder, which stands on the wall at the painting's middle, at floor height.
      */
     static String slotGroupJson(int n, String name, String levelFile, String texture) {
+        return slotGroupJson(n, name, levelFile, texture, null);
+    }
+
+    /**
+     * @param storyFile for a slot imported at all three skills: the story (in the mod's data folder) that asks
+     *                  which, in the game's dialogue window. Walking into the picture opens it, and each choice
+     *                  fires that skill's hidden warp in the hub. Null for a slot with one level, which is
+     *                  entered directly.
+     */
+    static String slotGroupJson(int n, String name, String levelFile, String texture, String storyFile) {
         boolean north = slotOnNorthWall(n);
         int s = north ? 1 : -1;
         String rot = "\"rotation\":{\"x\":0,\"y\":0,\"z\":" + (north ? 0 : 180) + "}";
@@ -219,6 +229,13 @@ final class Gallery {
                 + ",\"collision\":{\"x\":" + f(ENTER_WIDTH) + ",\"y\":" + f(ENTER_DEPTH) + ",\"z\":1.6}"
                 + ",\"levelToLoad\":" + MenuStory.str(levelFile) + ",\"levelName\":" + MenuStory.str(name.toUpperCase(Locale.ROOT))
                 + ",\"levelTheme\":\"DUNGEON\",\"fogStart\":4,\"fogEnd\":30,\"fogColor\":{\"r\":0,\"g\":0,\"b\":0,\"a\":1},\"spawnMonsters\":false}";
+        if (storyFile != null) {
+            // Three seconds before it can open again, so closing it leaves time to step away.
+            enter = "{\"class\":\"com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue\",\"messageFile\":" + MenuStory.str(storyFile)
+                    + ",\"triggerType\":\"PLAYER_TOUCHED\",\"pausesGame\":true"
+                    + ",\"y\":" + f(s * ENTER_DEPTH) + ",\"z\":0,\"isSolid\":false,\"triggerResets\":true,\"triggerResetTime\":180"
+                    + ",\"collision\":{\"x\":" + f(ENTER_WIDTH) + ",\"y\":" + f(ENTER_DEPTH) + ",\"z\":1.6}}";
+        }
         return "{\"class\":\"com.interrupt.dungeoneer.entities.Group\",\"entities\":[\n        " + painting + ",\n        " + sign
                 + ",\n        " + enter + "\n      ]}";
     }

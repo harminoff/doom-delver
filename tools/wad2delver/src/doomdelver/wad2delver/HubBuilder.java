@@ -84,6 +84,25 @@ public final class HubBuilder {
         return String.format("levels/mymaps-%02d.bin", n);
     }
 
+    /**
+     * The three Doom skills a map is imported at. A slot then has a level per skill and the player picks one
+     * on walking into its picture; the names above are for a slot with a single level (one made in DelvEdit,
+     * or one imported before skills were chosen in game).
+     */
+    public static final String[] SKILLS = {"easy", "medium", "hard"};
+
+    public static String slotTrigger(int n, int skill) {
+        return String.format("mymap-%02d-%s", n, SKILLS[skill]);
+    }
+
+    public static String slotMarker(int n, int skill) {
+        return String.format("mymap-next-%02d-%s", n, SKILLS[skill]);
+    }
+
+    public static String slotFile(int n, int skill) {
+        return String.format("levels/mymaps-%02d-%s.bin", n, SKILLS[skill]);
+    }
+
     static {
         Offline.init(); // Trigger's constructor needs the game's string table (see Offline)
     }
@@ -133,12 +152,14 @@ public final class HubBuilder {
     static Level build(List<DungeonList.Entry> maps) {
         int mid = middle(maps.size());
         int east = mid + 3 + BAY * ((MY_MAPS_SLOTS + 1) / 2); // first column past the hall
-        int w = Math.max(east, MY_MAPS_SLOTS + 1) + 1, h = PASSAGE_Y + 2;
+        int w = Math.max(east, MY_MAPS_SLOTS + 1) + 1, h = PASSAGE_Y + 2 + SKILLS.length;
         Tile[] tiles = new Tile[w * h];
         for (int y = HALL_TOP; y <= HALL_BOTTOM; y++) {
             for (int x = 1; x < east; x++) tiles[x + y * w] = open(Gallery.FLOOR, Gallery.CEIL);
         }
-        for (int n = 1; n <= MY_MAPS_SLOTS; n++) tiles[n + PASSAGE_Y * w] = open(Gallery.FLOOR, Gallery.CEIL);
+        for (int row = 0; row <= SKILLS.length; row++) {
+            for (int n = 1; n <= MY_MAPS_SLOTS; n++) tiles[n + (PASSAGE_Y + row) * w] = open(Gallery.FLOOR, Gallery.CEIL);
+        }
         float northWall = HALL_TOP, southWall = HALL_BOTTOM + 1, centreY = (HALL_TOP + HALL_BOTTOM + 1) / 2f;
 
         Level level = new Level();
@@ -224,21 +245,43 @@ public final class HubBuilder {
             level.entities.add(warp);
         }
 
-        // The way on to each slot, for exits that lead to a next map.
-        for (int n = 1; n <= MY_MAPS_SLOTS; n++) {
-            level.entities.add(marker(slotMarker(n), n + 0.5f, PASSAGE_Y + 0.5f, 90));
-            Trigger on = new Trigger();
-            on.x = n + 0.5f;
-            on.y = PASSAGE_Y + 0.5f;
-            on.z = Gallery.z(0.3f);
-            on.collision.set(0.25f, 0.25f, 1.5f);
-            on.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
-            on.isSolid = false;
-            on.triggersId = slotTrigger(n);
-            on.triggerResets = true;
-            on.triggerResetTime = 60;
-            on.triggerDelay = 10; // let the hub finish coming back first
-            level.entities.add(on);
+        // The way on to each slot, for exits that lead to a next map: a row of the passage for slots with a
+        // single level, and a row per skill below it, each with its own hidden warp.
+        for (int row = 0; row <= SKILLS.length; row++) {
+            for (int n = 1; n <= MY_MAPS_SLOTS; n++) {
+                String warpId = row == 0 ? slotTrigger(n) : slotTrigger(n, row - 1);
+                float px = n + 0.5f, py = PASSAGE_Y + row + 0.5f;
+                if (row > 0) {
+                    TriggeredWarp warp = new TriggeredWarp();
+                    warp.id = warpId;
+                    warp.x = px;
+                    warp.y = py;
+                    warp.z = Gallery.z(0f) + 2f;
+                    warp.triggerType = Trigger.TriggerType.USE; // fired by id only: not solid, so it can't be picked
+                    warp.isSolid = false;
+                    warp.levelToLoad = slotFile(n, row - 1);
+                    warp.levelName = "My map " + n;
+                    warp.levelTheme = "DUNGEON";
+                    warp.fogStart = 4;
+                    warp.fogEnd = 30;
+                    warp.fogColor = new Color(0f, 0f, 0f, 1f);
+                    warp.spawnMonsters = false;
+                    level.entities.add(warp);
+                }
+                level.entities.add(marker(row == 0 ? slotMarker(n) : slotMarker(n, row - 1), px, py, 90));
+                Trigger on = new Trigger();
+                on.x = px;
+                on.y = py;
+                on.z = Gallery.z(0.3f);
+                on.collision.set(0.25f, 0.25f, 1.5f);
+                on.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
+                on.isSolid = false;
+                on.triggersId = warpId;
+                on.triggerResets = true;
+                on.triggerResetTime = 60;
+                on.triggerDelay = 10; // let the hub finish coming back first
+                level.entities.add(on);
+            }
         }
 
         // Light down the middle of the hall, and braziers where the player starts.

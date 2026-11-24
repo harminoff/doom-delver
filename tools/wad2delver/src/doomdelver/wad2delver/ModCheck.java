@@ -245,19 +245,38 @@ public final class ModCheck {
     }
 
     /**
-     * A player's My Maps mod (see MyMaps). For every slot whose level it has, it must define that slot's framed
-     * picture: a group with a painting whose texture is in the mod, and a way in that loads the slot's level.
-     * The level must load with the game's loader, have spawns that resolve, and send the player back to a
-     * marker the hub has. A frame for a slot with no level is a way into nothing.
+     * A player's My Maps mod (see MyMaps). A slot holds either one level or one per Doom skill. For every slot
+     * it has, it must define that slot's framed picture: a group with a painting whose texture is in the mod,
+     * and a way in. For a single level that is a warp to it; for three skills it is a dialogue whose story is
+     * in the mod, and the hub must have a warp for each skill. Every level must load with the game's loader,
+     * have spawns that resolve, and send the player back to a marker the hub has. A frame for a slot with no
+     * level is a way into nothing.
      */
     static int checkMyMaps(File dir, java.util.Set<String> hubIds, java.util.Map<String, String> hubWarps, GameDataSet data) {
-        int failures = 0, maps = 0;
+        int failures = 0, maps = 0, withSkills = 0;
         System.out.println("My Maps mod " + dir + ":");
         for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS; n++) {
-            String levelFile = HubBuilder.slotFile(n);
-            File level = new File(dir, levelFile);
+            java.util.List<String> files = new java.util.ArrayList<>();
+            int skillFiles = 0;
+            for (int k = 0; k < HubBuilder.SKILLS.length; k++) if (new File(dir, HubBuilder.slotFile(n, k)).exists()) skillFiles++;
+            boolean skills = skillFiles > 0;
+            if (skills) {
+                if (skillFiles < HubBuilder.SKILLS.length) {
+                    System.out.println("   slot " + n + " has levels for only " + skillFiles + " of the three skills");
+                    failures++;
+                }
+                for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
+                    if (new File(dir, HubBuilder.slotFile(n, k)).exists()) files.add(HubBuilder.slotFile(n, k));
+                    if (!HubBuilder.slotFile(n, k).equals(hubWarps.get(HubBuilder.slotTrigger(n, k)))) {
+                        System.out.println("   the hub has no warp for slot " + n + " at " + HubBuilder.SKILLS[k]);
+                        failures++;
+                    }
+                }
+            } else if (new File(dir, HubBuilder.slotFile(n)).exists()) {
+                files.add(HubBuilder.slotFile(n));
+            }
             com.interrupt.dungeoneer.entities.Entity frame = data.entities.getEntityTemplate(HubBuilder.MY_MAPS_CATEGORY, Gallery.slotEntity(n));
-            if (!level.exists()) {
+            if (files.isEmpty()) {
                 if (frame != null) {
                     System.out.println("   slot " + n + " has a picture but no level: walking into it would load nothing");
                     failures++;
@@ -265,59 +284,83 @@ public final class ModCheck {
                 continue;
             }
             maps++;
+            if (skills) withSkills++;
             com.interrupt.dungeoneer.entities.triggers.TriggeredWarp enter = null;
+            com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue ask = null;
             com.interrupt.dungeoneer.entities.Model painting = null;
             if (frame instanceof com.interrupt.dungeoneer.entities.Group) {
                 for (com.interrupt.dungeoneer.entities.Entity e : ((com.interrupt.dungeoneer.entities.Group) frame).entities) {
                     if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) enter = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
+                    if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue) ask = (com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue) e;
                     if (e instanceof com.interrupt.dungeoneer.entities.Model) painting = (com.interrupt.dungeoneer.entities.Model) e;
                 }
             }
-            if (enter == null || painting == null) {
-                System.out.println("   slot " + n + " has a level but no framed picture in data/entities.dat, so it can't be entered");
+            if (painting == null || (skills ? ask == null : enter == null)) {
+                System.out.println("   slot " + n + " has a level but no framed picture with a way in, so it can't be entered");
                 failures++;
             } else {
-                if (!levelFile.equals(enter.levelToLoad)) {
-                    System.out.println("   slot " + n + "'s picture loads " + enter.levelToLoad + ", not " + levelFile);
-                    failures++;
-                }
-                if (enter.triggerType != com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED) {
-                    System.out.println("   slot " + n + "'s picture can't be walked into");
-                    failures++;
-                }
                 if (painting.textureFile == null || !new File(dir, painting.textureFile).exists()) {
                     System.out.println("   slot " + n + "'s picture file is missing: " + painting.textureFile);
                     failures++;
                 }
+                if (!skills) {
+                    if (!HubBuilder.slotFile(n).equals(enter.levelToLoad)) {
+                        System.out.println("   slot " + n + "'s picture loads " + enter.levelToLoad + ", not " + HubBuilder.slotFile(n));
+                        failures++;
+                    }
+                    if (enter.triggerType != com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED) {
+                        System.out.println("   slot " + n + "'s picture can't be walked into");
+                        failures++;
+                    }
+                } else {
+                    File story = new File(dir, "data/" + ask.messageFile);
+                    java.util.Set<String> fired = new java.util.TreeSet<>();
+                    try {
+                        explore(new String(java.nio.file.Files.readAllBytes(story.toPath()), java.nio.charset.StandardCharsets.UTF_8),
+                                null, fired, new java.util.HashSet<>(), new int[2], 0);
+                    } catch (Exception ex) {
+                        System.out.println("   slot " + n + "'s difficulty menu failed in the game's Ink runtime: " + ex);
+                        failures++;
+                    }
+                    for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
+                        if (!fired.contains(HubBuilder.slotTrigger(n, k))) {
+                            System.out.println("   slot " + n + "'s difficulty menu has no choice for " + HubBuilder.SKILLS[k]);
+                            failures++;
+                        }
+                    }
+                }
             }
-            if (!levelFile.equals(hubWarps.get(HubBuilder.slotTrigger(n)))) {
+            if (!skills && !HubBuilder.slotFile(n).equals(hubWarps.get(HubBuilder.slotTrigger(n)))) {
                 System.out.println("   the hub has no warp for slot " + n);
                 failures++;
             }
-            int errorsBefore = Offline.errors;
-            Level loaded = LevelDump.load(level);
-            if (Offline.errors > errorsBefore) {
-                System.out.println("   " + level.getName() + ": the game's loader reported errors");
-                failures++;
+            for (String rel : files) {
+                File level = new File(dir, rel);
+                int errorsBefore = Offline.errors;
+                Level loaded = LevelDump.load(level);
+                if (Offline.errors > errorsBefore) {
+                    System.out.println("   " + level.getName() + ": the game's loader reported errors");
+                    failures++;
+                }
+                int returns = 0, lost = 0;
+                for (com.interrupt.dungeoneer.entities.Entity e : loaded.entities) {
+                    if (!(e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp)) continue;
+                    com.interrupt.dungeoneer.entities.triggers.TriggeredWarp w = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
+                    if (!w.isExit) continue;
+                    returns++;
+                    if (w.toWarpMarkerId != null && !hubIds.contains(w.toWarpMarkerId)) lost++;
+                }
+                System.out.printf("   %s: %d x %d, %d entities, %d way(s) back to the map selector%n",
+                        level.getName(), loaded.width, loaded.height, loaded.entities.size, returns);
+                if (lost > 0) {
+                    System.out.println("   " + lost + " of them arrive at a marker the hub doesn't have");
+                    failures++;
+                }
+                failures += data.checkSpawns(loaded);
+                failures += data.checkTextures(loaded);
             }
-            int returns = 0, lost = 0;
-            for (com.interrupt.dungeoneer.entities.Entity e : loaded.entities) {
-                if (!(e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp)) continue;
-                com.interrupt.dungeoneer.entities.triggers.TriggeredWarp w = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
-                if (!w.isExit) continue;
-                returns++;
-                if (w.toWarpMarkerId != null && !hubIds.contains(w.toWarpMarkerId)) lost++;
-            }
-            System.out.printf("   %s: %d x %d, %d entities, %d way(s) back to the map selector%n",
-                    level.getName(), loaded.width, loaded.height, loaded.entities.size, returns);
-            if (lost > 0) {
-                System.out.println("   " + lost + " of them arrive at a marker the hub doesn't have");
-                failures++;
-            }
-            failures += data.checkSpawns(loaded);
-            failures += data.checkTextures(loaded);
         }
-        System.out.println("   " + maps + " map(s), each with a framed picture unless listed");
+        System.out.println("   " + maps + " map(s), " + withSkills + " of them at all three skills, each with a framed picture unless listed");
         return failures;
     }
 

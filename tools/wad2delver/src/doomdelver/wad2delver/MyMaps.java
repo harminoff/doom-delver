@@ -17,6 +17,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,11 +47,26 @@ public final class MyMaps {
     public static final class Slot {
         public final int number;
         public final String name, source;
+        /** True if the slot holds the map at all three Doom skills (a level each), false if it has one level. */
+        public final boolean skills;
 
         Slot(int number, String name, String source) {
+            this(number, name, source, false);
+        }
+
+        Slot(int number, String name, String source, boolean skills) {
             this.number = number;
             this.name = name;
             this.source = source;
+            this.skills = skills;
+        }
+
+        /** The slot's level files, relative to the mod folder. */
+        List<String> files() {
+            List<String> files = new ArrayList<>();
+            if (skills) for (int k = 0; k < HubBuilder.SKILLS.length; k++) files.add(HubBuilder.slotFile(number, k));
+            else files.add(HubBuilder.slotFile(number));
+            return files;
         }
 
         @Override
@@ -90,11 +107,13 @@ public final class MyMaps {
     /** Writes every picture and frame again, and points every slot's ways back at its own picture. */
     public void refresh() throws IOException {
         for (Slot s : slots) {
-            File file = new File(dir, HubBuilder.slotFile(s.number));
-            Level level = file.exists() ? LevelDump.load(file) : null;
-            if (level == null) continue;
-            if (Gallery.pointReturnsAt(level, Gallery.frameMarker(HubBuilder.slotFile(s.number)))) {
-                KryoSerializer.saveLevel(new FileHandle(file), level);
+            for (String rel : s.files()) {
+                File file = new File(dir, rel);
+                Level level = file.exists() ? LevelDump.load(file) : null;
+                if (level == null) continue;
+                if (Gallery.pointReturnsAt(level, Gallery.frameMarker(HubBuilder.slotFile(s.number)))) {
+                    KryoSerializer.saveLevel(new FileHandle(file), level);
+                }
             }
             Files.deleteIfExists(new File(dir, Gallery.pictureFile(HubBuilder.slotFile(s.number))).toPath());
         }
@@ -148,21 +167,31 @@ public final class MyMaps {
                 DoomMap map = DoomMap.read(wad, mapName);
                 String next = Chain.next(mapName, wad.mapNames()), secret = Chain.secret(mapName, wad.mapNames());
                 Integer nextSlot = slotOf(wadName, next, planned), secretSlot = slotOf(wadName, secret, planned);
-                options.nextMarker = nextSlot == null ? null : HubBuilder.slotMarker(nextSlot);
-                options.nextName = (base + " " + next).toUpperCase(Locale.ROOT);
-                options.secretMarker = secretSlot == null ? null : HubBuilder.slotMarker(secretSlot);
-                options.secretName = (base + " " + secret).toUpperCase(Locale.ROOT);
-                Converter.Result r = Converter.convert(map, options);
-                saveChecked(r.level, slot);
+                // The map is converted once per Doom skill; which one is played is chosen in game. An exit
+                // that leads on goes to the next map at the same skill, if that map has the skills too.
+                Converter.Result r = null;
+                for (int skill = 0; skill < HubBuilder.SKILLS.length; skill++) {
+                    options.skill = skill + 1;
+                    options.nextMarker = nextSlot == null ? null : onward(nextSlot, skill, planned);
+                    options.nextName = (base + " " + next).toUpperCase(Locale.ROOT);
+                    options.secretMarker = secretSlot == null ? null : onward(secretSlot, skill, planned);
+                    options.secretName = (base + " " + secret).toUpperCase(Locale.ROOT);
+                    Converter.Result one = Converter.convert(map, options);
+                    saveChecked(one.level, slot, HubBuilder.slotFile(slot, skill));
+                    if (skill == 1) r = one;
+                }
                 String name = single && title != null ? title : base + " " + mapName;
-                slots.add(new Slot(slot, name, wadName + " " + mapName));
+                slots.add(new Slot(slot, name, wadName + " " + mapName, true));
                 imported++;
-                log.line(String.format("%s: imported as \"%s\" (slot %02d). Playable vs Doom: %.0f%%; %d monsters, %d other things, %d door(s), %d column(s).%s",
+                log.line(String.format("%s: imported as \"%s\" (slot %02d), at all three skills. Playable vs Doom: %.0f%%; on medium %d monsters, %d other things, %d door(s), %d column(s).%s",
                         mapName, name, slot, 100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles),
                         count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER), r.doors, r.columns,
                         r.exitsToNextMap > 0 && nextSlot != null ? " Its exit leads to " + next + "." : ""));
             } catch (Exception ex) {
                 failed.add(slot);
+                for (int skill = 0; skill < HubBuilder.SKILLS.length; skill++) {
+                    Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot, skill)).toPath());
+                }
                 log.line(mapName + ": not imported - " + (ex instanceof IOException ? ex.getMessage() : ex.toString()));
             }
         }
@@ -170,6 +199,13 @@ public final class MyMaps {
         for (int slot : failed) unlink(slot); // nothing may lead to a slot that stayed empty
         save();
         return imported;
+    }
+
+    /** The marker that leads on to a slot at this skill: its skill's own, or the plain one if it has one level. */
+    private String onward(int slot, int skill, Map<String, Integer> planned) {
+        boolean skills = planned.containsValue(slot);
+        for (Slot s : slots) if (s.number == slot) skills = s.skills;
+        return skills ? HubBuilder.slotMarker(slot, skill) : HubBuilder.slotMarker(slot);
     }
 
     /** The slot holding (or about to hold) a map of this WAD, or null. */
@@ -183,24 +219,29 @@ public final class MyMaps {
 
     /** Turns every exit that leads on to this slot into a plain exit to the map selector. */
     private void unlink(int slot) throws IOException {
-        String marker = HubBuilder.slotMarker(slot);
+        Set<String> markers = new HashSet<>();
+        markers.add(HubBuilder.slotMarker(slot));
+        for (int k = 0; k < HubBuilder.SKILLS.length; k++) markers.add(HubBuilder.slotMarker(slot, k));
         for (Slot s : slots) {
-            File file = new File(dir, HubBuilder.slotFile(s.number));
-            if (s.number == slot || !file.exists()) continue;
-            Level level = LevelDump.load(file);
-            if (level == null) continue;
-            boolean changed = false;
-            for (com.badlogic.gdx.utils.Array<Entity> list : Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
-                if (list == null) continue;
-                for (Entity e : list) {
-                    if (e instanceof TriggeredWarp && marker.equals(((TriggeredWarp) e).toWarpMarkerId)) {
-                        ((TriggeredWarp) e).toWarpMarkerId = Gallery.frameMarker(HubBuilder.slotFile(s.number));
-                        ((TriggeredWarp) e).levelName = "MAP SELECT";
-                        changed = true;
+            if (s.number == slot) continue;
+            for (String rel : s.files()) {
+                File file = new File(dir, rel);
+                if (!file.exists()) continue;
+                Level level = LevelDump.load(file);
+                if (level == null) continue;
+                boolean changed = false;
+                for (com.badlogic.gdx.utils.Array<Entity> list : Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
+                    if (list == null) continue;
+                    for (Entity e : list) {
+                        if (e instanceof TriggeredWarp && markers.contains(((TriggeredWarp) e).toWarpMarkerId)) {
+                            ((TriggeredWarp) e).toWarpMarkerId = Gallery.frameMarker(HubBuilder.slotFile(s.number));
+                            ((TriggeredWarp) e).levelName = "MAP SELECT";
+                            changed = true;
+                        }
                     }
                 }
+                if (changed) KryoSerializer.saveLevel(new FileHandle(file), level);
             }
-            if (changed) KryoSerializer.saveLevel(new FileHandle(file), level);
         }
     }
 
@@ -223,7 +264,7 @@ public final class MyMaps {
         Converter.addReturnPortal(level, level.tiles, new boolean[level.width * level.height], level.width, level.height,
                 start.x, start.y, Math.floorMod(90 - (int) start.rot, 360), r);
         if (r.returnPortalX < 0) log.line("Note: no open tile next to the start for a return portal.");
-        saveChecked(level, slot);
+        saveChecked(level, slot, HubBuilder.slotFile(slot));
         slots.add(new Slot(slot, name, levelPath.getFileName().toString()));
         save();
         log.line(String.format("%s: added as \"%s\" (slot %02d).", levelPath.getFileName(), name, slot));
@@ -234,12 +275,19 @@ public final class MyMaps {
         unlink(slot);
         slots.removeIf(s -> s.number == slot);
         Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot)).toPath());
+        for (int k = 0; k < HubBuilder.SKILLS.length; k++) Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot, k)).toPath());
+        Files.deleteIfExists(new File(dir, "data/" + storyFile(slot)).toPath());
         Files.deleteIfExists(new File(dir, Gallery.pictureFile(HubBuilder.slotFile(slot))).toPath());
         save();
     }
 
-    private void saveChecked(Level level, int slot) throws IOException {
-        File out = new File(dir, HubBuilder.slotFile(slot));
+    /** The story that asks for the skill of slot n, relative to the mod's data folder. */
+    private static String storyFile(int n) {
+        return String.format("mymaps-skill-%02d.json", n);
+    }
+
+    private void saveChecked(Level level, int slot, String rel) throws IOException {
+        File out = new File(dir, rel);
         out.getParentFile().mkdirs();
         Gallery.pointReturnsAt(level, Gallery.frameMarker(HubBuilder.slotFile(slot))); // back in front of its own picture
         Files.deleteIfExists(new File(dir, Gallery.pictureFile(HubBuilder.slotFile(slot))).toPath());
@@ -276,7 +324,7 @@ public final class MyMaps {
         File list = new File(dir, LIST_FILE);
         if (!list.exists()) return;
         for (JsonValue v : new JsonReader().parse(new FileHandle(list))) {
-            slots.add(new Slot(v.getInt("slot"), v.getString("name"), v.getString("source", "")));
+            slots.add(new Slot(v.getInt("slot"), v.getString("name"), v.getString("source", ""), v.getBoolean("skills", false)));
         }
         slots.sort((a, b) -> Integer.compare(a.number, b.number));
     }
@@ -289,8 +337,8 @@ public final class MyMaps {
         StringBuilder list = new StringBuilder("[\n");
         for (int i = 0; i < slots.size(); i++) {
             Slot s = slots.get(i);
-            list.append(String.format(Locale.ROOT, "  {\"slot\": %d, \"name\": %s, \"source\": %s}%s%n",
-                    s.number, MenuStory.str(s.name), MenuStory.str(s.source), i + 1 < slots.size() ? "," : ""));
+            list.append(String.format(Locale.ROOT, "  {\"slot\": %d, \"name\": %s, \"source\": %s, \"skills\": %s}%s%n",
+                    s.number, MenuStory.str(s.name), MenuStory.str(s.source), s.skills, i + 1 < slots.size() ? "," : ""));
         }
         write(LIST_FILE, list.append("]\n").toString());
 
@@ -299,15 +347,24 @@ public final class MyMaps {
         boolean first = true;
         for (Slot s : slots) {
             String levelFile = HubBuilder.slotFile(s.number), picture = Gallery.pictureFile(levelFile);
-            File level = new File(dir, levelFile), png = new File(dir, picture);
+            // The picture is of the medium skill's level; the layout is the same at all three.
+            File level = new File(dir, s.skills ? HubBuilder.slotFile(s.number, 1) : levelFile), png = new File(dir, picture);
             if (!level.exists()) continue;
+            String story = null;
+            if (s.skills) {
+                story = storyFile(s.number);
+                List<MenuStory.Item> items = new ArrayList<>();
+                String[] labels = {"Easy (I'm too young to die, Hey, not too rough)", "Medium (Hurt me plenty)", "Hard (Ultra-Violence, Nightmare)"};
+                for (int k = 0; k < HubBuilder.SKILLS.length; k++) items.add(new MenuStory.Item(labels[k], HubBuilder.slotTrigger(s.number, k)));
+                write("data/" + story, MenuStory.build(s.name.toUpperCase(Locale.ROOT), items).replace("click a map with the mouse.", "click a difficulty with the mouse."));
+            }
             if (!png.exists()) {
                 Level loaded = LevelDump.load(level);
                 if (loaded == null) continue;
                 Gallery.writePicture(loaded, png);
             }
             frames.append(first ? "\n      " : ",\n      ").append(MenuStory.str(Gallery.slotEntity(s.number))).append(": ")
-                    .append(Gallery.slotGroupJson(s.number, s.name, levelFile, picture));
+                    .append(Gallery.slotGroupJson(s.number, s.name, levelFile, picture, story));
             first = false;
         }
         write("data/entities.dat", frames.append("\n    }\n  }\n}\n").toString());
@@ -315,10 +372,10 @@ public final class MyMaps {
 
         write("README.txt", "My Maps for Doom Delver\r\n\r\n"
                 + "Maps you imported with the Doom Delver importer. In the game's map selector, your maps hang as\r\n"
-                + "pictures east of where you start: walk into one to play it. Doom Delver itself (and its required\r\n"
-                + "mods) must be on.\r\n\r\n"
+                + "pictures east of where you start: walk into one and pick a difficulty to play it. Doom Delver\r\n"
+                + "itself (and its required mods) must be on.\r\n\r\n"
                 + "Run the importer again to add or remove maps. Don't rename the files here: Doom Delver looks\r\n"
-                + "for levels/mymaps-01.bin to levels/mymaps-" + HubBuilder.MY_MAPS_SLOTS + ".bin by name.\r\n\r\n"
+                + "for its levels by name (levels/mymaps-01-easy.bin and so on).\r\n\r\n"
                 + "If you share maps converted from someone else's WAD, check the terms in its text file first.\r\n");
     }
 

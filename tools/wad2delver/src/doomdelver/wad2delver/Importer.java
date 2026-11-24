@@ -51,7 +51,6 @@ public final class Importer {
     private final DefaultListModel<String> mapModel = new DefaultListModel<>();
     private final JList<String> mapList = new JList<>(mapModel);
     private final JTextArea aboutText = new JTextArea();
-    private final JComboBox<String> skill = new JComboBox<>(new String[] {"easy", "medium", "hard"});
     private final JCheckBox things = new JCheckBox("Monsters, items and set pieces", true);
     private final JButton importButton = new JButton("Import selected maps");
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
@@ -131,9 +130,7 @@ public final class Importer {
 
         // 3. Options and import.
         JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        options.add(new JLabel("Doom skill:"));
-        skill.setSelectedItem("medium");
-        options.add(skill);
+        options.add(new JLabel("Each map is imported at all three Doom skills; you pick one in game."));
         options.add(things);
         importButton.setEnabled(false);
         importButton.addActionListener(e -> importSelected());
@@ -247,7 +244,6 @@ public final class Importer {
             log("Only " + myMaps.freeSlots() + " free slot(s): the first ones selected will be imported.");
         }
         Converter.Options o = new Converter.Options();
-        o.skill = Main.parseSkill((String) skill.getSelectedItem());
         o.things = things.isSelected();
         Path target = wad;
         runInBackground("Importing " + chosen.size() + " map(s) from " + target.getFileName() + "...",
