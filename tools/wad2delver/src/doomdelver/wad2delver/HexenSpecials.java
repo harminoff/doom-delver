@@ -225,7 +225,7 @@ final class HexenSpecials {
         else if (low == 85) doom = 7;                // hDamage_Sludge
         else if (low >= 65 && low <= 81) doom = low - 64;
         else doom = 0;
-        return doom | (damage << 5);
+        return doom | (damage << 5) | ((s & 1024) != 0 ? 0x80 : 0); // 1024 is ZDoom's secret flag
     }
 
     /**

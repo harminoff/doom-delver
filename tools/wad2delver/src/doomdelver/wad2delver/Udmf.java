@@ -83,6 +83,7 @@ final class Udmf {
             int special = (int) num(b, "special", 0, null);
             s.special = doomSpecials ? special : HexenSpecials.doomSectorSpecial(special);
             if (num(b, "damageamount", 0, null) > 0) s.special |= 2 << 5; // ZDoom's damage amount: a damaging floor
+            if (bool(b, "secret")) s.special |= 0x80;
             s.tag = Math.max(0, (int) num(b, "id", 0, null));
             sec[i] = s;
         }

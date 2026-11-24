@@ -157,7 +157,9 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
   - Water becomes Delver's water. Lava becomes Delver's lava, which always burns.
   - Nukage and slime, and blood, use the mod's own liquids: original art in `doomdelver-textures.png`, with their behaviour in `data/tiles.dat`. Each has a hurting and a harmless variant. They hurt only where the Doom area damages the player: 1 damage every half second while standing in them, with no lingering effect.
   - As in Delver's water, the player wades 0.4 units deep in all of them.
-  - Damaging Doom floors that aren't a liquid don't hurt in Delver; the report counts them.
+  - A tile only hurts in Delver if it is a liquid, so a damaging Doom floor that isn't one of the hurting liquids poisons instead (a `StatusEffectArea` on each tile). The game's poison takes a point every few seconds, never the last one, and wears off a moment after stepping off. It poisons monsters standing on it too, as Delver's lava burns them.
+  - Doom's special 11 (damage, and the level ends when the player is nearly dead) also gets an exit on its tiles that goes off four seconds after the player steps in, since its room has no way out.
+- **Secrets** (`Fixtures.addSectorEffects`): a secret sector (special 9, Boom's secret bit, ZDoom's secret flag) shows "You found a secret!" once and counts in the game's own tally of secrets. Touch boxes on its tiles fire one hidden trigger that carries the game's secret flag.
 - **OTEX**, the texture pack many modern maps use, is in the table too. Its names are `O` + a category for walls and `0` (zero) + a category for flats: brick, wood, marble, bone, skin, blood, lava and the falls, and so on.
 - GZDoom lets a wall texture go on a floor and a flat go on a wall, so a name the expected table doesn't know is looked up in the other one.
 - **Unknown names** are drawn as grey stone and listed in the report, so the table can grow. The four test maps have none.
@@ -241,7 +243,8 @@ Other mods:
   Props that are solid in Doom stay solid. A solid prop never goes on the start tile or on a lift, teleporter or exit tile. One too wide for a one-tile corridor goes only where all eight neighbouring tiles are open; elsewhere it's swapped for a slimmer one or left out, so a prop can't block the way.
 - **Health and armour bonuses** become single gold coins: Delver's small scattered pickup.
 - **Keys** become Delver keys where a locked door needs them (see **Layout**); a key with no door to open is left out.
-- **Left out:** computer maps, light amplification, and hanging bodies.
+- **Hanging things:** Doom's hanging bodies and limbs become the game's hanging chains, placed at the ceiling. They are left out under a sky or where the room is lower than 1.3 tiles.
+- **Left out:** computer maps and light amplification.
 
 **Diagnostics:** each run reports:
 - how many tiles are reachable from the start, counting lifts and teleporters
@@ -278,14 +281,14 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 
 **Not yet:**
 - texture detail: each material is one Delver texture, without Doom's alignment or variety, and textures bundled in a WAD aren't used
-- hanging decorations, Doom's crushers, and damaging floors that aren't a liquid (Delver's crusher and spike traps could stand in)
+- Doom's crushers (Delver's crusher and spike traps could stand in)
 - monsters waking on sight or sound, or waiting in ambush: Delver's monsters behave as Delver's do
 - game balance: monster stats, gun damage and ammo counts are a first guess that hasn't been played yet
 - floors that move repeatedly (perpetual platforms, crushers), and floors that raise by the height of a texture (specials 30, 96)
 - built stairs and floor moves on ramps stay in their finished state, and floors that move repeatedly aren't converted
 - seen working in game on the test map (2026-11-23): a lift, a sliding door, the sky, a platform lowered by a walk-over line, a key and its locked door, a thin column, a window tile, barred panels, a wall switch and the door it opens, a teleport ambush and a bonus turned into gold. Not yet seen: invisible barriers (the test map has none) and a switch that moves a floor
 - doors opened by shooting a switch (they get a button)
-- not yet seen in game: coloured keys and their doors, doors shutting again, and exits leading to the next map
+- not yet seen in game: coloured keys and their doors, doors shutting again, exits leading to the next map, secrets, poisonous floors and hanging chains
 - locked and switch-operated doors haven't been played: a door could end up shut with its key or switch behind it if the converted layout differs from the original
 - the player's speed and head bob (`player.dat`: `stats.SPD`, `headBobSpeed`, `headBobHeight`) are calculated values that haven't been felt in game
 - Boom's generalised line specials, and the source-port features listed under **Map formats** (scripts, 3D floors, slopes, polyobjects)

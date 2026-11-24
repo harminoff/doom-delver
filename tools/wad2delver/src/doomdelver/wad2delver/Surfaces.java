@@ -117,7 +117,20 @@ final class Surfaces {
             Textures.Liquid liquid = Textures.liquid(s.floorFlat);
             if (liquid != Textures.Liquid.NONE) r.liquidTiles++;
             if (f == Textures.LAVA || f == Textures.SLIME_HURTS || f == Textures.BLOOD_HURTS) r.hurtingTiles++;
-            else if (hurts) r.damagingFloorsHarmless++;
+            else if (hurts) {
+                // A damaging floor that isn't one of the hurting liquids: a tile only hurts in Delver if it is
+                // a liquid, so the floor poisons instead. The game's poison takes a point every few seconds
+                // and never the last one, and wears off a moment after stepping off.
+                com.interrupt.dungeoneer.entities.areas.StatusEffectArea area = new com.interrupt.dungeoneer.entities.areas.StatusEffectArea();
+                area.x = i % w + 0.5f;
+                area.y = i / w + 0.5f;
+                area.z = t.floorHeight + 0.5f;
+                area.collision.set(0.5f, 0.5f, 0.4f);
+                area.effectType = com.interrupt.dungeoneer.statuseffects.StatusEffect.StatusEffectType.POISON;
+                area.statusEffectTime = 200f;
+                level.entities.add(area);
+                r.poisonFloorTiles++;
+            }
 
             Textures.Tex c = Textures.isSky(s.ceilingFlat) ? Textures.SKY : Textures.flat(s.ceilingFlat, false);
             t.ceilTex = c.index;

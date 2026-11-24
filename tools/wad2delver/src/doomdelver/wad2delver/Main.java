@@ -166,6 +166,8 @@ public final class Main {
                 r.doors, r.doorPanels, r.doorsLeftOpen, r.columns, r.columnsInTheWay);
         System.out.printf("  locks: %d key door(s) with %d key(s) placed, %d left unlocked (no reachable key); %d switch or walk-over door(s) with %d trigger(s), %d left openable by hand; %d door(s) shut again%n",
                 r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand, r.closingDoors);
+        System.out.printf("  sectors: %d secret(s) on %d tile(s), %d tile(s) that end the level; %d thing(s) hung from the ceiling, %d left out (sky or low ceiling)%n",
+                r.secrets, r.secretTiles, r.deathExitTiles, r.hangingThings, r.hangingSkipped);
         System.out.printf("  barriers: %d impassable line(s) blocked with %d piece(s), %d of them barred panel(s); %d monster(s) set to teleport in%n",
                 r.barrierLines, r.barrierPieces, r.barPanels, r.monstersTeleportIn);
         System.out.printf("  floor moves: %d happen in play on %d tile(s), %d already in their finished state%n",
@@ -215,7 +217,7 @@ public final class Main {
             System.out.println("  wall faces: " + byCount(r.wallMaterials) + (r.wallFacesByFallback > 0
                     ? " (" + r.wallFacesByFallback + " found no Doom wall and took their sector's usual one)" : ""));
             if (!r.unknownTextures.isEmpty()) System.out.println("  Doom textures not in the table, drawn as stone (name=uses): " + r.unknownTextures);
-            if (r.damagingFloorsHarmless > 0) System.out.println("  damaging Doom floors that aren't a liquid, harmless here: " + r.damagingFloorsHarmless + " tile(s)");
+            if (r.poisonFloorTiles > 0) System.out.println("  damaging Doom floors that aren't a hurting liquid, poisonous here: " + r.poisonFloorTiles + " tile(s)");
         }
         if (!r.notes.isEmpty()) System.out.print("  " + r.notes.trim().replace("\n", "\n  ") + "\n");
         System.out.println("  wrote " + out + " (reloads as " + check.width + " x " + check.height + ")");

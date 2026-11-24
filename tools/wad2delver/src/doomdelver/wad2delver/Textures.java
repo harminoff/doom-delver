@@ -235,7 +235,17 @@ final class Textures {
     /** Doom sector specials that damage a player standing on the floor. */
     static boolean damaging(int sectorSpecial) {
         int s = sectorSpecial & 0x1F; // Boom keeps the vanilla special in the low bits
-        return s == 4 || s == 5 || s == 7 || s == 11 || s == 16;
+        return s == 4 || s == 5 || s == 7 || s == 11 || s == 16 || ((sectorSpecial >> 5) & 3) != 0; // or Boom's damage bits
+    }
+
+    /** A secret sector: Doom's special 9, or Boom's secret bit. */
+    static boolean secret(int sectorSpecial) {
+        return (sectorSpecial & 0x1F) == 9 || (sectorSpecial & 0x80) != 0;
+    }
+
+    /** Doom's special 11: a damaging floor that ends the level when the player is nearly dead. */
+    static boolean endsLevel(int sectorSpecial) {
+        return (sectorSpecial & 0x1F) == 11;
     }
 
     /** No texture on that part of a sidedef. */

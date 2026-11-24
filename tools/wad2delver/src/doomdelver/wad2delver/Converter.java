@@ -150,8 +150,9 @@ public final class Converter {
         /** Doom texture and flat names that match no rule in {@link Textures} (drawn as stone): name -> uses. */
         public TreeMap<String, Integer> unknownTextures = new TreeMap<>();
         public int skyTiles, skyCeilingsRaised, liquidTiles, hurtingTiles, solidTiles;
-        /** Floors in damaging Doom sectors that aren't a liquid, so they don't hurt in Delver. */
-        public int damagingFloorsHarmless;
+        /** Floors in damaging Doom sectors that aren't a hurting liquid: they poison instead. */
+        public int poisonFloorTiles;
+        public int secrets, secretTiles, deathExitTiles, hangingThings, hangingSkipped;
         /** Wall faces whose ray found no Doom wall, textured with their sector's usual wall instead. */
         public int wallFacesByFallback;
         public String notes = "";
@@ -340,6 +341,7 @@ public final class Converter {
         if (o.doorLocks) Fixtures.addLocksAndSwitches(map, g, ras, level, o, reserved, r, doorSets);
         if (o.columns) Fixtures.addColumns(map, g, ras, level, reserved, r);
         if (o.barriers) Fixtures.addBarriers(map, g, ras, level, reserved, r);
+        Fixtures.addSectorEffects(map, g, ras, level, o, r);
         if (o.things) addThings(map, g, ras, level, o, r, reserved, startTile == null ? null : links);
 
         for (DoomMap.Line l : map.lines) {
@@ -1110,7 +1112,7 @@ public final class Converter {
      * next map arrives there on a marker that sends the player straight on (see {@link HubBuilder}).
      * Warping from map to map instead would stack the levels, and every "back" would lead to the map before.
      */
-    private static TriggeredWarp exitWarp(int x, int y, float floorHeight, Trigger.TriggerType type, int special, Options o, Result r) {
+    static TriggeredWarp exitWarp(int x, int y, float floorHeight, Trigger.TriggerType type, int special, Options o, Result r) {
         TriggeredWarp warp = HubBuilder.returnWarp(x + 0.5f, y + 0.5f, floorHeight);
         warp.useVerb = "EXIT TO";
         boolean secret = special == 51 || special == 124;
@@ -1391,6 +1393,16 @@ public final class Converter {
             px = keepOffWalls(ras.tiles, w, h, tx, ty, px, true);
             py = keepOffWalls(ras.tiles, w, h, tx, ty, py, false);
             float z = tile.getFloorHeight((float) px, (float) py) + 0.5f;
+            if (m.hangs) {
+                // From the ceiling, where there is one and the room is tall enough to walk under it.
+                DoomMap.Sector over = map.sectors[ras.tileSector[tx + ty * w]];
+                if (Textures.isSky(over.ceilingFlat) || tile.ceilHeight - tile.floorHeight < 1.3f) {
+                    r.hangingSkipped++;
+                    continue;
+                }
+                z = tile.ceilHeight + 0.5f;
+                r.hangingThings++;
+            }
             com.interrupt.dungeoneer.entities.Entity made = m.make((float) px, (float) py, z);
             if (ambush != null) Fixtures.makeAmbush(level, made, ambush, tx, ty, tile, ambushTriggers, r);
             level.entities.add(made);

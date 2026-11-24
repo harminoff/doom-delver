@@ -92,6 +92,7 @@ public final class TestMap {
 
         // Narrow corridor north of the hall: 48 units wide, off the 64 grid.
         int corridor = sector(0, 96, 128, "FLAT5_4", "CEIL3_5");
+        sectors.get(corridor)[3] = 5; // 10% damage on a floor that isn't a liquid
         loop(corridor, 88, 512, 88, 768, 136, 768, 136, 512);
 
         // Open-air room with a teleporter pad.
@@ -114,6 +115,7 @@ public final class TestMap {
         barSides.add(lines.get(bars)[6]);
         // A yard south of the annex, seen through a window and reached through a door only a switch opens.
         int yard = sector(0, 160, 192, "GRASS1", "F_SKY1");
+        sectors.get(yard)[3] = 9; // a secret
         loop(yard, 0, -640, 0, -384, 96, -384, 120, -384, 256, -384, 320, -384, 384, -384, 384, -640);
         int sill = sector(40, 104, 160, "FLAT20", "FLAT20");       // 24 units wide: too thin to win a tile
         loop(sill, 96, -384, 96, -320, 120, -320, 120, -384);
@@ -212,6 +214,7 @@ public final class TestMap {
             {60, 460, 0, 2028, 7, 0},      // floor lamp: a set piece
             {200, 450, 0, 5, 7, 0},        // blue key card, for the annex door
             {160, -128, 0, 2014, 7, 0},    // health bonus in the annex
+            {320, 320, 0, 63, 7, 0},       // a hanging body in the hall: hangs from the ceiling
             {448, -192, 0, 2049, 7, 0},    // box of shells behind the bars
             {608, -192, 0, 3001, 7, 0},    // two imps shut in the closet
             {672, -192, 180, 3001, 7, 0},

@@ -71,5 +71,6 @@ are not, so keep the route through your map free of them.
   exits going to the secret map. An exit with no next map returns to the map selector.
 - Lines marked impassable (railings, bars, grates) block you here too. Monsters in a closet with a
   teleport line appear at its destination when you come near.
-- Not converted yet: crushers, damaging floors that are not a liquid,
-  moving platforms, Boom's generalised specials, and ZDoom scripts, 3D floors and polyobjects.
+- Secret areas say so when you find them. Damaging floors that are not a liquid poison you while
+  you stand on them. Things that hang from the ceiling in Doom become hanging chains.
+- Not converted yet: crushers, moving platforms, Boom's generalised specials, and ZDoom scripts, 3D floors and polyobjects.

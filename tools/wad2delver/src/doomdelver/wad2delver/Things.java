@@ -49,6 +49,8 @@ final class Things {
          */
         boolean bulky;
         Mapping tight;
+        /** Hangs from the ceiling: placed at ceiling height, and left out under a sky or a low ceiling. */
+        boolean hangs;
 
         Mapping(int type, String doomName, Kind kind, String delver, Factory factory) {
             this.type = type;
@@ -177,6 +179,10 @@ final class Things {
         for (int t : new int[] {10, 12, 15, 18, 19, 20, 21, 22, 23}) decoration(t, "corpse", "Clutter", "Skeleton", false);
         for (int t : new int[] {24, 79, 80, 81}) decoration(t, "pool of blood", "Clutter", "Bones_1,Bones_2", false);
         decoration(29, "pile of skulls", "Clutter", "Skull", false);
+        // Doom's hanging bodies and limbs: the game's hanging chains (their meshes hang down from their origin).
+        for (int t : new int[] {49, 50, 51, 52, 53, 59, 60, 61, 62, 63, 73, 74, 75, 76, 77, 78}) {
+            decoration(t, "hanging body", "Decorations", "Hanging_Chain_1,Hanging_Chain_2,Hanging_Chain_3,Hanging_Chain_4", false).hangs = true;
+        }
     }
 
     private static String lightName(int type) {

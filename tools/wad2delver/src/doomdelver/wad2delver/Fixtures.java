@@ -324,6 +324,59 @@ final class Fixtures {
         }
     }
 
+    /**
+     * What a sector's special says about standing in it, beyond its floor texture.
+     *
+     * A secret sector tells the player it was found, once, and counts in the game's own tally of secrets:
+     * touch boxes on its tiles fire one hidden trigger carrying the game's secret flag.
+     *
+     * Doom's special 11 hurts and ends the level when the player is nearly dead, and its room has no way
+     * out. The floor hurts as any damaging floor does (see {@link Surfaces}); here its tiles also get an
+     * exit that goes off a few seconds after the player steps in.
+     */
+    static void addSectorEffects(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, Converter.Options o,
+                                 Converter.Result r) {
+        int w = g.w, h = g.h;
+        Map<Integer, List<Integer>> secretTiles = new java.util.TreeMap<>();
+        for (int i = 0; i < w * h; i++) {
+            Tile t = ras.tiles[i];
+            int s = ras.tileSector[i];
+            if (t == null || t.blockMotion || s < 0 || s >= map.sectors.length) continue;
+            if (r.reachableMask != null && !r.reachableMask[i]) continue;
+            int special = map.sectors[s].special;
+            if (Textures.secret(special)) secretTiles.computeIfAbsent(s, k -> new ArrayList<>()).add(i);
+            if (Textures.endsLevel(special)) {
+                com.interrupt.dungeoneer.entities.triggers.TriggeredWarp exit = Converter.exitWarp(i % w, i / w, t.floorHeight,
+                        com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED, 11, o, r);
+                exit.triggerDelay = 240f;
+                level.entities.add(exit);
+                r.deathExitTiles++;
+            }
+        }
+        int number = 0;
+        for (List<Integer> tiles : secretTiles.values()) {
+            String id = "secret-" + (++number);
+            Tile first = ras.tiles[tiles.get(0)];
+            com.interrupt.dungeoneer.entities.triggers.Trigger found = message(id, "You found a secret!");
+            found.isSecret = true;
+            found.triggerResets = false;
+            level.entities.add(hidden(found, tiles.get(0) % w + 0.5f, tiles.get(0) / w + 0.5f, first.floorHeight + 0.5f));
+            for (int i : tiles) {
+                com.interrupt.dungeoneer.entities.triggers.Trigger touch = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                touch.x = i % w + 0.5f;
+                touch.y = i / w + 0.5f;
+                touch.z = ras.tiles[i].floorHeight + 0.3f;
+                touch.collision.set(0.45f, 0.45f, 1.5f);
+                touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                touch.triggersId = id;
+                touch.triggerResets = false;
+                level.entities.add(touch);
+                r.secretTiles++;
+            }
+            r.secrets++;
+        }
+    }
+
     /** A trigger that only shows a message, fired by id. */
     private static com.interrupt.dungeoneer.entities.triggers.Trigger message(String id, String text) {
         com.interrupt.dungeoneer.entities.triggers.Trigger m = new com.interrupt.dungeoneer.entities.triggers.Trigger();
