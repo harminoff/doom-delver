@@ -7,12 +7,12 @@
                 "tex": 160,
                 "name": "ZOMBIEMAN",
                 "wanders": false,
-                "speed": 0.002,
+                "speed": 0.003,
                 "atk": 1,
                 "maxHp": 3,
                 "damageType": "POISON",
                 "canOpenDoors": false,
-                "painChance": 0.4,
+                "painChance": 0.78,
                 "alertSound": "mobs/zombie/en_zombie_alert_01.mp3,mobs/zombie/en_zombie_alert_02.mp3,mobs/zombie/en_zombie_alert_03.mp3",
                 "attackSound": "mobs/zombie/en_zombie_attack_01.mp3,mobs/zombie/en_zombie_attack_02.mp3,mobs/zombie/en_zombie_attack_03.mp3",
                 "dieSound": "mobs/zombie/en_zombie_death_01.mp3,mobs/zombie/en_zombie_death_02.mp3,mobs/zombie/en_zombie_death_03.mp3",
@@ -46,18 +46,69 @@
                     "speed": 30
                 },
                 "spriteAtlas": "entities_dungeon",
-                "baseLevel": 1
+                "baseLevel": 1,
+                "projectileAttackTime": 110,
+                "ranged": true,
+                "keepDistance": true,
+                "spells": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                        "mpCost": 0,
+                        "baseDamage": 1,
+                        "randDamage": 1,
+                        "damageType": "MAGIC",
+                        "spellColor": {
+                            "class": "com.badlogic.gdx.graphics.Color",
+                            "r": 1.0,
+                            "g": 0.9,
+                            "b": 0.4
+                        },
+                        "magicMissileProjectile": {
+                            "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                            "floating": true,
+                            "fullbrite": true,
+                            "tex": 8,
+                            "attached": [
+                                {
+                                    "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                    "tex": 30,
+                                    "color": {
+                                        "r": 1.0,
+                                        "g": 0.9,
+                                        "b": 0.4
+                                    },
+                                    "yOffset": -0.425,
+                                    "beamRenderMode": "LINE",
+                                    "size": 1.0
+                                }
+                            ]
+                        },
+                        "speed": 0.3
+                    }
+                ],
+                "castAnimation": {
+                    "start": 164,
+                    "end": 169,
+                    "speed": 40,
+                    "actions": {
+                        "168": [
+                            {
+                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                            }
+                        ]
+                    }
+                }
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 128,
                 "name": "SHOTGUN GUY",
                 "wanders": false,
-                "speed": 0.004,
+                "speed": 0.003,
                 "atk": 2,
                 "ranged": true,
                 "keepDistance": true,
-                "maxHp": 3,
+                "maxHp": 4,
                 "spells": [
                     {
                         "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
@@ -155,16 +206,17 @@
                     "speed": 30
                 },
                 "spriteAtlas": "entities_dungeon",
-                "baseLevel": 1
+                "baseLevel": 1,
+                "painChance": 0.66
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 16,
                 "name": "CHAINGUNNER",
                 "wanders": false,
-                "speed": 0.004,
+                "speed": 0.003,
                 "atk": 2,
-                "maxHp": 5,
+                "maxHp": 6,
                 "baseLevel": 1,
                 "ranged": true,
                 "chasetarget": false,
@@ -313,7 +365,9 @@
                     "end": 34,
                     "speed": 30
                 },
-                "spriteAtlas": "entities_undead"
+                "spriteAtlas": "entities_undead",
+                "painChance": 0.66,
+                "projectileAttackTime": 45
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
@@ -322,8 +376,8 @@
                 "wanders": false,
                 "speed": 0.003,
                 "atk": 2,
-                "maxHp": 4,
-                "painChance": 0.25,
+                "maxHp": 5,
+                "painChance": 0.66,
                 "walkSound": "mobs/human/human_steps.mp3",
                 "alertSound": "mobs/melee2/en_melee_2_alert_01.mp3,mobs/melee2/en_melee_2_alert_02.mp3,mobs/melee2/en_melee_2_alert_03.mp3,mobs/melee2/en_melee_2_alert_04.mp3",
                 "attackSound": "mobs/melee2/en_melee_2_attack_01.mp3,mobs/melee2/en_melee_2_attack_02.mp3,mobs/melee2/en_melee_2_attack_03.mp3",
@@ -358,18 +412,69 @@
                     "speed": 22
                 },
                 "spriteAtlas": "entities_dungeon",
-                "baseLevel": 1
+                "baseLevel": 1,
+                "projectileAttackTime": 70,
+                "ranged": true,
+                "keepDistance": true,
+                "spells": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                        "mpCost": 0,
+                        "baseDamage": 1,
+                        "randDamage": 2,
+                        "damageType": "MAGIC",
+                        "spellColor": {
+                            "class": "com.badlogic.gdx.graphics.Color",
+                            "r": 1.0,
+                            "g": 0.9,
+                            "b": 0.4
+                        },
+                        "magicMissileProjectile": {
+                            "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                            "floating": true,
+                            "fullbrite": true,
+                            "tex": 8,
+                            "attached": [
+                                {
+                                    "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                    "tex": 30,
+                                    "color": {
+                                        "r": 1.0,
+                                        "g": 0.9,
+                                        "b": 0.4
+                                    },
+                                    "yOffset": -0.425,
+                                    "beamRenderMode": "LINE",
+                                    "size": 1.0
+                                }
+                            ]
+                        },
+                        "speed": 0.3
+                    }
+                ],
+                "castAnimation": {
+                    "start": 84,
+                    "end": 88,
+                    "speed": 30,
+                    "actions": {
+                        "87": [
+                            {
+                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                            }
+                        ]
+                    }
+                }
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 0,
                 "name": "IMP",
                 "wanders": false,
-                "speed": 0.0035,
+                "speed": 0.003,
                 "atk": 2,
-                "maxHp": 5,
+                "maxHp": 6,
                 "baseLevel": 1,
-                "painChance": 0.6,
+                "painChance": 0.78,
                 "walkSound": "mobs/human/human_steps.mp3",
                 "alertSound": "mobs/goblin/en_goblin_alert_01.mp3,mobs/goblin/en_goblin_alert_02.mp3,mobs/goblin/en_goblin_alert_03.mp3",
                 "attackSound": "mobs/goblin/en_goblin_attack_01.mp3,mobs/goblin/en_goblin_attack_02.mp3,mobs/goblin/en_goblin_attack_03.mp3",
@@ -404,7 +509,59 @@
                     "end": 17,
                     "speed": 30
                 },
-                "spriteAtlas": "entities_sewer"
+                "spriteAtlas": "entities_sewer",
+                "projectileAttackTime": 120,
+                "ranged": true,
+                "keepDistance": false,
+                "spells": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                        "mpCost": 0,
+                        "baseDamage": 1,
+                        "randDamage": 2,
+                        "damageType": "MAGIC",
+                        "spellColor": {
+                            "class": "com.badlogic.gdx.graphics.Color",
+                            "r": 1.0,
+                            "g": 0.45,
+                            "b": 0.1
+                        },
+                        "magicMissileProjectile": {
+                            "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                            "floating": true,
+                            "fullbrite": true,
+                            "tex": 8,
+                            "attached": [
+                                {
+                                    "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                    "tex": 30,
+                                    "color": {
+                                        "r": 1.0,
+                                        "g": 0.45,
+                                        "b": 0.1
+                                    },
+                                    "yOffset": -0.425,
+                                    "beamRenderMode": "LINE",
+                                    "size": 1.5
+                                }
+                            ]
+                        },
+                        "speed": 0.13
+                    }
+                ],
+                "castAnimation": {
+                    "start": 4,
+                    "end": 10,
+                    "speed": 60,
+                    "actions": {
+                        "8": [
+                            {
+                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction",
+                                "knockback": 0.15
+                            }
+                        ]
+                    }
+                }
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
@@ -412,9 +569,9 @@
                 "name": "LOST SOUL",
                 "wanders": false,
                 "floating": true,
-                "speed": 0.0022,
+                "speed": 0.006,
                 "atk": 2,
-                "maxHp": 3,
+                "maxHp": 4,
                 "yOffset": -0.25,
                 "bloodType": "Bone",
                 "bloodPoolDecal": {
@@ -457,15 +614,16 @@
                     "speed": 30
                 },
                 "spriteAtlas": "entities_undead",
-                "baseLevel": 1
+                "baseLevel": 1,
+                "painChance": 1.0
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 32,
                 "name": "DEMON",
                 "wanders": false,
-                "speed": 0.009,
-                "maxHp": 8,
+                "speed": 0.007,
+                "maxHp": 10,
                 "atk": 3,
                 "bloodType": "Insect",
                 "bloodPoolDecal": {
@@ -510,7 +668,8 @@
                     "speed": 30
                 },
                 "spriteAtlas": "entities_cave",
-                "baseLevel": 1
+                "baseLevel": 1,
+                "painChance": 0.7
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
@@ -523,13 +682,13 @@
                     "y": 0.3,
                     "z": 0.8
                 },
-                "speed": 0.0012,
+                "speed": 0.003,
                 "floating": true,
                 "atk": 3,
                 "ranged": true,
                 "chasetarget": false,
-                "maxHp": 14,
-                "painChance": 0.3,
+                "maxHp": 18,
+                "painChance": 0.5,
                 "spells": [
                     {
                         "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
@@ -633,13 +792,13 @@
                     "y": 0.3,
                     "z": 0.8
                 },
-                "speed": 0.0012,
+                "speed": 0.003,
                 "floating": true,
                 "atk": 2,
                 "ranged": true,
                 "chasetarget": false,
-                "maxHp": 12,
-                "painChance": 0.3,
+                "maxHp": 18,
+                "painChance": 0.5,
                 "spells": [
                     {
                         "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
@@ -738,11 +897,11 @@
                 "name": "BARON",
                 "triggersOnDeath": "doom-boss-baron",
                 "wanders": false,
-                "speed": 0.0035,
+                "speed": 0.003,
                 "atk": 5,
-                "maxHp": 28,
+                "maxHp": 32,
                 "baseLevel": 1,
-                "painChance": 0.5,
+                "painChance": 0.2,
                 "walkSound": "mobs/human/human_steps.mp3",
                 "alertSound": "mobs/goblin/en_goblin_alert_01.mp3,mobs/goblin/en_goblin_alert_02.mp3,mobs/goblin/en_goblin_alert_03.mp3",
                 "attackSound": "mobs/goblin/en_goblin_attack_01.mp3,mobs/goblin/en_goblin_attack_02.mp3,mobs/goblin/en_goblin_attack_03.mp3",
@@ -777,16 +936,68 @@
                     "end": 46,
                     "speed": 30
                 },
-                "spriteAtlas": "entities_sewer"
+                "spriteAtlas": "entities_sewer",
+                "projectileAttackTime": 110,
+                "ranged": true,
+                "keepDistance": false,
+                "spells": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                        "mpCost": 0,
+                        "baseDamage": 3,
+                        "randDamage": 3,
+                        "damageType": "MAGIC",
+                        "spellColor": {
+                            "class": "com.badlogic.gdx.graphics.Color",
+                            "r": 0.3,
+                            "g": 1.0,
+                            "b": 0.3
+                        },
+                        "magicMissileProjectile": {
+                            "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                            "floating": true,
+                            "fullbrite": true,
+                            "tex": 8,
+                            "attached": [
+                                {
+                                    "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                    "tex": 30,
+                                    "color": {
+                                        "r": 0.3,
+                                        "g": 1.0,
+                                        "b": 0.3
+                                    },
+                                    "yOffset": -0.425,
+                                    "beamRenderMode": "LINE",
+                                    "size": 2.0
+                                }
+                            ]
+                        },
+                        "speed": 0.15
+                    }
+                ],
+                "castAnimation": {
+                    "start": 36,
+                    "end": 39,
+                    "speed": 40,
+                    "actions": {
+                        "38": [
+                            {
+                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction",
+                                "knockback": 0.1
+                            }
+                        ]
+                    }
+                }
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 0,
                 "name": "REVENANT",
                 "wanders": false,
-                "speed": 0.0048,
+                "speed": 0.0038,
                 "atk": 4,
-                "maxHp": 12,
+                "maxHp": 15,
                 "baseLevel": 1,
                 "bloodType": "Bone",
                 "bloodPoolDecal": {
@@ -795,7 +1006,7 @@
                 "bloodSplatterDecal": {
                     "isActive": false
                 },
-                "painChance": 0.5,
+                "painChance": 0.39,
                 "alertSound": "mobs/skeleton/en_skel_alert_01.mp3,mobs/skeleton/en_skel_alert_02.mp3,mobs/skeleton/en_skel_alert_03.mp3",
                 "attackSound": "mobs/skeleton/en_skel_attack_01.mp3,mobs/skeleton/en_skel_attack_02.mp3,mobs/skeleton/en_skel_attack_03.mp3",
                 "dieSound": "mobs/skeleton/en_skel_death_01.mp3,mobs/skeleton/en_skel_death_02.mp3,mobs/skeleton/en_skel_death_03.mp3",
@@ -828,15 +1039,66 @@
                     "end": 15,
                     "speed": 30
                 },
-                "spriteAtlas": "entities_undead"
+                "spriteAtlas": "entities_undead",
+                "projectileAttackTime": 130,
+                "ranged": true,
+                "keepDistance": false,
+                "spells": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                        "mpCost": 0,
+                        "baseDamage": 2,
+                        "randDamage": 3,
+                        "damageType": "MAGIC",
+                        "spellColor": {
+                            "class": "com.badlogic.gdx.graphics.Color",
+                            "r": 1.0,
+                            "g": 0.8,
+                            "b": 0.6
+                        },
+                        "magicMissileProjectile": {
+                            "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                            "floating": true,
+                            "fullbrite": true,
+                            "tex": 8,
+                            "attached": [
+                                {
+                                    "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                    "tex": 30,
+                                    "color": {
+                                        "r": 1.0,
+                                        "g": 0.8,
+                                        "b": 0.6
+                                    },
+                                    "yOffset": -0.425,
+                                    "beamRenderMode": "LINE",
+                                    "size": 1.5
+                                }
+                            ]
+                        },
+                        "speed": 0.12
+                    }
+                ],
+                "castAnimation": {
+                    "start": 4,
+                    "end": 8,
+                    "speed": 30,
+                    "actions": {
+                        "7": [
+                            {
+                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                            }
+                        ]
+                    }
+                }
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 32,
                 "name": "ARACHNOTRON",
                 "wanders": false,
-                "speed": 0.0072,
-                "maxHp": 16,
+                "speed": 0.0045,
+                "maxHp": 21,
                 "atk": 3,
                 "bloodType": "Insect",
                 "bloodPoolDecal": {
@@ -881,16 +1143,68 @@
                     "speed": 30
                 },
                 "spriteAtlas": "entities_cave",
-                "baseLevel": 1
+                "baseLevel": 1,
+                "painChance": 0.5,
+                "projectileAttackTime": 25,
+                "ranged": true,
+                "keepDistance": true,
+                "spells": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
+                        "mpCost": 0,
+                        "baseDamage": 1,
+                        "randDamage": 2,
+                        "damageType": "MAGIC",
+                        "spellColor": {
+                            "class": "com.badlogic.gdx.graphics.Color",
+                            "r": 0.4,
+                            "g": 0.9,
+                            "b": 1.0
+                        },
+                        "magicMissileProjectile": {
+                            "class": "com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile",
+                            "floating": true,
+                            "fullbrite": true,
+                            "tex": 8,
+                            "attached": [
+                                {
+                                    "class": "com.interrupt.dungeoneer.entities.SpriteBeam",
+                                    "tex": 30,
+                                    "color": {
+                                        "r": 0.4,
+                                        "g": 0.9,
+                                        "b": 1.0
+                                    },
+                                    "yOffset": -0.425,
+                                    "beamRenderMode": "LINE",
+                                    "size": 1.2
+                                }
+                            ]
+                        },
+                        "speed": 0.25
+                    }
+                ],
+                "castAnimation": {
+                    "start": 36,
+                    "end": 40,
+                    "speed": 30,
+                    "actions": {
+                        "39": [
+                            {
+                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                            }
+                        ]
+                    }
+                }
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 16,
                 "name": "ARCH-VILE",
                 "wanders": false,
-                "speed": 0.0052,
+                "speed": 0.0056,
                 "atk": 5,
-                "maxHp": 18,
+                "maxHp": 25,
                 "baseLevel": 1,
                 "ranged": true,
                 "chasetarget": false,
@@ -1039,7 +1353,8 @@
                     "end": 34,
                     "speed": 30
                 },
-                "spriteAtlas": "entities_undead"
+                "spriteAtlas": "entities_undead",
+                "painChance": 0.04
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
@@ -1047,9 +1362,9 @@
                 "name": "CYBERDEMON",
                 "triggersOnDeath": "doom-boss-cyberdemon",
                 "wanders": false,
-                "speed": 0.004,
+                "speed": 0.006,
                 "atk": 7,
-                "maxHp": 60,
+                "maxHp": 73,
                 "baseLevel": 1,
                 "ranged": true,
                 "bloodType": "Bone",
@@ -1064,7 +1379,7 @@
                     "y": 0.3,
                     "z": 0.8
                 },
-                "painChance": 0.075,
+                "painChance": 0.08,
                 "spells": [
                     {
                         "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
@@ -1181,7 +1496,8 @@
                     "end": 47,
                     "speed": 140
                 },
-                "spriteAtlas": "entities_boss"
+                "spriteAtlas": "entities_boss",
+                "projectileAttackTime": 60
             },
             {
                 "class": "com.interrupt.dungeoneer.entities.Monster",
@@ -1189,9 +1505,9 @@
                 "name": "SPIDER MASTERMIND",
                 "triggersOnDeath": "doom-boss-spider",
                 "wanders": false,
-                "speed": 0.004,
+                "speed": 0.0045,
                 "atk": 6,
-                "maxHp": 50,
+                "maxHp": 61,
                 "baseLevel": 1,
                 "ranged": true,
                 "bloodType": "Bone",
@@ -1206,7 +1522,7 @@
                     "y": 0.3,
                     "z": 0.8
                 },
-                "painChance": 0.075,
+                "painChance": 0.16,
                 "spells": [
                     {
                         "class": "com.interrupt.dungeoneer.entities.spells.MagicMissile",
@@ -1323,7 +1639,8 @@
                     "end": 47,
                     "speed": 140
                 },
-                "spriteAtlas": "entities_boss"
+                "spriteAtlas": "entities_boss",
+                "projectileAttackTime": 20
             }
         ]
     }
