@@ -164,8 +164,8 @@ public final class Main {
                 r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
         System.out.printf("  fixtures: %d door(s) as %d sliding panel(s), %d door(s) left open, %d column(s), %d column(s) in the way%n",
                 r.doors, r.doorPanels, r.doorsLeftOpen, r.columns, r.columnsInTheWay);
-        System.out.printf("  locks: %d key door(s) with %d key(s) placed, %d left unlocked (no reachable key); %d switch or walk-over door(s) with %d trigger(s), %d left openable by hand%n",
-                r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand);
+        System.out.printf("  locks: %d key door(s) with %d key(s) placed, %d left unlocked (no reachable key); %d switch or walk-over door(s) with %d trigger(s), %d left openable by hand; %d door(s) shut again%n",
+                r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand, r.closingDoors);
         System.out.printf("  barriers: %d impassable line(s) blocked with %d piece(s), %d of them barred panel(s); %d monster(s) set to teleport in%n",
                 r.barrierLines, r.barrierPieces, r.barPanels, r.monstersTeleportIn);
         System.out.printf("  floor moves: %d happen in play on %d tile(s), %d already in their finished state%n",

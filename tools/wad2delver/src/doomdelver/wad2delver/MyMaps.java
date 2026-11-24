@@ -4,6 +4,8 @@ import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.interrupt.dungeoneer.editor.EditorMarker;
+import com.interrupt.dungeoneer.entities.Entity;
+import com.interrupt.dungeoneer.entities.triggers.TriggeredWarp;
 import com.interrupt.dungeoneer.game.Level;
 import com.interrupt.dungeoneer.generator.GenInfo;
 import com.interrupt.dungeoneer.serializers.KryoSerializer;
@@ -16,8 +18,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * A player's "My Maps" mod: a separate local mod (normally {@code <Delver>/mods/DoomDelver-MyMaps}) holding maps
@@ -84,6 +88,9 @@ public final class MyMaps {
     /**
      * Converts maps from a WAD (an IWAD or a PWAD) into free slots (all its maps if {@code mapNames} is empty).
      * Returns how many were imported; failures are logged and skipped.
+     *
+     * A map's exit leads to the next map of the same WAD (see {@link Chain}) when that map is imported in
+     * the same go or is already here; otherwise back to the map selector.
      */
     public int importWad(Path wadPath, List<String> mapNames, Converter.Options options, Log log) throws IOException {
         Wad wad = Wad.read(wadPath);
@@ -91,30 +98,79 @@ public final class MyMaps {
         String title = Main.titleFromTextFile(wadPath);
         String wadName = wadPath.getFileName().toString();
         boolean single = wad.mapNames().size() == 1;
+        String base = title == null ? wadName.replaceFirst("(?i)\\.wad$", "") : title;
+        // Slots are handed out first, so a map can point at the slot of the one after it.
+        Map<String, Integer> planned = new LinkedHashMap<>();
+        for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS && planned.size() < maps.size(); n++) {
+            final int k = n;
+            if (slots.stream().noneMatch(s -> s.number == k)) planned.put(maps.get(planned.size()).toUpperCase(Locale.ROOT), n);
+        }
         int imported = 0;
+        List<Integer> failed = new ArrayList<>();
         for (String mapName : maps) {
-            int slot = nextFreeSlot();
-            if (slot < 0) {
+            Integer slot = planned.get(mapName.toUpperCase(Locale.ROOT));
+            if (slot == null) {
                 log.line("No free slots left (" + HubBuilder.MY_MAPS_SLOTS + " maps). Remove some to import more.");
                 break;
             }
             try {
                 DoomMap map = DoomMap.read(wad, mapName);
+                String next = Chain.next(mapName, wad.mapNames()), secret = Chain.secret(mapName, wad.mapNames());
+                Integer nextSlot = slotOf(wadName, next, planned), secretSlot = slotOf(wadName, secret, planned);
+                options.nextMarker = nextSlot == null ? null : HubBuilder.slotMarker(nextSlot);
+                options.nextName = (base + " " + next).toUpperCase(Locale.ROOT);
+                options.secretMarker = secretSlot == null ? null : HubBuilder.slotMarker(secretSlot);
+                options.secretName = (base + " " + secret).toUpperCase(Locale.ROOT);
                 Converter.Result r = Converter.convert(map, options);
                 saveChecked(r.level, slot);
-                String name = title == null ? wadName.replaceFirst("(?i)\\.wad$", "") + " " + mapName
-                        : single ? title : title + " " + mapName;
+                String name = single && title != null ? title : base + " " + mapName;
                 slots.add(new Slot(slot, name, wadName + " " + mapName));
                 imported++;
-                log.line(String.format("%s: imported as \"%s\" (slot %02d). Playable vs Doom: %.0f%%; %d monsters, %d other things, %d door(s), %d column(s).",
+                log.line(String.format("%s: imported as \"%s\" (slot %02d). Playable vs Doom: %.0f%%; %d monsters, %d other things, %d door(s), %d column(s).%s",
                         mapName, name, slot, 100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles),
-                        count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER), r.doors, r.columns));
+                        count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER), r.doors, r.columns,
+                        r.exitsToNextMap > 0 && nextSlot != null ? " Its exit leads to " + next + "." : ""));
             } catch (Exception ex) {
+                failed.add(slot);
                 log.line(mapName + ": not imported - " + (ex instanceof IOException ? ex.getMessage() : ex.toString()));
             }
         }
+        options.nextMarker = options.nextName = options.secretMarker = options.secretName = null;
+        for (int slot : failed) unlink(slot); // nothing may lead to a slot that stayed empty
         save();
         return imported;
+    }
+
+    /** The slot holding (or about to hold) a map of this WAD, or null. */
+    private Integer slotOf(String wadName, String mapName, Map<String, Integer> planned) {
+        if (mapName == null) return null;
+        Integer slot = planned.get(mapName.toUpperCase(Locale.ROOT));
+        if (slot != null) return slot;
+        for (Slot s : slots) if (s.source.equalsIgnoreCase(wadName + " " + mapName)) return s.number;
+        return null;
+    }
+
+    /** Turns every exit that leads on to this slot into a plain exit to the map selector. */
+    private void unlink(int slot) throws IOException {
+        String marker = HubBuilder.slotMarker(slot);
+        for (Slot s : slots) {
+            File file = new File(dir, HubBuilder.slotFile(s.number));
+            if (s.number == slot || !file.exists()) continue;
+            Level level = LevelDump.load(file);
+            if (level == null) continue;
+            boolean changed = false;
+            for (com.badlogic.gdx.utils.Array<Entity> list : Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
+                if (list == null) continue;
+                for (Entity e : list) {
+                    if (e instanceof TriggeredWarp && marker.equals(((TriggeredWarp) e).toWarpMarkerId)) {
+                        ((TriggeredWarp) e).toWarpMarkerId = HubBuilder.ARRIVAL_MARKER;
+                        ((TriggeredWarp) e).levelName = "MAP SELECT";
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) KryoSerializer.saveLevel(new FileHandle(file), level);
+        }
     }
 
     /**
@@ -144,6 +200,7 @@ public final class MyMaps {
 
     /** Empties a slot: deletes its level and takes it off the menu. */
     public void remove(int slot) throws IOException {
+        unlink(slot);
         slots.removeIf(s -> s.number == slot);
         Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot)).toPath());
         save();

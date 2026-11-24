@@ -117,10 +117,19 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - **Impassable lines** (`Fixtures.addBarriers`, off with `--no-barriers`): a two-sided line Doom flags impassable (a railing, a barred window, an invisible edge) gets solid pieces along it, one per tile for lines along the grid and a chain of small ones at other angles. Where such a line has a middle texture and fills a tile's width, the piece is a barred panel (the game's `door_bars` mesh on a door that never opens); the rest are invisible.
 - **Teleport ambushes** (`Fixtures.closetExit`, off with `--no-ambushes`): a monster the player can't reach, in an area with a teleport line, is a closet monster. It is placed at that line's destination instead and held back until the player comes within 3.5 tiles, then appears with the teleport effect. Doom wakes these by sound; nearness is the stand-in.
 - **Monsters stand still** until they see the player (`"wanders": false` on every monster in the mod's `monsters.dat`), as Doom's do. Delver's default is to wander.
-- **Keys and locked doors** (`Fixtures.addLocksAndSwitches`, off with `--no-locks`): a door with a key line is locked and takes a key.
-  - Delver has one kind of key and a door uses one up, so Doom's three colours become one. Each Doom key gives as many Delver keys as there are doors of its colour, so there are always enough, but any key opens any locked door.
+- **Keys and locked doors** (`Fixtures.addLocksAndSwitches`, off with `--no-locks`): a door with a key line needs the key of its colour.
+  - Delver's own key opens any lock and is used up, so a Doom key is an ordinary item instead, named "Blue key", "Yellow key" or "Red key", tinted, and kept once picked up. A card and a skull of one colour count as the same key.
+  - A key door can't be opened by hand. A touch box round the door (`TriggeredInventoryCheck`) looks for the key when the player walks up: with it the door opens and stays open, without it a message names the key. A light of the key's colour marks each side of the door.
   - If no key of a colour can be placed where the player can reach it, that colour's doors are left unlocked and the converter says so.
-- **Switch and walk-over doors:** a door with no line of its own to use can't be opened by hand (the game says it opens elsewhere). Each of its switches becomes a button on the tile in front of the switch, and each walk-over line a touch trigger on the tiles it crosses. Once open, such a door stays open. If none of a door's triggers is reachable, the door opens by hand instead.
+- **Doors that shut again** (`Fixtures.addCloser`): a door whose Doom line is "open, wait, close" (specials 1 and 117 by hand; 4, 29, 63, 90, 105, 108, 111 and 114 from a switch or a line) shuts about four and a half seconds after it opens.
+  - A Delver door has no timer, so two hidden triggers do it: the door reports "open" to a `ConditionalTrigger`, which starts a delayed trigger, which triggers the door, and a triggered open door shuts.
+  - A door with someone standing in it doesn't shut. Shutting a door by hand before its timer runs out makes the timer open it once more. A switch door that has been opened can be opened by hand from then on.
+  - Key doors and "open and stay" doors don't shut.
+- **Exits lead to the next map** (`Chain`, My Maps only): when several maps of one WAD are imported together, or the next one is already there, a map's exit goes on to the next map by Doom's order (MAP01 to MAP30 with 31 and 32 as the secret maps, E1M1 to E1M8 with M9 as the secret map, any other names in WAD order). A secret exit goes to the secret map.
+  - The game stacks levels as you warp, so going from map to map directly would make each "back" portal lead to the map before. Instead every exit returns to the hub, onto a warp marker in a closed passage (one per slot, `HubBuilder.slotMarker`) where a touch trigger fires that slot's warp at once.
+  - Removing a map from My Maps turns the exits that led to it back into exits to the map selector.
+  - The mod's own bundled maps are single-map WADs and are not chained.
+- **Switch and walk-over doors:** a door with no line of its own to use can't be opened by hand (the game says it opens elsewhere). Each of its switches becomes a button on the tile in front of the switch, and each walk-over line a touch trigger on the tiles it crosses. If none of a door's triggers is reachable, the door opens by hand instead.
 - **Step heights** (`Options.fitSteps`, off with `--no-step-fit`): heights use about 71 Doom units per tile, not 64, so Doom's tallest step (24 units) comes out just under the 0.35 tiles Delver's player can climb. Rooms are about 9% lower than they are wide.
 - **Thin columns** (`Fixtures.java`): a solid shape narrower than a tile (a closed loop of one-sided lines, or a small sector with no height) whose tile came out open gets a Delver column set piece at its centre, large or small to suit its width and the ceiling height.
 - `-NoFixtures` leaves both out.
@@ -275,7 +284,8 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 - floors that move repeatedly (perpetual platforms, crushers), and floors that raise by the height of a texture (specials 30, 96)
 - built stairs and floor moves on ramps stay in their finished state, and floors that move repeatedly aren't converted
 - seen working in game on the test map (2026-11-23): a lift, a sliding door, the sky, a platform lowered by a walk-over line, a key and its locked door, a thin column, a window tile, barred panels, a wall switch and the door it opens, a teleport ambush and a bonus turned into gold. Not yet seen: invisible barriers (the test map has none) and a switch that moves a floor
-- key colours (one kind of key opens every locked door), and doors opened by shooting a switch (they get a button)
+- doors opened by shooting a switch (they get a button)
+- not yet seen in game: coloured keys and their doors, doors shutting again, and exits leading to the next map
 - locked and switch-operated doors haven't been played: a door could end up shut with its key or switch behind it if the converted layout differs from the original
 - the player's speed and head bob (`player.dat`: `stats.SPD`, `headBobSpeed`, `headBobHeight`) are calculated values that haven't been felt in game
 - Boom's generalised line specials, and the source-port features listed under **Map formats** (scripts, 3D floors, slopes, polyobjects)

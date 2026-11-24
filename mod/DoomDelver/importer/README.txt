@@ -63,9 +63,12 @@ are not, so keep the route through your map free of them.
   not used; give walls a standard Doom or OTEX texture of the same kind and they will get the
   matching Delver texture.
 - Nukage, slime and blood hurt only where the sector has a damaging special, as in Doom.
-- Keys and locked doors work, but with one kind of key: any key opens any locked door, and you get
-  enough keys for every locked door. Doors worked by a switch or by walking over a line open that
-  way: the switch is a button you press.
+- Keys and locked doors work in Doom's three colours. A key stays with you; walk up to a door of its
+  colour and it opens. A light of the key's colour marks a locked door. Doors worked by a switch or
+  by walking over a line open that way: the switch is a button you press.
+- Doors that shut by themselves in Doom shut here too, after a few seconds.
+- Import several maps of one WAD together and each map's exit leads on to the next one, with secret
+  exits going to the secret map. An exit with no next map returns to the map selector.
 - Lines marked impassable (railings, bars, grates) block you here too. Monsters in a closet with a
   teleport line appear at its destination when you come near.
 - Not converted yet: crushers, damaging floors that are not a liquid,

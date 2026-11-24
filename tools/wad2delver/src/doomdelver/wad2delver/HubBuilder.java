@@ -39,6 +39,10 @@ import java.util.List;
  * - Return portals in converted maps put the player back on the pad ({@link #ARRIVAL_MARKER}), so the
  *   menu opens again on return.
  *
+ * A closed passage south of the room (y 7, one tile per My Maps slot) is where an exit that leads to a
+ * next map arrives: standing there fires that slot's warp at once, so the player goes from map to map with
+ * the hub only passed through. Each map is still entered from the hub, so its return portal comes back here.
+ *
  * Text signs read correctly from the side given by their rotation: 0 = from the south,
  * 90 = from the east, 180 = from the north, 270 = from the west.
  */
@@ -61,10 +65,20 @@ public final class HubBuilder {
     public static final int MY_MAPS_SLOTS = 30;
     public static final String MY_MAPS_CATEGORY = "Doom Delver My Maps";
     public static final String MY_MAPS_BOARD = "Board";
+    /** Row of the closed passage that leads on to the slots. */
+    private static final int PASSAGE_Y = 7;
 
     /** Trigger id of My Maps slot n (1-based). Not inside a prefab, so the id stays exactly this. */
     public static String slotTrigger(int n) {
         return String.format("mymap-%02d", n);
+    }
+
+    /**
+     * Warp marker that sends the player on to My Maps slot n: the exit of the map before it leaves for the
+     * hub and arrives on this marker, where a touch trigger fires the slot's warp.
+     */
+    public static String slotMarker(int n) {
+        return String.format("mymap-next-%02d", n);
     }
 
     /** Level file of My Maps slot n (1-based), relative to a mod folder. */
@@ -98,11 +112,12 @@ public final class HubBuilder {
     }
 
     static Level build(List<DungeonList.Entry> maps) {
-        int w = 7, h = 6;
+        int w = MY_MAPS_SLOTS + 2, h = 9;
         Tile[] tiles = new Tile[w * h];
         for (int y = 1; y <= 4; y++) {
             for (int x = 1; x <= 5; x++) tiles[x + y * w] = open(-0.5f, 1.0f);
         }
+        for (int n = 1; n <= MY_MAPS_SLOTS; n++) tiles[n + PASSAGE_Y * w] = open(-0.5f, 1.0f);
 
         Level level = new Level();
         level.width = w;
@@ -199,6 +214,23 @@ public final class HubBuilder {
             level.entities.add(warp);
         }
         level.entities.add(prefab(MY_MAPS_CATEGORY, MY_MAPS_BOARD, 1.35f, 2.7f));
+
+        // The way on to each slot, for exits that lead to a next map.
+        for (int n = 1; n <= MY_MAPS_SLOTS; n++) {
+            level.entities.add(marker(slotMarker(n), n + 0.5f, PASSAGE_Y + 0.5f));
+            Trigger on = new Trigger();
+            on.x = n + 0.5f;
+            on.y = PASSAGE_Y + 0.5f;
+            on.z = 0.3f;
+            on.collision.set(0.25f, 0.25f, 1.5f);
+            on.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
+            on.isSolid = false;
+            on.triggersId = slotTrigger(n);
+            on.triggerResets = true;
+            on.triggerResetTime = 60;
+            on.triggerDelay = 10; // let the hub finish coming back first
+            level.entities.add(on);
+        }
 
         // Set dressing: lit braziers either side of the board, and an overhead light.
         level.entities.add(prefab("Generator", "Temple Brazier", 1.6f, 1.6f));

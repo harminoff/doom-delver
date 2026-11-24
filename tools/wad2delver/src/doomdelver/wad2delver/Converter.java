@@ -74,6 +74,12 @@ public final class Converter {
          * Off = every applied floor move is already in its finished state when the level starts.
          */
         public boolean liveFloors = true;
+        /**
+         * Where the exits lead: a warp marker in the map selector that sends the player on to the next map
+         * (see {@link HubBuilder#slotMarker}), and that map's name for the exit's label. Null: back to the
+         * map selector. The secret exit has its own.
+         */
+        public String nextMarker, nextName, secretMarker, secretName;
     }
 
     public static final class Result {
@@ -93,6 +99,8 @@ public final class Converter {
         public int lockedDoors, keysPlaced, remoteDoors, doorTriggers;
         /** Key doors left unlocked because their key couldn't be placed where the player can get it. */
         public int doorsUnlockedNoKey;
+        public int closingDoors;
+        public int exitsToNextMap;
         /** Switch or walk-over doors left openable by hand because none of their triggers is reachable. */
         public int remoteDoorsByHand;
         /** Doom key things that became Delver keys. */
@@ -292,7 +300,7 @@ public final class Converter {
         addLights(map, ras, level, o, r, w, h);
         addTeleporters(level, g, ras, links, reserved, r);
         addLifts(level, g, ras, sp, links, reserved, r);
-        addExits(map, level, g, ras, sp, reserved, r);
+        addExits(map, level, g, ras, sp, reserved, r, o);
         List<Fixtures.DoorSet> doorSets = o.doors ? Fixtures.addDoors(map, g, ras, level, reserved, r) : new ArrayList<>();
 
         if (startTile != null) {
@@ -1063,7 +1071,7 @@ public final class Converter {
         }
     }
 
-    private static void addExits(DoomMap map, Level level, Grid g, Raster ras, Specials sp, boolean[] reserved, Result r) {
+    private static void addExits(DoomMap map, Level level, Grid g, Raster ras, Specials sp, boolean[] reserved, Result r, Options o) {
         int w = g.w, h = g.h, u = g.u;
         Set<Integer> placed = new HashSet<>();
         for (int li : sp.exitSwitches) {
@@ -1076,7 +1084,7 @@ public final class Converter {
             int[] t = tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
             int[] at = nearestOpen(ras.tiles, w, h, t[0], t[1], null);
             if (at == null || !placed.add(at[0] + at[1] * w)) continue;
-            level.entities.add(exitWarp(at[0], at[1], ras.tiles[at[0] + at[1] * w].floorHeight, Trigger.TriggerType.USE));
+            level.entities.add(exitWarp(at[0], at[1], ras.tiles[at[0] + at[1] * w].floorHeight, Trigger.TriggerType.USE, l.special, o, r));
             reserved[at[0] + at[1] * w] = true;
             r.exits++;
         }
@@ -1090,16 +1098,28 @@ public final class Converter {
                 if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
                 int i = t[0] + t[1] * w;
                 if (ras.tiles[i] == null || !placed.add(i)) continue;
-                level.entities.add(exitWarp(t[0], t[1], ras.tiles[i].floorHeight, Trigger.TriggerType.PLAYER_TOUCHED));
+                level.entities.add(exitWarp(t[0], t[1], ras.tiles[i].floorHeight, Trigger.TriggerType.PLAYER_TOUCHED, l.special, o, r));
                 reserved[i] = true;
             }
             r.exits++;
         }
     }
 
-    private static TriggeredWarp exitWarp(int x, int y, float floorHeight, Trigger.TriggerType type) {
+    /**
+     * An exit. It always leaves for the map selector, the level this one was entered from; an exit with a
+     * next map arrives there on a marker that sends the player straight on (see {@link HubBuilder}).
+     * Warping from map to map instead would stack the levels, and every "back" would lead to the map before.
+     */
+    private static TriggeredWarp exitWarp(int x, int y, float floorHeight, Trigger.TriggerType type, int special, Options o, Result r) {
         TriggeredWarp warp = HubBuilder.returnWarp(x + 0.5f, y + 0.5f, floorHeight);
         warp.useVerb = "EXIT TO";
+        boolean secret = special == 51 || special == 124;
+        String marker = secret ? o.secretMarker : o.nextMarker;
+        if (marker != null) {
+            warp.toWarpMarkerId = marker;
+            warp.levelName = secret ? o.secretName : o.nextName;
+            r.exitsToNextMap++;
+        }
         warp.triggerType = type;
         if (type != Trigger.TriggerType.USE) {
             // Touch triggers need no crosshair pick, so they stay non-solid.

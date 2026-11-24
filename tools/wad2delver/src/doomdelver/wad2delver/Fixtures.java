@@ -41,6 +41,10 @@ final class Fixtures {
         int sector;
         String id;
         List<Door> panels = new ArrayList<>();
+        /** True if the panels stand in a row along x (the passage runs along y). */
+        boolean acrossX;
+        /** The middle of the row of panels, and the entity height of its floor. */
+        float cx, cy, z;
     }
 
     // Doom door lines. Manual ones are used on the door itself; the others open the doors with their tag.
@@ -51,6 +55,14 @@ final class Fixtures {
     private static final int[] SWITCH = {29, 61, 63, 103, 111, 112, 114, 115, 46};    // 46 is shot, not used
     private static final int[][] KEY_THINGS = {{5, 40}, {6, 39}, {13, 38}};           // card and skull: blue, yellow, red
     private static final String[] COLOURS = {"blue", "yellow", "red"};
+    private static final String[] KEY_NAMES = {"Blue key", "Yellow key", "Red key"};
+    private static final float[][] KEY_TINTS = {{0.3f, 0.5f, 1f}, {1f, 0.9f, 0.2f}, {1f, 0.25f, 0.2f}};
+    // Doors that shut again after a wait. Key doors are left out: once unlocked they stay open.
+    private static final int[] MANUAL_CLOSING = {1, 117};
+    private static final int[] REMOTE_CLOSING = {4, 29, 63, 90, 105, 108, 111, 114};
+    private static final int[] REMOTE_REPEATS = {63, 90, 105, 114};
+    /** How long a door stays open before it shuts, in the game's ticks (60 a second). Doom waits 150 of its 35. */
+    private static final float DOOR_WAIT = 270f;
 
     private static boolean in(int[] set, int v) {
         for (int x : set) if (x == v) return true;
@@ -60,15 +72,18 @@ final class Fixtures {
     /**
      * Key doors and doors worked from elsewhere, as in Doom.
      *
-     * A door with a key line is locked and takes a key. Delver has one kind of key and a door uses one up, so
-     * the three colours become one: each Doom key gives as many Delver keys as there are doors of its colour
-     * (shared out if the map has several keys of that colour). A colour whose key can't be placed where the
-     * player can reach it leaves its doors unlocked.
+     * A door with a key line needs the key of its colour. Delver's own key opens any lock and is used up,
+     * so a Doom key is an item of its own that is kept, named by its colour, and a key door can't be opened
+     * by hand at all: walking up to it checks for the key (a touch box round the door) and opens it, or
+     * says which key is missing. A coloured light marks each side of the door. Once open it stays open.
+     * A colour whose key can't be placed where the player can reach it leaves its doors unlocked.
      *
      * A door with no line of its own to use, only switches or walk-over lines elsewhere, can't be opened by
      * hand: each switch becomes a button on the tile in front of it and each walk-over line a touch trigger
-     * on the tiles it crosses. Once open such a door stays open. If none of a door's triggers is reachable
-     * the door opens by hand after all.
+     * on the tiles it crosses. If none of a door's triggers is reachable the door opens by hand after all.
+     *
+     * A door whose Doom line shuts it again (open, wait, close) does that here: see {@link #addCloser}.
+     * Any other door stays open once opened.
      */
     static void addLocksAndSwitches(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, Converter.Options o,
                                     boolean[] reserved, Converter.Result r, List<DoorSet> doors) {
@@ -77,6 +92,7 @@ final class Fixtures {
         // What each door sector's lines say about it.
         Map<Integer, Integer> colour = new HashMap<>();       // sector -> 0..2
         Set<Integer> byHand = new HashSet<>();
+        Set<Integer> closesByHand = new HashSet<>();
         Map<Integer, List<DoomMap.Line>> remote = new HashMap<>(); // sector -> its switch and walk-over lines
         Map<Integer, List<Integer>> byTag = new HashMap<>();
         for (int s = 0; s < map.sectors.length; s++) {
@@ -85,6 +101,7 @@ final class Fixtures {
         for (DoomMap.Line l : map.lines) {
             int back = map.sectorOf(l.back);
             if (back >= 0 && in(MANUAL_PLAIN, l.special)) byHand.add(back);
+            if (back >= 0 && in(MANUAL_CLOSING, l.special)) closesByHand.add(back);
             for (int c = 0; c < 3; c++) {
                 if (back >= 0 && in(MANUAL_KEY[c], l.special)) colour.put(back, c);
                 if (in(SWITCH_KEY[c], l.special)) for (int s : byTag.getOrDefault(l.tag, new ArrayList<>())) colour.put(s, c);
@@ -122,34 +139,55 @@ final class Fixtures {
                 if (!Integer.valueOf(c).equals(colour.get(d.sector))) continue;
                 for (Door p : d.panels) {
                     p.isLocked = true;
-                    p.takesKey = true;
+                    p.takesKey = false;
+                    p.getsStuckOpen = true;
                 }
+                addKeyLock(level, d, c);
                 r.lockedDoors++;
             }
-            int each = (doorsOf[c] + keys.size() - 1) / keys.size();
+            level.entities.add(hidden(message("need-" + COLOURS[c] + "-key", "You need the " + COLOURS[c] + " key to open this door."), 0.5f, 0.5f, 0f));
             for (int k = 0; k < keys.size(); k++) {
                 int[] at = tilesAt.get(k);
                 Tile t = ras.tiles[at[0] + at[1] * w];
-                for (int n = 0; n < each; n++) {
-                    // Side by side, so each can be picked up.
-                    float px = at[0] + 0.5f + (n - (each - 1) / 2f) * 0.18f, py = at[1] + 0.5f;
-                    com.interrupt.dungeoneer.entities.items.Key key = new com.interrupt.dungeoneer.entities.items.Key(px, py);
-                    key.z = t.getFloorHeight(px, py) + 0.5f;
-                    level.entities.add(key);
-                    r.keysPlaced++;
-                }
+                float px = at[0] + 0.5f, py = at[1] + 0.5f;
+                // The game's key for its look, but an ordinary item: a real Key is counted, not carried.
+                com.interrupt.dungeoneer.entities.items.Key look = new com.interrupt.dungeoneer.entities.items.Key(px, py);
+                com.interrupt.dungeoneer.entities.Item key = new com.interrupt.dungeoneer.entities.Item();
+                key.x = px;
+                key.y = py;
+                key.z = t.getFloorHeight(px, py) + 0.5f;
+                key.tex = look.tex;
+                key.spriteAtlas = look.spriteAtlas;
+                key.artType = look.artType;
+                key.collision.set(look.collision);
+                key.yOffset = look.yOffset;
+                key.shadowType = look.shadowType;
+                key.pickupSound = look.pickupSound;
+                key.isPickup = look.isPickup;
+                key.itemType = com.interrupt.dungeoneer.entities.Item.ItemType.junk;
+                key.name = KEY_NAMES[c];
+                key.color = new com.badlogic.gdx.graphics.Color(KEY_TINTS[c][0], KEY_TINTS[c][1], KEY_TINTS[c][2], 1f);
+                level.entities.add(key);
+                r.keysPlaced++;
                 r.keyThingsUsed.add(keys.get(k));
             }
         }
 
         // Doors worked from a switch or a walk-over line.
+        Set<Integer> worked = new HashSet<>();
         for (DoorSet d : doors) {
             List<DoomMap.Line> lines = remote.get(d.sector);
             if (lines == null || byHand.contains(d.sector) || colour.containsKey(d.sector)) continue;
             List<com.interrupt.dungeoneer.entities.Entity> made = new ArrayList<>();
             boolean reachable = false;
             Set<Integer> used = new HashSet<>();
+            // It shuts again only if every line that works it says so.
+            boolean closes = true;
+            for (DoomMap.Line l : lines) closes &= in(REMOTE_CLOSING, l.special);
+            String fires = closes ? d.id + "," + d.id + "-shut" : d.id;
             for (DoomMap.Line l : lines) {
+                // A line that can be used again re-arms once the door has had time to shut.
+                boolean again = closes && in(REMOTE_REPEATS, l.special);
                 double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
                 double len = Math.hypot(x2 - x1, y2 - y1);
                 if (len == 0) continue;
@@ -159,8 +197,10 @@ final class Fixtures {
                     int[] at = Converter.nearestOpen(ras.tiles, w, h, t[0], t[1], null);
                     if (at == null || Math.max(Math.abs(at[0] - t[0]), Math.abs(at[1] - t[1])) > 1 || !used.add(-1 - (at[0] + at[1] * w))) continue;
                     Tile tile = ras.tiles[at[0] + at[1] * w];
-                    com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(d.id);
+                    com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(fires);
                     b.message = "A door opens.";
+                    b.triggerResets = again;
+                    b.triggerResetTime = DOOR_WAIT + 120f;
                     mount(b, ras.tiles, w, h, at[0], at[1], -fx, fy);
                     made.add(b);
                     made.add(glow(b, at[0] + 0.5f, at[1] + 0.5f));
@@ -179,8 +219,9 @@ final class Fixtures {
                         touch.z = tile.floorHeight + 0.3f;
                         touch.collision.set(0.45f, 0.45f, 1.5f);
                         touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
-                        touch.triggersId = d.id;
-                        touch.triggerResets = false;
+                        touch.triggersId = fires;
+                        touch.triggerResets = again;
+                        touch.triggerResetTime = DOOR_WAIT + 120f;
                         made.add(touch);
                         reachable |= r.reachableMask == null || r.reachableMask[i];
                     }
@@ -194,11 +235,115 @@ final class Fixtures {
             for (Door p : d.panels) {
                 p.isLocked = true;        // "opens elsewhere" when used
                 p.takesKey = false;
-                p.getsStuckOpen = true;   // a second trigger doesn't shut it again
+                p.getsStuckOpen = !closes; // a second trigger doesn't shut it again
+            }
+            if (closes) {
+                addCloser(level, d);
+                r.closingDoors++;
             }
             r.remoteDoors++;
             r.doorTriggers += made.size();
+            worked.add(d.sector);
         }
+
+        // Doors opened by hand that shut again.
+        for (DoorSet d : doors) {
+            if (worked.contains(d.sector) || colour.containsKey(d.sector) || !closesByHand.contains(d.sector)) continue;
+            addCloser(level, d);
+            r.closingDoors++;
+        }
+    }
+
+    /**
+     * Makes a door shut again a while after it opens. A Delver door has no timer, so two hidden triggers do
+     * it: a door opened by hand tells "-used", which passes only the word "open" on to "-shut", and "-shut"
+     * waits and then triggers the door, which shuts an open door. A door opened by a switch or a line has
+     * that trigger start "-shut" itself. Shutting it by hand first means the timer opens it again once; it
+     * then stays open until used. A door with someone standing in it doesn't shut.
+     */
+    private static void addCloser(Level level, DoorSet d) {
+        for (Door p : d.panels) {
+            p.getsStuckOpen = false;
+            p.triggersId = d.id + "," + d.id + "-used";
+        }
+        com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger used = new com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger();
+        used.id = d.id + "-used";
+        used.triggerPropogates = true; // takes the door's "open" or "close" as its value
+        used.compareType = com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger.CompareType.EQUAL;
+        used.testValue = "open";
+        used.triggersId = d.id + "-shut";
+        used.triggerResets = true;
+        used.triggerResetTime = 0f;
+        level.entities.add(hidden(used, d.cx, d.cy, d.z));
+        com.interrupt.dungeoneer.entities.triggers.Trigger shut = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+        shut.id = d.id + "-shut";
+        shut.triggerDelay = DOOR_WAIT;
+        shut.triggersId = d.id;
+        shut.triggerResets = true;
+        shut.triggerResetTime = 1f;
+        level.entities.add(hidden(shut, d.cx, d.cy, d.z));
+    }
+
+    /** The touch box that opens a key door for a player carrying its key, and the lights that show its colour. */
+    private static void addKeyLock(Level level, DoorSet d, int c) {
+        // Opened once: a second pass through the box must not start the door opening again.
+        com.interrupt.dungeoneer.entities.triggers.Trigger once = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+        once.id = d.id + "-unlock";
+        once.triggersId = d.id;
+        once.triggerResets = false;
+        level.entities.add(hidden(once, d.cx, d.cy, d.z));
+
+        com.interrupt.dungeoneer.entities.triggers.TriggeredInventoryCheck check = new com.interrupt.dungeoneer.entities.triggers.TriggeredInventoryCheck();
+        check.x = d.cx;
+        check.y = d.cy;
+        check.z = d.z - 0.2f;
+        float across = d.panels.size() * 0.5f, reach = 0.75f;
+        check.collision.set(d.acrossX ? across : reach, d.acrossX ? reach : across, 1.5f);
+        check.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+        check.itemName = KEY_NAMES[c];
+        check.compareType = com.interrupt.dungeoneer.entities.triggers.TriggeredInventoryCheck.CompareType.HAS_ITEM;
+        check.compareAmount = 1;
+        check.removeItems = false;
+        check.triggersId = once.id;
+        check.triggersOnFail = "need-" + COLOURS[c] + "-key";
+        check.triggerResets = true;
+        check.triggerResetTime = 150f; // the message again every few seconds, not every tick
+        level.entities.add(check);
+
+        for (int side = -1; side <= 1; side += 2) {
+            com.interrupt.dungeoneer.entities.Light l = new com.interrupt.dungeoneer.entities.Light();
+            l.x = d.cx + (d.acrossX ? 0f : side * 0.6f);
+            l.y = d.cy + (d.acrossX ? side * 0.6f : 0f);
+            l.z = d.z + 0.85f;
+            l.isDynamic = false;
+            l.lightColor = new com.badlogic.gdx.graphics.Color(KEY_TINTS[c][0], KEY_TINTS[c][1], KEY_TINTS[c][2], 1f);
+            l.range = 1.6f;
+            l.haloMode = com.interrupt.dungeoneer.entities.Entity.HaloMode.CORONA_ONLY;
+            l.haloSize = 0.25f;
+            level.entities.add(l);
+        }
+    }
+
+    /** A trigger that only shows a message, fired by id. */
+    private static com.interrupt.dungeoneer.entities.triggers.Trigger message(String id, String text) {
+        com.interrupt.dungeoneer.entities.triggers.Trigger m = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+        m.id = id;
+        m.message = text;
+        m.messageTime = 3f;
+        m.messageSize = 1f;
+        m.triggerResets = true;
+        m.triggerResetTime = 1f;
+        return m;
+    }
+
+    /** Places a trigger that is only ever fired by id: a Use trigger that isn't solid can't be picked. */
+    private static <X extends com.interrupt.dungeoneer.entities.triggers.Trigger> X hidden(X t, float x, float y, float z) {
+        t.x = x;
+        t.y = y;
+        t.z = z;
+        t.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE;
+        t.isSolid = false;
+        return t;
     }
 
     static List<DoorSet> addDoors(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
@@ -261,6 +406,7 @@ final class Fixtures {
 
             DoorSet set = new DoorSet();
             set.sector = s;
+            set.acrossX = acrossX;
             set.id = "door-" + (++number);
             sets.add(set);
             String id = set.id;
@@ -284,6 +430,9 @@ final class Fixtures {
                 // Using one panel triggers the others (Level.trigger skips the one that fired it).
                 if (panels.size() > 1) door.triggersId = id;
                 set.panels.add(door);
+                set.cx += door.x / panels.size();
+                set.cy += door.y / panels.size();
+                set.z = door.z;
                 level.entities.add(door);
                 reserved[p[0] + p[1] * w] = true;
                 r.doorPanels++;
