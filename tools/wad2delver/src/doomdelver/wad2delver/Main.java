@@ -168,6 +168,8 @@ public final class Main {
                 r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand, r.closingDoors);
         System.out.printf("  sectors: %d secret(s) on %d tile(s), %d tile(s) that end the level; %d thing(s) hung from the ceiling, %d left out (sky or low ceiling)%n",
                 r.secrets, r.secretTiles, r.deathExitTiles, r.hangingThings, r.hangingSkipped);
+        System.out.printf("  crushers: %d on %d tile(s), %d left out (sky, or no tile of their own); %d platform(s) that never stop; %d line(s) that stop them%n",
+                r.crushers, r.crusherTiles, r.crushersLeftOut, r.perpetualPlatforms, r.stopLines);
         System.out.printf("  barriers: %d impassable line(s) blocked with %d piece(s), %d of them barred panel(s); %d monster(s) set to teleport in%n",
                 r.barrierLines, r.barrierPieces, r.barPanels, r.monstersTeleportIn);
         System.out.printf("  floor moves: %d happen in play on %d tile(s), %d already in their finished state%n",

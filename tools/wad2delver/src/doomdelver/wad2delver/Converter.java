@@ -100,6 +100,8 @@ public final class Converter {
         /** Key doors left unlocked because their key couldn't be placed where the player can get it. */
         public int doorsUnlockedNoKey;
         public int closingDoors;
+        /** Crushers and platforms that never stop, and the lines that stop them. */
+        public int crushers, crusherTiles, crushersLeftOut, perpetualPlatforms, stopLines;
         public int exitsToNextMap;
         /** Switch or walk-over doors left openable by hand because none of their triggers is reachable. */
         public int remoteDoorsByHand;
@@ -300,7 +302,7 @@ public final class Converter {
         boolean[] reserved = new boolean[w * h]; // tiles used by mechanisms; the return portal avoids them
         addLights(map, ras, level, o, r, w, h);
         addTeleporters(level, g, ras, links, reserved, r);
-        addLifts(level, g, ras, sp, links, reserved, r);
+        addLifts(map, level, g, ras, sp, links, reserved, r);
         addExits(map, level, g, ras, sp, reserved, r, o);
         List<Fixtures.DoorSet> doorSets = o.doors ? Fixtures.addDoors(map, g, ras, level, reserved, r) : new ArrayList<>();
 
@@ -342,6 +344,7 @@ public final class Converter {
         if (o.columns) Fixtures.addColumns(map, g, ras, level, reserved, r);
         if (o.barriers) Fixtures.addBarriers(map, g, ras, level, reserved, r);
         Fixtures.addSectorEffects(map, g, ras, level, o, r);
+        Fixtures.addCrushersAndPlatforms(map, g, ras, level, sp, floor, ceil, reserved, r);
         if (o.things) addThings(map, g, ras, level, o, r, reserved, startTile == null ? null : links);
 
         for (DoomMap.Line l : map.lines) {
@@ -1014,13 +1017,18 @@ public final class Converter {
         }
     }
 
-    private static void addLifts(Level level, Grid g, Raster ras, Specials sp, Links L, boolean[] reserved, Result r) {
+    private static void addLifts(DoomMap map, Level level, Grid g, Raster ras, Specials sp, Links L, boolean[] reserved, Result r) {
         int w = g.w, h = g.h;
         for (Map.Entry<Integer, List<Integer>> e : L.liftTiles.entrySet()) {
             int tag = e.getKey();
             boolean fast = Boolean.TRUE.equals(sp.lifts.get(tag));
             String id = "lift_" + tag;
-            float speed = fast ? 0.7f : 0.35f; // Doom lifts move 140 units/s (280 when blazing)
+            // A perpetual platform that starts at the top: reached and started like a lift, but its floor is
+            // a column of blocks over a tile that stays at the bottom (see Fixtures.addBlocks).
+            boolean perpetual = sp.perpetual.contains(tag);
+            // Doom lifts move 140 units/s (280 when blazing).
+            float speed = fast ? 0.7f : 0.35f;
+            int firstTile = e.getValue().get(0);
             float maxTravel = 0, lowest = Float.MAX_VALUE, highest = -Float.MAX_VALUE;
             Set<Integer> liftSet = new HashSet<>(e.getValue());
             for (int i : e.getValue()) {
@@ -1029,6 +1037,13 @@ public final class Converter {
                 maxTravel = Math.max(maxTravel, t.floorHeight - low);
                 lowest = Math.min(lowest, low);
                 highest = Math.max(highest, t.floorHeight);
+                reserved[i] = true;
+                if (perpetual) {
+                    Fixtures.addBlocks(level, id, i % w + 0.5f, i / w + 0.5f, t.floorHeight, false,
+                            -(t.floorHeight - low - Fixtures.BLOCK_REST), Fixtures.CRUSH_SPEED, 3f, 1);
+                    t.floorHeight = low;
+                    continue;
+                }
                 TriggeredElevator lift = new TriggeredElevator();
                 lift.id = id;
                 lift.x = i % w + 0.5f;
@@ -1041,7 +1056,6 @@ public final class Converter {
                 lift.returnType = TriggeredElevator.ReturnType.AUTO;
                 lift.elevatorType = TriggeredElevator.ElevatorType.FLOOR;
                 level.entities.add(lift);
-                reserved[i] = true;
             }
             // Touch triggers on the lift and the tiles around it start every tile of the lift together.
             float frames = maxTravel / (speed * 0.1f);
@@ -1064,9 +1078,14 @@ public final class Converter {
                 t.collision.set(0.45f, 0.45f, (highest - lowest) + 1.5f);
                 t.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
                 t.triggersId = id;
-                t.triggerResets = true;
+                t.triggerResets = !perpetual; // a perpetual platform is started once and never needs it again
                 t.triggerResetTime = cycle + 150f;
                 level.entities.add(t);
+            }
+            if (perpetual) {
+                r.stopLines += Fixtures.addStop(map, g, ras, level, tag, Specials.PERPETUAL_STOP, id,
+                        firstTile % w + 0.5f, firstTile / w + 0.5f, lowest);
+                r.perpetualPlatforms++;
             }
             r.lifts++;
             r.liftTiles += e.getValue().size();

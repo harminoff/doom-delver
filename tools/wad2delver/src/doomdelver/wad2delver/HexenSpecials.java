@@ -13,8 +13,8 @@ import java.util.Set;
  * A Hexen-style special names its target in its arguments: usually a sector tag in arg0 (0 = the sector
  * behind the line), and for teleports a thing ID. Doors become manual or remote Doom doors, platforms
  * become lifts, teleports keep their destination thing, exits become exits, and floor moves and Doom-style
- * stairs become floor moves tried in their final state. Anything else is counted in
- * {@link DoomMap#untranslated} (scripts, crushers, polyobjects ...), apart from purely visual specials,
+ * stairs become floor moves tried in their final state, and crushers and perpetual platforms become Doom's.
+ * Anything else is counted in {@link DoomMap#untranslated} (scripts, polyobjects ...), apart from purely visual specials,
  * which need no conversion.
  */
 final class HexenSpecials {
@@ -38,7 +38,7 @@ final class HexenSpecials {
                 "29 Pillar_Build", "30 Pillar_Open", "31 Stairs_BuildDownSync", "32 Stairs_BuildUpSync",
                 "35 Floor_RaiseByValueTimes8", "36 Floor_LowerByValueTimes8", "37 Floor_MoveToValue", "68 Floor_MoveToValueTimes8", "40 Ceiling_LowerByValue",
                 "41 Ceiling_RaiseByValue", "42 Ceiling_CrushAndRaise", "43 Ceiling_LowerAndCrush", "44 Ceiling_CrushStop",
-                "45 Ceiling_CrushRaiseAndStay", "46 Floor_CrushStop", "60 Plat_PerpetualRaise", "61 Plat_Stop",
+                "45 Ceiling_CrushRaiseAndStay", "46 Floor_CrushStop", "195 Ceiling_CrushRaiseAndStayA", "196 Ceiling_CrushAndRaiseA", "60 Plat_PerpetualRaise", "61 Plat_Stop",
                 "62 Plat_DownWaitUpStay", "63 Plat_DownByValue", "64 Plat_UpWaitDownStay", "65 Plat_UpByValue",
                 "66 Floor_LowerInstant", "67 Floor_RaiseInstant", "70 Teleport", "71 Teleport_NoFog",
                 "72 ThrustThing", "73 DamageThing", "74 Teleport_NewMap", "75 Teleport_EndGame", "76 TeleportOther",
@@ -114,6 +114,24 @@ final class HexenSpecials {
                 doom(l, args[1] >= 64 ? 120 : 62, t); // speed 64 and up: a fast (turbo) lift
                 return;
             }
+            case 42: case 196: case 205: // Ceiling_CrushAndRaise, Ceiling_CrushAndRaiseA, Generic_Crusher
+                if (tag == 0) break;
+                doom(l, use ? 49 : 73, tag);
+                return;
+            case 44: // Ceiling_CrushStop
+                if (tag == 0) break;
+                doom(l, use ? 168 : 74, tag);
+                return;
+            case 60: case 207: { // Plat_PerpetualRaise, Plat_PerpetualRaiseLip
+                int t = tagOrBack(l, tag);
+                if (t == 0) break;
+                doom(l, use ? 181 : 87, t);
+                return;
+            }
+            case 61: // Plat_Stop
+                if (tag == 0) break;
+                doom(l, use ? 162 : 89, tag);
+                return;
             case 70: case 71: { // Teleport (tid, tag, nofog) / Teleport_NoFog (tid, useangle, tag, keepheight)
                 int tid = args[0];
                 int sectorTag = special == 70 ? args[1] : args[2];

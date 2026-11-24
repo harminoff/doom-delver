@@ -35,6 +35,6 @@ Doom Delver needs these Steam Workshop mods installed. It uses their content in 
 
 ## Art
 
-- The rocket and cell ammo icons (`doomdelver-items.png`) are original to this mod.
+- The rocket and cell ammo icons and the key cards (`doomdelver-items.png`) are original to this mod.
 - The slime and blood liquid textures (`doomdelver-textures.png`) are original to this mod.
 - Everything else is Delver's own art, or comes from the mods above.

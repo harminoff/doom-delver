@@ -22,7 +22,9 @@ import java.util.Map;
  * South of the hall, behind a blue-key door, is an annex for the things a tile grid can't show: a column
  * thinner than a tile, a window (a sill too thin for a tile) onto a yard, an alcove behind an impassable
  * barred line, and a door to the yard that only a switch opens. Off on its own is a sealed closet whose
- * two imps have a teleport line to the octagon.
+ * two imps have a teleport line to the octagon. The middle of the octagon is a crusher, started by
+ * walking in from the stairs and stopped by a switch on the octagon's south wall, and the annex has a
+ * platform that goes up and down by itself.
  *
  * The same map is written in each map format the converter reads, and they should all convert alike:
  * MAP01 vanilla Doom, MAP02 a copy (multi-map conversion), MAP03 UDMF with ZDoom (Hexen-style) specials,
@@ -77,6 +79,10 @@ public final class TestMap {
         sectors.get(octagon)[4] = 10;
         loop(octagon, 768, 192, 768, 256, 768, 320, 768, 384, 896, 512, 1088, 512,
                 1216, 384, 1216, 320, 1216, 256, 1216, 192, 1088, 64, 896, 64);
+        loop(octagon, 896, 256, 1024, 256, 1024, 384, 896, 384);   // the crusher's outline, seen from the octagon
+        int crusher = sector(64, 224, 176, "FLOOR7_1", "FLAT20");
+        sectors.get(crusher)[4] = 13;
+        loop(crusher, 896, 256, 896, 384, 1024, 384, 1024, 256);
 
         // Room beyond a door on the octagon's east side, with a lift (tag 7) and a nukage pool that hurts.
         int roomC = sector(64, 192, 160, "FLOOR0_1", "CEIL5_1");
@@ -106,6 +112,10 @@ public final class TestMap {
         int annex = sector(0, 128, 160, "FLOOR4_8", "CEIL3_5");
         loop(annex, 0, -320, 0, -192, 0, -64, 64, -64, 128, -64, 384, -64, 384, -320, 320, -320, 256, -320, 120, -320, 96, -320);
         loop(annex, 200, -200, 224, -200, 224, -176, 200, -176);   // a 24-unit column (a hole), thinner than a tile
+        loop(annex, 256, -256, 320, -256, 320, -192, 256, -192);   // a platform that never stops (tag 14)
+        int perpetual = sector(48, 128, 160, "STEP2", "CEIL3_5");
+        sectors.get(perpetual)[4] = 14;
+        loop(perpetual, 256, -256, 256, -192, 320, -192, 320, -256);
         // An alcove behind bars: the line between it and the annex is impassable and has a middle texture.
         int alcove = sector(0, 128, 160, "FLAT14", "CEIL3_5");
         loop(alcove, 384, -320, 384, -64, 512, -64, 512, -320);
@@ -146,6 +156,9 @@ public final class TestMap {
         mechanism(line(640, -128, 640, -256), 97, 10, 70, 5, 0, 0, 0, 0, false, true);  // the closet's way out
         mechanism(line(512, 320, 512, 256), 38, 11, 21, 11, 8, 0, 0, 0, false, false);  // W1 lower platform to lowest
         mechanism(line(1536, 448, 1536, 128), 11, 0, 243, 0, 0, 0, 0, 0, true, false);  // S1 exit switch
+        mechanism(line(768, 256, 768, 320), 25, 13, 42, 13, 8, 10, 0, 0, false, false); // W1 start the crusher
+        mechanism(line(1088, 64, 896, 64), 168, 13, 44, 13, 0, 0, 0, 0, true, false);   // S1 stop the crusher (Boom)
+        mechanism(line(256, -256, 256, -192), 87, 14, 60, 14, 8, 105, 0, 0, false, true); // WR perpetual platform
         hexenOnly.put(line(0, 1024, 256, 1024), new int[] {80, 1, 0, 0, 0, 0, 1, 0});   // ACS_Execute: no Doom counterpart
         return this;
     }

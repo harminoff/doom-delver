@@ -191,6 +191,13 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
   - **Kept moves happen in play** where they can (`Fixtures.addFloorMoves`, off with `--no-live-floors`): the floor starts where the map has it, and a `TriggeredElevator` on each tile takes it to its finished height when the move's switch (a button) is pressed or its line is crossed. It moves once and stays.
   - A move is left in its finished state from the start if one of its tiles is a ramp, a diagonal or already holds a mechanism (so built stairs stay built), if it came from a parameterised special, or if the player could never set it off. That last test plays the map through from its original floor heights: a move fires once the player can reach one of its triggers, and what never fires is left finished.
   - The converter prints how many moves happen in play and how many are already finished.
+- **Crushers** (6, 25, 49, 73, 77, 141, and Boom's 150, 164, 165, 183–185; `Fixtures.addCrushersAndPlatforms`): a column of the game's own crusher blocks on each tile of the sector (`Fixtures.addBlocks`). The blocks hang a little below the ceiling (their underside always shows; flush with the ceiling the two surfaces flicker), come down to 8 Doom units above the floor and go straight back up, at Doom's speed (twice that for a fast crusher). The level's own ceiling stays where it is, so the moving part is a stone block and not the room's ceiling texture.
+  - It starts as in Doom, when the player crosses its line or presses its switch, and then never stops by itself (a `Mover` that loops).
+  - It hurts whatever it catches, 2 points every third of a second, and backs off after a moment of pressing where Doom's keeps pressing. A tile that caught something is out of step with the others from then on.
+  - A crusher under a sky is left out.
+- **Perpetual platforms** (53, 87, and Boom's 181, 182): blocks that go between the sector's lowest and highest neighbour for ever, waiting three seconds at each end, over a floor that stays at the bottom. One that starts at the top starts when the player comes near, like a lift. One that starts at the bottom starts at its Doom line. A platform that starts in between only goes down.
+- **Why blocks and not elevators:** a `TriggeredElevator` changes the level's tiles, and the game rebuilds that 17×17 chunk of the level on every tick it moves. Each rebuild leaves the chunk's collision triangles along its far edges behind (`TriangleSpatialHash.dropWorldChunk` misses them), and nothing but leaving the level clears them. The game's "what is the player looking at" check then slows down wherever a look crosses a chunk edge. A mechanism that never stops made a small level unplayable within minutes. A `Mover` moves a mesh and rebuilds nothing. Lifts and floors moved by a switch are still elevators and leak a little per use.
+- **Stopping them** (57, 74, 168, 188 for crushers; 54, 89, 162, 163 for platforms): the stop line takes the moving blocks away (`TriggeredDelete`). A crusher then jumps to the top of its trip and stays there: a second block that never moves sits inside the moving one and shows once that one is gone. A platform's floor is at the bottom of its trip. Unlike Doom's it can't be started again.
 - **Exits** (11, 51 switches; 52, 124 walk-over lines): become "EXIT TO MAP SELECT" warps.
 - **Ignored as not needed:** monster-only teleporters, door closers and light changes.
 
@@ -242,7 +249,7 @@ Other mods:
 
   Props that are solid in Doom stay solid. A solid prop never goes on the start tile or on a lift, teleporter or exit tile. One too wide for a one-tile corridor goes only where all eight neighbouring tiles are open; elsewhere it's swapped for a slimmer one or left out, so a prop can't block the way.
 - **Health and armour bonuses** become single gold coins: Delver's small scattered pickup.
-- **Keys** become Delver keys where a locked door needs them (see **Layout**); a key with no door to open is left out.
+- **Keys** become blue, yellow and red key cards (original icons in `doomdelver-items.png`) where a locked door needs them (see **Layout**); a key with no door to open is left out. The game only tints full-bright sprites, so each colour has its own picture.
 - **Hanging things:** Doom's hanging bodies and limbs become the game's hanging chains, placed at the ceiling. They are left out under a sky or where the room is lower than 1.3 tiles.
 - **Left out:** computer maps and light amplification.
 
@@ -265,7 +272,7 @@ The `-PreviewDir` images draw:
 
 A second image per map, `<wad>-<map>-textures.png`, draws each tile with its Delver floor texture. The wall textures show as bands along the tile edges, thick for walls and thin for steps up, and sky tiles are tinted blue. Magenta marks a texture that doesn't exist.
 
-**Results on the four test maps** ("playable vs Doom"): Revolver 99%, Lakeside 99.5%, DooMgate Training Camp 100%, Blinded by Fear 100%. The map selector and portals have been tried in game; the layouts and mechanisms only partly. The textures have been checked in the textured previews and by `-Check`, but not seen in game yet.
+**Results on the four test maps** ("playable vs Doom"): Revolver 100%, Lakeside 99.5%, DooMgate Training Camp 100%, Blinded by Fear 100%. The map selector and portals have been tried in game; the layouts and mechanisms only partly. The textures have been checked in the textured previews and by `-Check`, but not seen in game yet.
 
 At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMgate Training Camp has no monsters in any skill) and 231 (Blinded by Fear). None of the monsters, guns or items have been tried in game yet.
 
@@ -281,14 +288,13 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 
 **Not yet:**
 - texture detail: each material is one Delver texture, without Doom's alignment or variety, and textures bundled in a WAD aren't used
-- Doom's crushers (Delver's crusher and spike traps could stand in)
 - monsters waking on sight or sound, or waiting in ambush: Delver's monsters behave as Delver's do
 - game balance: monster stats, gun damage and ammo counts are a first guess that hasn't been played yet
-- floors that move repeatedly (perpetual platforms, crushers), and floors that raise by the height of a texture (specials 30, 96)
-- built stairs and floor moves on ramps stay in their finished state, and floors that move repeatedly aren't converted
+- floors that raise by the height of a texture (specials 30, 96), and ceilings that lower once and stay (41, 43, 44, 72)
+- built stairs and floor moves on ramps stay in their finished state
 - seen working in game on the test map (2026-11-23): a lift, a sliding door, the sky, a platform lowered by a walk-over line, a key and its locked door, a thin column, a window tile, barred panels, a wall switch and the door it opens, a teleport ambush and a bonus turned into gold. Not yet seen: invisible barriers (the test map has none) and a switch that moves a floor
 - doors opened by shooting a switch (they get a button)
-- not yet seen in game: coloured keys and their doors, doors shutting again, exits leading to the next map, secrets, poisonous floors and hanging chains
+- not yet seen in game: coloured keys and their doors, doors shutting again, exits leading to the next map, secrets, poisonous floors, hanging chains, crushers and platforms that never stop
 - locked and switch-operated doors haven't been played: a door could end up shut with its key or switch behind it if the converted layout differs from the original
 - the player's speed and head bob (`player.dat`: `stats.SPD`, `headBobSpeed`, `headBobHeight`) are calculated values that haven't been felt in game
 - Boom's generalised line specials, and the source-port features listed under **Map formats** (scripts, 3D floors, slopes, polyobjects)

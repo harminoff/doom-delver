@@ -56,6 +56,7 @@ final class Fixtures {
     private static final int[][] KEY_THINGS = {{5, 40}, {6, 39}, {13, 38}};           // card and skull: blue, yellow, red
     private static final String[] COLOURS = {"blue", "yellow", "red"};
     private static final String[] KEY_NAMES = {"Blue key", "Yellow key", "Red key"};
+    private static final int KEY_SPRITE = 8; // blue, yellow, red key cards: the second row of doomdelver-items.png
     private static final float[][] KEY_TINTS = {{0.3f, 0.5f, 1f}, {1f, 0.9f, 0.2f}, {1f, 0.25f, 0.2f}};
     // Doors that shut again after a wait. Key doors are left out: once unlocked they stay open.
     private static final int[] MANUAL_CLOSING = {1, 117};
@@ -150,23 +151,23 @@ final class Fixtures {
                 int[] at = tilesAt.get(k);
                 Tile t = ras.tiles[at[0] + at[1] * w];
                 float px = at[0] + 0.5f, py = at[1] + 0.5f;
-                // The game's key for its look, but an ordinary item: a real Key is counted, not carried.
+                // The game's key for its size and sound, but an ordinary item: a real Key is counted, not carried.
+                // Its picture is the mod's own key card of that colour (the game doesn't tint a lit sprite).
                 com.interrupt.dungeoneer.entities.items.Key look = new com.interrupt.dungeoneer.entities.items.Key(px, py);
                 com.interrupt.dungeoneer.entities.Item key = new com.interrupt.dungeoneer.entities.Item();
                 key.x = px;
                 key.y = py;
                 key.z = t.getFloorHeight(px, py) + 0.5f;
-                key.tex = look.tex;
-                key.spriteAtlas = look.spriteAtlas;
+                key.tex = KEY_SPRITE + c;
+                key.spriteAtlas = "doomdelver_items";
                 key.artType = look.artType;
                 key.collision.set(look.collision);
-                key.yOffset = look.yOffset;
+                key.yOffset = 0f;
                 key.shadowType = look.shadowType;
                 key.pickupSound = look.pickupSound;
                 key.isPickup = look.isPickup;
                 key.itemType = com.interrupt.dungeoneer.entities.Item.ItemType.junk;
                 key.name = KEY_NAMES[c];
-                key.color = new com.badlogic.gdx.graphics.Color(KEY_TINTS[c][0], KEY_TINTS[c][1], KEY_TINTS[c][2], 1f);
                 level.entities.add(key);
                 r.keysPlaced++;
                 r.keyThingsUsed.add(keys.get(k));
@@ -374,6 +375,218 @@ final class Fixtures {
                 r.secretTiles++;
             }
             r.secrets++;
+        }
+    }
+
+    /** The game's own crusher block: one tile square and three tiles tall, standing on its entity's height. */
+    private static final String BLOCK_MESH = "meshes/Temple/crusher.obj", BLOCK_TEXTURE = "textures/Temple/temple_meshes.png";
+    private static final float BLOCK_SCALE = 0.998f, BLOCK_SPAN = 3f * BLOCK_SCALE;
+    /** A platform block rests this far above the floor under it, so the two surfaces don't flicker. */
+    static final float BLOCK_REST = 0.02f;
+    /** A crusher's blocks hang this far below the ceiling at the top of their trip, for the same reason: their underside always shows. */
+    private static final float CRUSHER_HANG = 0.06f;
+    /** Doom's 35 map units a second for crushers and perpetual platforms, in tiles a second. */
+    static final float CRUSH_SPEED = 0.525f;
+
+    /**
+     * A column of blocks on one tile that goes {@code dz} tiles and back for ever once something triggers
+     * {@code id}, waiting {@code wait} seconds at each end. It is the game's {@code Mover}, as in its own
+     * crusher trap, and not an elevator: an elevator changes the level's tiles, the game rebuilds that part
+     * of the level on every tick it moves, and each rebuild leaves collision triangles behind along the
+     * edges of the 17-tile chunk, which nothing but leaving the level clears. A mechanism that never stops
+     * would slow the game to a crawl within minutes.
+     *
+     * The column is as many blocks as the trip needs to never show a gap: upward from {@code surface} for
+     * a ceiling ({@code ceiling} true, the surface is the blocks' underside), downward for a floor (the
+     * surface is their top). A Mover carries what stands on it and hurts what it presses on.
+     */
+    static void addBlocks(Level level, String id, float x, float y, float surface, boolean ceiling, float dz,
+                          float tilesPerSecond, float wait, int damage) {
+        int n = Math.max(1, (int) Math.ceil(Math.abs(dz) / BLOCK_SPAN));
+        for (int k = 0; k < n; k++) {
+            com.interrupt.dungeoneer.entities.Mover m = new com.interrupt.dungeoneer.entities.Mover();
+            m.id = id;
+            m.x = x;
+            m.y = y;
+            m.z = (ceiling ? surface + k * BLOCK_SPAN : surface - (k + 1) * BLOCK_SPAN) + 0.5f;
+            m.meshFile = BLOCK_MESH;
+            m.textureFile = BLOCK_TEXTURE;
+            m.scale = BLOCK_SCALE;
+            m.isSolid = true;
+            m.collision.set(0.5f, 0.5f, BLOCK_SPAN);
+            m.moverMode = com.interrupt.dungeoneer.entities.Mover.MoverStartMode.ON_TRIGGER;
+            m.moverEndMode = com.interrupt.dungeoneer.entities.Mover.MoverEndMode.LOOPS;
+            m.movesBy.set(0f, 0f, dz);
+            m.moveTime = Math.abs(dz) / tilesPerSecond;
+            m.interpolationMode = com.interrupt.helpers.InterpolationHelper.InterpolationMode.linear;
+            m.startWait = wait;
+            m.endWait = wait;
+            setPrivate(m, "squishDamage", damage);
+            level.entities.add(m);
+        }
+    }
+
+    private static void setPrivate(Object o, String field, int value) {
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(field);
+            f.setAccessible(true);
+            f.setInt(o, value);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Doom's lines that stop a crusher or a perpetual platform: they take its moving blocks away. A crusher
+     * is then seen at the top of its trip (a block that was there all along, see addCrushersAndPlatforms),
+     * and a platform's floor is at the bottom of its trip. Unlike Doom's it can't be started again. Returns how many stop lines got a switch or touch boxes.
+     */
+    static int addStop(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, int tag, Set<Integer> specials,
+                       String id, float x, float y, float height) {
+        com.interrupt.dungeoneer.entities.triggers.TriggeredDelete stop = new com.interrupt.dungeoneer.entities.triggers.TriggeredDelete();
+        stop.id = id + "-stop";
+        stop.deleteId = id;
+        stop.triggerResets = false;
+        int placed = addStarters(map, g, ras, level, tag, specials, stop.id);
+        if (placed > 0) level.entities.add(hidden(stop, x, y, height));
+        return placed;
+    }
+
+    /**
+     * Sets a mechanism off the way its Doom lines do: touch boxes on the tiles a walk-over line crosses,
+     * a button on the wall at a switch line. Each works once. Returns how many lines got one.
+     */
+    private static int addStarters(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, int tag,
+                                   Set<Integer> specials, String id) {
+        int w = g.w, h = g.h, u = g.u, placed = 0;
+        Set<Integer> used = new HashSet<>();
+        for (DoomMap.Line l : map.lines) {
+            if (l.tag != tag || !specials.contains(l.special)) continue;
+            double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+            double len = Math.hypot(x2 - x1, y2 - y1);
+            if (len == 0) continue;
+            boolean any = false;
+            if (!Specials.USED.contains(l.special)) {
+                int steps = Math.max(1, (int) (len / (u / 8.0)));
+                for (int k = 0; k <= steps; k++) {
+                    int[] t = Converter.tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                    if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                    int i = t[0] + t[1] * w;
+                    if (ras.tiles[i] == null || ras.tiles[i].blockMotion || !used.add(i)) continue;
+                    com.interrupt.dungeoneer.entities.triggers.Trigger touch = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                    touch.x = i % w + 0.5f;
+                    touch.y = i / w + 0.5f;
+                    touch.z = ras.tiles[i].floorHeight + 0.3f;
+                    touch.collision.set(0.45f, 0.45f, 1.5f);
+                    touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                    touch.triggersId = id;
+                    touch.triggerResets = false;
+                    level.entities.add(touch);
+                    any = true;
+                }
+            } else {
+                double fx = (y2 - y1) / len, fy = -(x2 - x1) / len; // unit normal toward the front (right) side
+                int[] t = Converter.tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
+                int[] at = Converter.nearestOpen(ras.tiles, w, h, t[0], t[1], null);
+                if (at == null || Math.max(Math.abs(at[0] - t[0]), Math.abs(at[1] - t[1])) > 1 || !used.add(-1 - (at[0] + at[1] * w))) continue;
+                com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(id);
+                mount(b, ras.tiles, w, h, at[0], at[1], -fx, fy);
+                level.entities.add(b);
+                level.entities.add(glow(b, at[0] + 0.5f, at[1] + 0.5f));
+                any = true;
+            }
+            if (any) placed++;
+        }
+        return placed;
+    }
+
+    /**
+     * Crushers, and the perpetual platforms that start at the bottom (the ones that start at the top are
+     * placed with the lifts, see {@code Converter.addLifts}). Both are columns of blocks, see
+     * {@link #addBlocks}; the level's own ceiling and floor stay where they are.
+     *
+     * A crusher's blocks hang from the ceiling of each tile of the sector, come down to 8 Doom units above
+     * the floor and go straight back up, for ever once the player has set them off. They hurt whatever they
+     * catch and back off after a moment of pressing, where Doom's keeps pressing; a tile that caught
+     * something is out of step with the others from then on. A crusher is left out under a sky.
+     *
+     * A platform that starts at the bottom rises to its highest neighbour, waits three seconds and comes
+     * back down, also for ever.
+     */
+    static void addCrushersAndPlatforms(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, Specials sp,
+                                        int[] floor, int[] ceil, boolean[] reserved, Converter.Result r) {
+        int w = g.w, h = g.h, number = 0;
+        float gap = (float) (8 / g.v);
+        for (Map.Entry<Integer, Boolean> e : sp.crushers.entrySet()) {
+            int tag = e.getKey();
+            float speed = e.getValue() ? CRUSH_SPEED * 2 : CRUSH_SPEED;
+            String id = "crusher-" + (++number);
+            int first = -1;
+            List<Integer> crushed = new ArrayList<>();
+            for (int i = 0; i < w * h; i++) {
+                Tile t = ras.tiles[i];
+                int s = ras.tileSector[i];
+                if (t == null || s < 0 || map.sectors[s].tag != tag) continue;
+                if (t.blockMotion || t.tileSpaceType != Tile.TileSpaceType.EMPTY || Textures.isSky(map.sectors[s].ceilingFlat)
+                        || t.ceilHeight - t.floorHeight < gap + CRUSHER_HANG + 0.3f) continue;
+                // 2 points every third of a second: the player has about ten points to lose
+                addBlocks(level, id, i % w + 0.5f, i / w + 0.5f, t.ceilHeight - CRUSHER_HANG, true,
+                        -(t.ceilHeight - t.floorHeight - gap - CRUSHER_HANG), speed, 0f, 2);
+                if (first < 0) first = i;
+                crushed.add(i);
+                r.crusherTiles++;
+            }
+            if (first < 0) {
+                r.crushersLeftOut++;
+                continue;
+            }
+            addStarters(map, g, ras, level, tag, Specials.CRUSHER, id);
+            int stops = addStop(map, g, ras, level, tag, Specials.CRUSHER_STOP, id,
+                    first % w + 0.5f, first / w + 0.5f, ras.tiles[first].floorHeight);
+            r.stopLines += stops;
+            // What a stopped crusher leaves behind: a block that doesn't move, at the top of the trip. It is a
+            // touch smaller than the moving one and sits inside it, so it only shows once that one is gone.
+            if (stops > 0) {
+                for (int i : crushed) {
+                    com.interrupt.dungeoneer.entities.Model rest = new com.interrupt.dungeoneer.entities.Model();
+                    rest.x = i % w + 0.5f;
+                    rest.y = i / w + 0.5f;
+                    rest.z = ras.tiles[i].ceilHeight - CRUSHER_HANG + 0.01f + 0.5f;
+                    rest.meshFile = BLOCK_MESH;
+                    rest.textureFile = BLOCK_TEXTURE;
+                    rest.scale = BLOCK_SCALE * 0.99f;
+                    rest.isSolid = false;
+                    rest.isDynamic = false;
+                    level.entities.add(rest);
+                }
+            }
+            r.crushers++;
+        }
+
+        number = 0;
+        for (int tag : sp.perpetual) {
+            String id = "platform-" + (++number);
+            int first = -1;
+            for (int s : sp.sectorsWithTag(tag)) {
+                if (sp.lowestFloorAround(s, floor, true) < floor[s]) continue; // starts at the top: placed with the lifts
+                int high = Math.min(sp.highestFloorAround(s, floor), ceil[s]);
+                if (high <= floor[s]) continue;
+                for (int i = 0; i < w * h; i++) {
+                    Tile t = ras.tiles[i];
+                    if (t == null || ras.tileSector[i] != s || reserved[i] || t.blockMotion
+                            || t.tileSpaceType != Tile.TileSpaceType.EMPTY
+                            || t.slopeNE != 0 || t.slopeNW != 0 || t.slopeSE != 0 || t.slopeSW != 0) continue;
+                    addBlocks(level, id, i % w + 0.5f, i / w + 0.5f, t.floorHeight + BLOCK_REST, false,
+                            (float) ((high - floor[s]) / g.v) - BLOCK_REST, CRUSH_SPEED, 3f, 1);
+                    reserved[i] = true;
+                    if (first < 0) first = i;
+                }
+            }
+            if (first < 0) continue;
+            addStarters(map, g, ras, level, tag, Specials.PERPETUAL, id);
+            r.stopLines += addStop(map, g, ras, level, tag, Specials.PERPETUAL_STOP, id,
+                    first % w + 0.5f, first / w + 0.5f, ras.tiles[first].floorHeight);
+            r.perpetualPlatforms++;
         }
     }
 

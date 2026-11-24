@@ -73,4 +73,6 @@ are not, so keep the route through your map free of them.
   teleport line appear at its destination when you come near.
 - Secret areas say so when you find them. Damaging floors that are not a liquid poison you while
   you stand on them. Things that hang from the ceiling in Doom become hanging chains.
-- Not converted yet: crushers, moving platforms, Boom's generalised specials, and ZDoom scripts, 3D floors and polyobjects.
+- Crushers work, and hurt. Platforms that go up and down by themselves do too. Both are stone
+  blocks, not the room's own ceiling or floor. A switch that stops one stops it for good.
+- Not converted yet: Boom's generalised specials, and ZDoom scripts, 3D floors and polyobjects.

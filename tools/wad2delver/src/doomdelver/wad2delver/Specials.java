@@ -22,6 +22,15 @@ final class Specials {
     // Level exits.
     static final Set<Integer> EXIT_SWITCH = set(11, 51);
     static final Set<Integer> EXIT_WALK = set(52, 124);
+    // Crushers: the tagged sector's ceiling comes down to 8 units above its floor and goes back up, for ever.
+    static final Set<Integer> CRUSHER = set(6, 25, 49, 73, 77, 141, 150, 164, 165, 183, 184, 185);
+    static final Set<Integer> FAST_CRUSHER = set(6, 77, 164, 183);
+    static final Set<Integer> CRUSHER_STOP = set(57, 74, 168, 188);
+    // Perpetual platforms: the tagged sector's floor goes between its lowest and highest neighbour, for ever.
+    static final Set<Integer> PERPETUAL = set(53, 87, 181, 182);
+    static final Set<Integer> PERPETUAL_STOP = set(54, 89, 162, 163);
+    /** Of the crusher and platform specials, the ones set off by using the line; the rest by walking over it. */
+    static final Set<Integer> USED = set(49, 164, 165, 183, 184, 185, 168, 188, 181, 182, 162, 163);
     // Specials that need no conversion: monster-only teleports, door closers (doors stay open),
     // and light changes.
     static final Set<Integer> IGNORED = set(125, 126, 3, 16, 42, 50, 75, 76, 107, 110, 113, 116,
@@ -82,7 +91,9 @@ final class Specials {
 
     static boolean handled(int special) {
         return TELEPORT.contains(special) || LIFT.contains(special) || EXIT_SWITCH.contains(special)
-                || EXIT_WALK.contains(special) || IGNORED.contains(special) || FLOOR.containsKey(special);
+                || EXIT_WALK.contains(special) || IGNORED.contains(special) || FLOOR.containsKey(special)
+                || CRUSHER.contains(special) || CRUSHER_STOP.contains(special)
+                || PERPETUAL.contains(special) || PERPETUAL_STOP.contains(special);
     }
 
     /** One tagged floor move (e.g. "lower tag 5 to lowest neighbour"), tried in its final state. */
@@ -121,6 +132,10 @@ final class Specials {
     final Map<Integer, List<Integer>> teleports = new LinkedHashMap<>();
     /** tag -> whether any lift line with that tag is a fast (blazing) lift. */
     final Map<Integer, Boolean> lifts = new LinkedHashMap<>();
+    /** tag -> whether any crusher line with that tag is a fast crusher. */
+    final Map<Integer, Boolean> crushers = new LinkedHashMap<>();
+    /** Tags of perpetual platforms. Where one starts above its lowest neighbour it is also in {@link #lifts}. */
+    final Set<Integer> perpetual = new java.util.LinkedHashSet<>();
     final List<Integer> exitSwitches = new ArrayList<>();
     final List<Integer> exitLines = new ArrayList<>();
 
@@ -156,6 +171,11 @@ final class Specials {
             int s = l.special;
             if (TELEPORT.contains(s) && l.tag != 0) teleports.computeIfAbsent(l.tag, k -> new ArrayList<>()).add(i);
             if (LIFT.contains(s) && l.tag != 0) lifts.merge(l.tag, FAST_LIFT.contains(s), (x, y) -> x || y);
+            if (CRUSHER.contains(s) && l.tag != 0) crushers.merge(l.tag, FAST_CRUSHER.contains(s), (x, y) -> x || y);
+            if (PERPETUAL.contains(s) && l.tag != 0) {
+                perpetual.add(l.tag);
+                lifts.merge(l.tag, false, (x, y) -> x || y);
+            }
             if (EXIT_SWITCH.contains(s)) exitSwitches.add(i);
             if (EXIT_WALK.contains(s)) exitLines.add(i);
             Kind k = FLOOR.get(s);
