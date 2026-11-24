@@ -114,6 +114,7 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
   - A Delver door is one tile wide and one tile tall, so a door gets one panel per tile across the passage. Using one panel opens the rest. The ceiling over the panels drops to door height.
   - The row of panels must reach a wall at both ends, and may grow one tile each way to find one. A door that still can't be sealed, a diagonal door, or one more than 8 tiles wide stays an open gap. The converter prints how many.
   - Monsters open unlocked doors if their `canOpenDoors` is on in `monsters.dat` (the game's default), never locked ones.
+- **Secret doors:** a door Doom marks secret (its faces are drawn as wall on the automap), opened by hand and with no key or switch, is built as a piece of wall that opens: its tiles stay shut floor to floor in the wall's own texture, and pressing Use on that wall lifts them with a ceiling elevator. Nothing marks it as a door, and it stays open. Other secret-flagged doors keep their ordinary panels, locks and triggers.
 - **Impassable lines** (`Fixtures.addBarriers`, off with `--no-barriers`): a two-sided line Doom flags impassable (a railing, a barred window, an invisible edge) gets solid pieces along it, one per tile for lines along the grid and a chain of small ones at other angles. Where such a line has a middle texture and fills a tile's width, the piece is a barred panel (the game's `door_bars` mesh on a door that never opens); the rest are invisible.
 - **Teleport ambushes** (`Fixtures.closetExit`, off with `--no-ambushes`): a monster the player can't reach, in an area with a teleport line, is a closet monster. It is placed at that line's destination instead and held back until the player comes within 3.5 tiles, then appears with the teleport effect. Doom wakes these by sound; nearness is the stand-in.
 - **Monsters stand still** until they see the player (`"wanders": false` on every monster in the mod's `monsters.dat`), as Doom's do. Delver's default is to wander.
@@ -143,14 +144,21 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
     - The solid tiles count as thin-wall tiles and fall under the same guard as above; frame tiles are always kept.
     - **Thinner still:** a window wall 16 units thick covers a quarter of a tile, too little for the rule above. Such a band of thin wall and frame that runs right across a tile takes the tile when it would otherwise go to a sector a Doom player can never stand in, such as the strip of sky behind a window (`claimable` in `rasterize`; Doom's reachability, since here the missing wall is what lets the player in). Nothing playable is lost.
     - **Between two places the player can stand**, such a wall or window costs one of them a tile. Each of those tiles is taken on its own and kept only if the player loses nothing but that tile by it (`claimsRefused` counts the rest). So a corridor that shares its tiles with a thin wall stays open, at the price of a gap in that wall.
+    - **The end of a window:** the band counts as running across a tile when every sample of a row or column is thin wall, thin frame or wall of any thickness, with at least one thin. So where a window meets a thick wall the last tile is part of it, and not a floor-to-ceiling gap beside it.
   - **Small platforms and pits:** a small sector standing inside one other sector (a pedestal, a pool) that won no tile takes the tile at its centre.
   - **Low platforms** a step high are no longer flattened: a tile is only made a ramp if its corners end up at different heights.
 - **Sky:** the game ignores a level file's skybox when the level is entered by a warp, so every converted map with sky also gets a `SkyboxArea` covering the level.
-- **Lighting** (`addLights` in `Converter.java`): a static light on every second tile (`-Lights`), as bright as the Doom sector under it.
+- **Lighting** (`addLights` in `Converter.java`, `-Lighting pools|sectors|even`):
+  - **`pools`** (the default) is light with a source, as Delver's own levels have it, steered by Doom's sector light levels:
+    - a dim warm fill, a light on every fourth tile at about half its sector's brightness, so a dark sector is dark and a bright one brighter, but nothing is evenly lit;
+    - a bright light under every ceiling that is a light in Doom (its flat is a light panel), which throws pools of light with shadow between;
+    - a glow in its own colour over liquids: green over slime, orange over lava, red over blood, blue over water;
+    - a cool light under open sky.
+  - **`sectors`** is Doom's light levels alone: a light on every second tile, summing to its sector's brightness. It is faithful, and it looks flat, because Doom lights a whole sector evenly and has no light sources.
+  - **`even`** is that at full brightness everywhere.
   - Doom's light levels aren't even steps (128 is a dark room, 192 an ordinary one), so brightness is the level over 255 to the power 1.7.
-  - The game adds lights up. With this spacing and a range of 2.4 tiles about 1.7 lights' worth reaches every point, so each light gets 0.6 of its sector's brightness. Before, lights three tiles apart with a longer range summed to about twice the intended brightness, which is why every room looked evenly bright.
-  - The short range keeps a bright room from lighting the dark one next door.
-  - A sector whose light blinks or flickers (specials 1, 17), strobes (2, 3, 4, 12, 13) or glows (8) gets the game's animated light instead: a torch's flicker, a fast pulse or a slow one. These are worked out every frame, so only those sectors have them.
+  - The game adds lights up, so each light gets a share of what its spot should receive.
+  - A sector whose light blinks or flickers (specials 1, 17), strobes (2, 3, 4, 12, 13) or glows (8) gets the game's animated light for its fill: a torch's flicker, a fast pulse or a slow one. These are worked out every frame, so only those sectors have them.
 - The player start carries over.
 - The grid slides to line up with as many walls as possible.
 - Staircases whose steps are narrower than a tile become ramps (sloped tiles). Neighbouring ramps share corner heights, so they join without seams. A tile that touches a liquid is never a ramp: the step from a walkway down to a pool is a bank, and sloping it tilted the liquid's surface.

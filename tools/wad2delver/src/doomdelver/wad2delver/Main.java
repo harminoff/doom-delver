@@ -63,6 +63,7 @@ public final class Main {
                 case "--samples": options.samples = Integer.parseInt(args[++i]); break;
                 case "--threshold": options.openThreshold = Double.parseDouble(args[++i]); break;
                 case "--lights": options.lightSpacing = Integer.parseInt(args[++i]); break;
+                case "--lighting": options.lighting = args[++i].toLowerCase(java.util.Locale.ROOT); break;
                 case "--skill": options.skill = parseSkill(args[++i]); break;
                 case "--no-things": options.things = false; break;
                 case "--no-textures": options.textures = false; break;
@@ -160,13 +161,13 @@ public final class Main {
     }
 
     private static void report(DoomMap map, Converter.Result r, File out, Level check) {
-        System.out.printf("%s%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights (%d animated)%n",
+        System.out.printf("%s%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights (%d animated, %d at a source)%n",
                 map.name, map.format.equals("Doom") ? "" : " (" + map.format + " format)", map.sectors.length, map.lines.length, r.width, r.height, r.openTiles, r.diagonalTiles,
-                r.slopedTiles, r.doorSectorsOpened, r.lights, r.animatedLights);
+                r.slopedTiles, r.doorSectorsOpened, r.lights, r.animatedLights, r.sourceLights);
         System.out.printf("  mechanisms: %d teleporter(s) on %d tile(s), %d lift(s) on %d tile(s), %d exit(s)%n",
                 r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
-        System.out.printf("  fixtures: %d door(s) as %d sliding panel(s), %d door(s) left open, %d column(s), %d column(s) in the way%n",
-                r.doors, r.doorPanels, r.doorsLeftOpen, r.columns, r.columnsInTheWay);
+        System.out.printf("  fixtures: %d door(s) as %d sliding panel(s), %d of them secret (a wall that opens), %d door(s) left open, %d column(s), %d column(s) in the way%n",
+                r.doors, r.doorPanels, r.secretDoors, r.doorsLeftOpen, r.columns, r.columnsInTheWay);
         System.out.printf("  locks: %d key door(s) with %d key(s) placed, %d left unlocked (no reachable key); %d switch or walk-over door(s) with %d trigger(s), %d left openable by hand; %d door(s) shut again%n",
                 r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand, r.closingDoors);
         System.out.printf("  sectors: %d secret(s) on %d tile(s), %d tile(s) that end the level; %d thing(s) hung from the ceiling, %d left out (sky or low ceiling)%n",

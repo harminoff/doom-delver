@@ -35,6 +35,7 @@ param(
     [int]$Samples = 4,         # samples per tile edge
     [double]$Threshold = 0.3,  # open fraction needed for a tile to be open
     [int]$Lights = 2,          # a light every N tiles (0 = none)
+    [ValidateSet('pools', 'sectors', 'even')][string]$Lighting = 'pools', # pools of light at sources; Doom's sector levels alone; or evenly bright
     [ValidateSet('easy', 'medium', 'hard')][string]$Skill = 'medium', # which Doom skill's monsters and items
     [switch]$NoThings,         # no monsters or items
     [switch]$NoTextures,       # Delver's default textures everywhere
@@ -89,7 +90,7 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 $argsList = @(Resolve-FullPath $Wad) + @($Maps | Where-Object { $_ }) + @(
     '--mod', (Resolve-FullPath $ModDir),
     '--units', $Units, '--samples', $Samples,
-    '--threshold', $Threshold.ToString($inv), '--lights', $Lights, '--skill', $Skill)
+    '--threshold', $Threshold.ToString($inv), '--lights', $Lights, '--lighting', $Lighting, '--skill', $Skill)
 if ($NoThings) { $argsList += '--no-things' }
 if ($NoTextures) { $argsList += '--no-textures' }
 if ($NoFixtures) { $argsList += '--no-fixtures' }

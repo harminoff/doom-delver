@@ -670,6 +670,58 @@ final class Fixtures {
                 if (free(ras, w, h, acrossX, i, row, reserved)) panels.add(acrossX ? new int[] {i, row} : new int[] {row, i});
             }
 
+            // A door Doom marks secret (its faces are drawn as wall on the map) must not look like a door.
+            // It is a piece of wall: the tiles stay shut, floor to floor, and a ceiling elevator lifts them
+            // when the player presses Use on that wall. The wall's own texture shows, nothing says "door",
+            // and it stays open, as most of Doom's do. Only a plain door opened by hand is built this way:
+            // one that needs a key or is worked from a switch keeps its panels, locks and triggers.
+            boolean secret = false, byHand = false;
+            for (DoomMap.Line l : map.lines) {
+                int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+                if ((a == s || b == s) && a >= 0 && b >= 0 && a != b && (l.flags & 32) != 0) secret = true;
+                if (b == s && in(MANUAL_PLAIN, l.special)) byHand = true;
+            }
+            secret &= byHand && map.sectors[s].tag == 0;
+            if (secret) {
+                String wallId = "secret-door-" + (++number);
+                for (int[] p : panels) {
+                    Tile t = ras.tiles[p[0] + p[1] * w];
+                    float open = Math.min(t.ceilHeight, t.floorHeight + DOOR_HEIGHT) - t.floorHeight;
+                    // Shut later (closeSecretDoors): until then the tile is open, as a door's is, so that
+                    // what the player can reach is worked out with the door openable.
+                    r.secretDoorTiles.add(p[0] + p[1] * w);
+                    com.interrupt.dungeoneer.entities.triggers.TriggeredElevator lift = new com.interrupt.dungeoneer.entities.triggers.TriggeredElevator();
+                    lift.id = wallId;
+                    lift.x = p[0] + 0.5f;
+                    lift.y = p[1] + 0.5f;
+                    lift.z = t.floorHeight + 0.5f;
+                    lift.collision.set(0.45f, 0.45f, 0.6f);
+                    lift.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.CEILING;
+                    lift.moveAmount = open;
+                    lift.moveSpeed = 0.35f;
+                    lift.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
+                    lift.triggerResets = false;
+                    level.entities.add(lift);
+
+                    // The Use trigger is a little bigger than the tile, so the crosshair finds it before the wall.
+                    com.interrupt.dungeoneer.entities.triggers.Trigger use = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                    use.x = p[0] + 0.5f;
+                    use.y = p[1] + 0.5f;
+                    use.z = t.floorHeight + 0.5f;
+                    use.collision.set(0.56f, 0.56f, 1.2f);
+                    use.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE;
+                    use.useVerb = "";
+                    use.triggersId = wallId;
+                    use.triggerResets = false;
+                    HubBuilder.makeUsable(use);
+                    level.entities.add(use);
+                    reserved[p[0] + p[1] * w] = true;
+                }
+                r.secretDoors++;
+                r.doors++;
+                continue;
+            }
+
             DoorSet set = new DoorSet();
             set.sector = s;
             set.acrossX = acrossX;
@@ -706,6 +758,15 @@ final class Fixtures {
             r.doors++;
         }
         return sets;
+    }
+
+    /** Shuts the secret doors' tiles, floor to floor: the last thing before the level's surfaces are textured. */
+    static void closeSecretDoors(Converter.Raster ras, Converter.Result r) {
+        for (int i : r.secretDoorTiles) {
+            Tile t = ras.tiles[i];
+            t.ceilHeight = t.floorHeight;
+            t.blockMotion = true;
+        }
     }
 
     static void addColumns(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,

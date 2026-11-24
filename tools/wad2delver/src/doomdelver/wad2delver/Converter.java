@@ -42,6 +42,8 @@ public final class Converter {
         public double openThreshold = 0.3;
         /** Place a static light every N tiles, coloured by the Doom sector's light level. 0 = no lights. */
         public int lightSpacing = 2;
+        /** How the level is lit: "pools", "sectors" or "even" (see addLights). */
+        public String lighting = "pools";
         /** Put a "BACK TO MAP SELECT" exit portal next to the player start. */
         public boolean returnPortal = true;
         /** Which Doom skill's things to place: 1 = easy (skills 1-2), 2 = medium (3), 3 = hard (4-5). */
@@ -94,9 +96,14 @@ public final class Converter {
         public int openTiles, diagonalTiles, slopedTiles, doorSectorsOpened, lights;
         /** How many of the lights blink, strobe, glow or flicker as their Doom sector does. */
         public int animatedLights;
+        /** Lights placed at a source: under a ceiling light, over a liquid, under the sky. */
+        public int sourceLights;
         public int teleporters, teleportTiles, lifts, liftTiles, exits;
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
         public int doors, doorPanels, doorsLeftOpen;
+        /** Doors Doom marks secret, built as a piece of wall that opens. */
+        public int secretDoors;
+        List<Integer> secretDoorTiles = new ArrayList<>();
         /** Doors that need a key, keys placed for them, doors that open from a switch or walk-over line, and their triggers. */
         public int lockedDoors, keysPlaced, remoteDoors, doorTriggers;
         /** Key doors left unlocked because their key couldn't be placed where the player can get it. */
@@ -410,6 +417,7 @@ public final class Converter {
             }
         }
         // Last, because it adds solid tiles (which other steps would take for open ones) and raises sky ceilings.
+        Fixtures.closeSecretDoors(ras, r);
         if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r);
         r.level = level;
         return r;
@@ -586,6 +594,7 @@ public final class Converter {
         boolean[] thin = o.thinGeometry ? thinSamples(samples, gw, gh, Math.max(1, (int) Math.floor(0.75 * n))) : new boolean[gw * gh];
         boolean[] frame = frames(map, floor, ceil);
         int[] allCounts = new int[map.sectors.length], rowThin = new int[n], colThin = new int[n];
+        int[] rowWall = new int[n], colWall = new int[n], rowFrame = new int[n], colFrame = new int[n];
 
         for (int ty = 0; ty < h; ty++) {
             for (int tx = 0; tx < w; tx++) {
@@ -594,6 +603,10 @@ public final class Converter {
                 Arrays.fill(allCounts, 0);
                 Arrays.fill(rowThin, 0);
                 Arrays.fill(colThin, 0);
+                Arrays.fill(rowWall, 0);
+                Arrays.fill(colWall, 0);
+                Arrays.fill(rowFrame, 0);
+                Arrays.fill(colFrame, 0);
                 int frameBest = -1, majority = -1;
                 for (int sx = 0; sx < n; sx++) {
                     for (int sy = 0; sy < n; sy++) {
@@ -610,11 +623,17 @@ public final class Converter {
                                 if (++counts[s] > (frameBest < 0 ? 0 : counts[frameBest])) frameBest = s;
                                 rowThin[sy]++;
                                 colThin[sx]++;
+                                rowFrame[sy]++;
+                                colFrame[sx]++;
                             }
-                        } else if (thin[at]) {
-                            thinSolid++;
-                            rowThin[sy]++;
-                            colThin[sx]++;
+                        } else {
+                            rowWall[sy]++;
+                            colWall[sx]++;
+                            if (thin[at]) {
+                                thinSolid++;
+                                rowThin[sy]++;
+                                colThin[sx]++;
+                            }
                         }
                     }
                 }
@@ -639,7 +658,13 @@ public final class Converter {
                 // Elsewhere it costs the player a tile to stand on, which the caller weighs (see convert).
                 if (diag == null && force == -1 && claimable != null && majority >= 0) {
                     boolean across = false;
-                    for (int k = 0; k < n; k++) across |= rowThin[k] == n || colThin[k] == n;
+                    // Right across: every sample of a row or column is thin wall, thin frame or wall of any
+                    // thickness, and at least one is thin. So the end of a window that meets a thick wall is
+                    // part of the band, and not a gap beside it.
+                    for (int k = 0; k < n; k++) {
+                        across |= rowThin[k] > 0 && rowWall[k] + rowFrame[k] == n;
+                        across |= colThin[k] > 0 && colWall[k] + colFrame[k] == n;
+                    }
                     int want = frameCount > 0 && frameCount >= thinSolid ? frameBest : -2;
                     boolean free = claimable[majority];
                     if (across && want != majority && (free || anywhere >= (want >= 0 ? 1 : 2))) {
@@ -1171,38 +1196,85 @@ public final class Converter {
     }
 
     /**
-     * Lights the level from Doom's sector light levels: a light on every {@code lightSpacing}th tile, as
-     * bright as the sector under it. The game adds lights up, and with this spacing and range about 1.7
-     * lights' worth reaches every point, so each is given 0.6 of its sector's brightness and the sum comes
-     * out near it. The short range keeps a bright room from lighting the dark one next door.
+     * Lights the level. {@code Options.lighting} picks how:
      *
-     * A sector whose light blinks, strobes, glows or flickers in Doom gets the game's animated light
-     * instead (a DynamicLight; these are worked out every frame, so only those sectors have them).
+     * "pools" (the default) is light with a source, as Delver's own levels have it, steered by Doom's
+     * sector light levels:
+     * - a dim warm fill, a light on every fourth tile at about half its sector's brightness, so a dark
+     *   sector is dark and a bright one brighter, but nothing is evenly lit;
+     * - a bright light under every ceiling that is a light in Doom (its flat is a light panel), so those
+     *   throw pools of light with shadow between them;
+     * - a glow in its own colour over liquids: green over slime, orange over lava, red over blood, blue
+     *   over water;
+     * - a cool light under open sky.
+     * "sectors" is Doom's light levels alone, a light on every second tile summing to its sector's
+     * brightness: faithful, and flat. "even" is that at full brightness everywhere.
+     *
+     * The game adds lights up, so each light gets a share of what its spot should receive (see the
+     * numbers below). A sector whose light blinks, strobes, glows or flickers in Doom gets the game's
+     * animated light for its fill (a DynamicLight; worked out every frame, so only those sectors have them).
      */
     private static void addLights(DoomMap map, Raster ras, Level level, Options o, Result r, int w, int h) {
         if (o.lightSpacing <= 0) return;
-        int sp = o.lightSpacing;
-        float range = sp * 1.2f, share = 0.6f;
+        boolean pools = "pools".equals(o.lighting), even = "even".equals(o.lighting);
+        // Fill: spacing and range, and the share each light gets. About 1.45 lights' worth reaches every
+        // point with pools' spacing of 4 and range of 4.5 tiles, and 1.7 with the others' 2 and 2.4.
+        int sp = pools ? Math.max(o.lightSpacing, 4) : o.lightSpacing;
+        float range = pools ? sp * 1.125f : sp * 1.2f;
+        float share = pools ? 0.55f / 1.45f : 0.6f;
         for (int ty = sp / 2; ty < h; ty += sp) {
             for (int tx = sp / 2; tx < w; tx += sp) {
                 Tile t = ras.tiles[tx + ty * w];
                 int s = ras.tileSector[tx + ty * w];
                 if (t == null || s < 0 || t.tileSpaceType != Tile.TileSpaceType.EMPTY) continue;
-                float k = brightness(map.sectors[s].light) * share;
+                float k = (even ? 1f : brightness(map.sectors[s].light)) * share;
                 if (k <= 0.02f) continue;
                 // Entity z is world height + 0.5 (the game places the player at floorHeight + 0.5).
                 float x = tx + 0.5f, y = ty + 0.5f, z = Math.min(t.floorHeight + 1.2f, t.ceilHeight + 0.4f);
+                float red = pools ? 1f : 0.85f, green = pools ? 0.9f : 0.8f, blue = pools ? 0.76f : 0.75f;
                 com.interrupt.dungeoneer.entities.DynamicLight.LightType effect = lightEffect(map.sectors[s].special);
                 if (effect != null) {
                     com.interrupt.dungeoneer.entities.DynamicLight d = new com.interrupt.dungeoneer.entities.DynamicLight(
-                            x, y, z, range, new com.badlogic.gdx.math.Vector3(0.85f * k, 0.8f * k, 0.75f * k));
+                            x, y, z, range, new com.badlogic.gdx.math.Vector3(red * k, green * k, blue * k));
                     d.lightType = effect;
                     level.entities.add(d);
                     r.animatedLights++;
                 } else {
-                    level.entities.add(HubBuilder.light(x, y, z, new Color(0.85f * k, 0.8f * k, 0.75f * k, 1f), range));
+                    level.entities.add(HubBuilder.light(x, y, z, new Color(red * k, green * k, blue * k, 1f), range));
                 }
                 r.lights++;
+            }
+        }
+        if (!pools) return;
+
+        // Sources: one per tile on a coarser grid of their own, each placed where its light comes from.
+        for (int ty = 0; ty < h; ty++) {
+            for (int tx = 0; tx < w; tx++) {
+                Tile t = ras.tiles[tx + ty * w];
+                int s = ras.tileSector[tx + ty * w];
+                if (t == null || s < 0 || t.blockMotion) continue;
+                DoomMap.Sector sec = map.sectors[s];
+                float x = tx + 0.5f, y = ty + 0.5f;
+                Textures.Liquid liquid = Textures.liquid(sec.floorFlat);
+                boolean sky = Textures.isSky(sec.ceilingFlat);
+                if (!sky && Textures.flat(sec.ceilingFlat, false) == Textures.LIGHT_PANEL && tx % 2 == 0 && ty % 2 == 0) {
+                    float k = 0.45f + 0.45f * brightness(sec.light);
+                    level.entities.add(HubBuilder.light(x, y, t.ceilHeight + 0.5f - 0.25f, new Color(k, 0.95f * k, 0.85f * k, 1f), 3.2f));
+                    r.lights++;
+                    r.sourceLights++;
+                } else if (liquid != Textures.Liquid.NONE && tx % 3 == 1 && ty % 3 == 1) {
+                    Color c = liquid == Textures.Liquid.SLIME ? new Color(0.16f, 0.5f, 0.1f, 1f)
+                            : liquid == Textures.Liquid.LAVA ? new Color(0.75f, 0.32f, 0.06f, 1f)
+                            : liquid == Textures.Liquid.BLOOD ? new Color(0.4f, 0.05f, 0.05f, 1f)
+                            : new Color(0.1f, 0.22f, 0.5f, 1f);
+                    level.entities.add(HubBuilder.light(x, y, t.floorHeight + 0.5f + 0.35f, c, 2.8f));
+                    r.lights++;
+                    r.sourceLights++;
+                } else if (sky && tx % 4 == 2 && ty % 4 == 2) {
+                    level.entities.add(HubBuilder.light(x, y, t.floorHeight + 0.5f + 2.2f, new Color(0.26f, 0.3f, 0.46f, 1f), 5f));
+                    r.lights++;
+                    r.sourceLights++;
+                }
             }
         }
     }
