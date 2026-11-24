@@ -27,14 +27,15 @@ The editor sets the item's description to "Initial Mod Upload". Everything else 
 ## On the item's Steam page
 
 1. **Visibility: Hidden or Friends-only** at first, so you can test it before anyone else sees it.
-2. **Description**: paste `workshop\description.txt`, and replace `WORKSHOP_ID` with the number in the page's address.
+2. **Description**: paste `workshop\description.txt`, which already has the item's id (3845461548) in it.
 3. **Add/Remove Required Items**: add Guns! (892124048) and Enemy Pack Mod (2806440139).
 4. Add a few screenshots: the gallery, a map, the importer window.
 
-## After the first upload
+## The Workshop item
 
-1. The editor wrote `dist\DoomDelver\modInfo.json`, which holds the Workshop id. Copy it to `mod\DoomDelver\modInfo.json` and commit it. Later uploads then update the same item; without it each upload would make a new one.
-2. Put the id into the importer's README (`mod\DoomDelver\importer\README.txt`) and anywhere else that shows `<id>`, commit, package and **Update Mod**.
+Doom Delver is item 3845461548: https://steamcommunity.com/sharedfiles/filedetails/?id=3845461548
+
+`mod\DoomDelver\modInfo.json` holds that id, so every upload from the packaged folder updates this item. Use **Update Mod** in the editor, never **Create New Mod**.
 
 ## Test it as a subscriber
 
@@ -42,7 +43,7 @@ Do this while the item is still hidden.
 
 1. Move your working link out of the way: rename `<Delver>\mods\DoomDelver` (the link, not the repository), so the game only sees the Workshop copy. Leave `mods\DoomDelver-MyMaps` where it is.
 2. Subscribe to your own item, start Delver, check all three mods are on in **Manage Mods**, and start a new game.
-3. Run `Import Maps.bat` from `steamapps\workshop\content\249630\<id>\importer` and import a map.
+3. Run `Import Maps.bat` from `steamapps\workshop\content\249630\3845461548\importer` and import a map.
 4. Check: the gallery, a bundled map, your imported map, and the way back.
 5. Put the link back when you are done.
 

@@ -24,7 +24,7 @@ Subscribe to both and switch them on in [b]Manage Mods[/b]:
 [h2]Importing your own maps[/h2]
 The importer comes with this mod and needs nothing else installed; it runs on Delver's own Java.
 [olist]
-[*]Open the mod's folder: [i]Steam\steamapps\workshop\content\249630\WORKSHOP_ID\importer[/i]
+[*]Open the mod's folder: [i]<Steam>\steamapps\workshop\content\249630\3845461548\importer[/i]. With Steam in its usual place you can instead press Windows+R and paste: [i]"%ProgramFiles(x86)%\Steam\steamapps\workshop\content\249630\3845461548\importer\Import Maps.bat"[/i]
 [*]Double-click [b]Import Maps.bat[/b]. The first time, say yes to the desktop shortcut and you won't need that folder again.
 [*]Drop a .wad file (or a .zip or .pk3 holding one) on the window and press [b]Import maps[/b].
 [*]Start a new game. Your maps hang east of where you start.

@@ -13,8 +13,10 @@ Using it
 --------
 1. Double-click "Import Maps.bat" in this folder. The first time, it offers to put a shortcut on
    your desktop and in the Start menu, so you never have to find this folder again.
-   (The Steam Workshop copy of this folder is in
-   <Steam>\steamapps\workshop\content9630\<Doom Delver's Workshop id>\importer.)
+   The Steam Workshop copy of this folder is
+   <Steam>\steamapps\workshop\content\249630\3845461548\importer
+   If Steam is installed in the usual place, press Windows+R and paste this line to start it:
+   "%ProgramFiles(x86)%\Steam\steamapps\workshop\content\249630\3845461548\importer\Import Maps.bat"
 2. Drop a .wad file on the window, or click "Choose a file...". A .zip or .pk3 with a WAD inside
    works too. The window lists the maps, draws the one you click from above, and shows the text
    file that came with it.
