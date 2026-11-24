@@ -41,7 +41,7 @@ public final class Converter {
         /** Fraction of a tile's samples that must be open for it to become an open tile. */
         public double openThreshold = 0.3;
         /** Place a static light every N tiles, coloured by the Doom sector's light level. 0 = no lights. */
-        public int lightSpacing = 3;
+        public int lightSpacing = 2;
         /** Put a "BACK TO MAP SELECT" exit portal next to the player start. */
         public boolean returnPortal = true;
         /** Which Doom skill's things to place: 1 = easy (skills 1-2), 2 = medium (3), 3 = hard (4-5). */
@@ -92,6 +92,8 @@ public final class Converter {
         /** Sector chosen for each tile, or -1 for solid. Indexed x + y * width. */
         public int[] tileSector;
         public int openTiles, diagonalTiles, slopedTiles, doorSectorsOpened, lights;
+        /** How many of the lights blink, strobe, glow or flicker as their Doom sector does. */
+        public int animatedLights;
         public int teleporters, teleportTiles, lifts, liftTiles, exits;
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
         public int doors, doorPanels, doorsLeftOpen;
@@ -1160,21 +1162,62 @@ public final class Converter {
         return c;
     }
 
+    /**
+     * How bright a Doom light level (0 to 255) is here, 0 to 1. Doom's levels are far from even steps: 128
+     * is a dark room and 192 an ordinary one, so the curve is steep.
+     */
+    static float brightness(int doomLight) {
+        return (float) Math.pow(Math.max(0, Math.min(255, doomLight)) / 255.0, 1.7);
+    }
+
+    /**
+     * Lights the level from Doom's sector light levels: a light on every {@code lightSpacing}th tile, as
+     * bright as the sector under it. The game adds lights up, and with this spacing and range about 1.7
+     * lights' worth reaches every point, so each is given 0.6 of its sector's brightness and the sum comes
+     * out near it. The short range keeps a bright room from lighting the dark one next door.
+     *
+     * A sector whose light blinks, strobes, glows or flickers in Doom gets the game's animated light
+     * instead (a DynamicLight; these are worked out every frame, so only those sectors have them).
+     */
     private static void addLights(DoomMap map, Raster ras, Level level, Options o, Result r, int w, int h) {
         if (o.lightSpacing <= 0) return;
         int sp = o.lightSpacing;
+        float range = sp * 1.2f, share = 0.6f;
         for (int ty = sp / 2; ty < h; ty += sp) {
             for (int tx = sp / 2; tx < w; tx += sp) {
                 Tile t = ras.tiles[tx + ty * w];
                 int s = ras.tileSector[tx + ty * w];
                 if (t == null || s < 0 || t.tileSpaceType != Tile.TileSpaceType.EMPTY) continue;
-                float k = Math.max(0f, Math.min(1f, (map.sectors[s].light - 64) / 191f));
-                if (k <= 0.05f) continue;
+                float k = brightness(map.sectors[s].light) * share;
+                if (k <= 0.02f) continue;
                 // Entity z is world height + 0.5 (the game places the player at floorHeight + 0.5).
-                level.entities.add(HubBuilder.light(tx + 0.5f, ty + 0.5f, Math.min(t.floorHeight + 1.2f, t.ceilHeight + 0.4f),
-                        new Color(0.85f * k, 0.8f * k, 0.75f * k, 1f), sp * 1.4f));
+                float x = tx + 0.5f, y = ty + 0.5f, z = Math.min(t.floorHeight + 1.2f, t.ceilHeight + 0.4f);
+                com.interrupt.dungeoneer.entities.DynamicLight.LightType effect = lightEffect(map.sectors[s].special);
+                if (effect != null) {
+                    com.interrupt.dungeoneer.entities.DynamicLight d = new com.interrupt.dungeoneer.entities.DynamicLight(
+                            x, y, z, range, new com.badlogic.gdx.math.Vector3(0.85f * k, 0.8f * k, 0.75f * k));
+                    d.lightType = effect;
+                    level.entities.add(d);
+                    r.animatedLights++;
+                } else {
+                    level.entities.add(HubBuilder.light(x, y, z, new Color(0.85f * k, 0.8f * k, 0.75f * k, 1f), range));
+                }
                 r.lights++;
             }
+        }
+    }
+
+    /**
+     * The game's animated light for a Doom sector special, or null: a random blink or flicker (1, 17) is a
+     * torch's flicker, a strobe (2, 3, 4, 12, 13) a fast pulse, and a glow (8) a slow one. Boom's
+     * generalised sector types carry the same numbers in their low five bits.
+     */
+    private static com.interrupt.dungeoneer.entities.DynamicLight.LightType lightEffect(int special) {
+        switch (special & 31) {
+            case 1: case 17: return com.interrupt.dungeoneer.entities.DynamicLight.LightType.torch;
+            case 2: case 3: case 4: case 12: case 13: return com.interrupt.dungeoneer.entities.DynamicLight.LightType.sin_fast;
+            case 8: return com.interrupt.dungeoneer.entities.DynamicLight.LightType.sin_slow;
+            default: return null;
         }
     }
 

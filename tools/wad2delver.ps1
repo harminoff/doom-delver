@@ -34,7 +34,7 @@ param(
     [int]$Units = 64,          # Doom map units per Delver tile
     [int]$Samples = 4,         # samples per tile edge
     [double]$Threshold = 0.3,  # open fraction needed for a tile to be open
-    [int]$Lights = 3,          # a light every N tiles (0 = none)
+    [int]$Lights = 2,          # a light every N tiles (0 = none)
     [ValidateSet('easy', 'medium', 'hard')][string]$Skill = 'medium', # which Doom skill's monsters and items
     [switch]$NoThings,         # no monsters or items
     [switch]$NoTextures,       # Delver's default textures everywhere

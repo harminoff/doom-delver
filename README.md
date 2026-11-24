@@ -146,13 +146,18 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
   - **Small platforms and pits:** a small sector standing inside one other sector (a pedestal, a pool) that won no tile takes the tile at its centre.
   - **Low platforms** a step high are no longer flattened: a tile is only made a ramp if its corners end up at different heights.
 - **Sky:** the game ignores a level file's skybox when the level is entered by a warp, so every converted map with sky also gets a `SkyboxArea` covering the level.
-- Doom's per-area brightness becomes a grid of static lights.
+- **Lighting** (`addLights` in `Converter.java`): a static light on every second tile (`-Lights`), as bright as the Doom sector under it.
+  - Doom's light levels aren't even steps (128 is a dark room, 192 an ordinary one), so brightness is the level over 255 to the power 1.7.
+  - The game adds lights up. With this spacing and a range of 2.4 tiles about 1.7 lights' worth reaches every point, so each light gets 0.6 of its sector's brightness. Before, lights three tiles apart with a longer range summed to about twice the intended brightness, which is why every room looked evenly bright.
+  - The short range keeps a bright room from lighting the dark one next door.
+  - A sector whose light blinks or flickers (specials 1, 17), strobes (2, 3, 4, 12, 13) or glows (8) gets the game's animated light instead: a torch's flicker, a fast pulse or a slow one. These are worked out every frame, so only those sectors have them.
 - The player start carries over.
 - The grid slides to line up with as many walls as possible.
 - Staircases whose steps are narrower than a tile become ramps (sloped tiles). Neighbouring ramps share corner heights, so they join without seams. A tile that touches a liquid is never a ramp: the step from a walkway down to a pool is a bank, and sloping it tilted the liquid's surface.
 
 **Textures** (table in `Textures.java`, placement in `Surfaces.java`):
 - Doom's texture and flat names only decide a material: metal panels, brick, rock, wood, grass, water and so on. Each material is drawn with one of Delver's own textures, so no Doom art is used. Textures that come inside a WAD aren't read; only the standard Doom names are recognised.
+- **Colour before family:** a few names are matched ahead of the general rules because their colour matters more than the family their first letters put them in. `BROWNGRN` is green stone, not brown; `TEKGREN` green panels; Doom's `METAL` walls and bronze are rusted brown metal; `GRAY` is stone; `COMPBLUE` and `LITEBLU` blue stone; `NUKE24` a slime fall. On floors, `FLOOR5` is brown where `FLOOR4` is grey, `FLAT14` is blue carpet, ceiling lights (`TLITE`) are a pale panel and `CEIL5` a dark one.
 - **Floors and ceilings** take their area's flats.
 - **Walls:** Delver draws each wall face with the texture of the tile behind it, set per face.
   - For each face, a short ray from the open tile crosses into the Doom map, and the first Doom wall it meets gives the name, as Doom shows it from that side. That's the middle texture of a solid wall, the lower texture of a step up, or the upper texture where the ceiling drops.

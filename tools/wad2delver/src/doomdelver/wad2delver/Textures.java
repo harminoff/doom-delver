@@ -46,9 +46,11 @@ final class Textures {
     static final Tex GREEN_STONE = new Tex("green stone", "sewer", 0);
     static final Tex VINES = new Tex("stone with vines", "sewer", 3);
     static final Tex MARBLE = new Tex("marble", "t1", 30);
-    static final Tex BRICK = new Tex("brick", "sewer", 13);
+    static final Tex BRICK = new Tex("brick", "dungeon", 8);
     static final Tex BIG_BRICK = new Tex("large brick", "dungeon", 15);
-    static final Tex BROWN = new Tex("brown stone", "dungeon", 8);
+    static final Tex BROWN = new Tex("brown stone", "sewer", 14);
+    static final Tex RUST = new Tex("rusted metal", "temple", 11);
+    static final Tex GREEN_PANEL = new Tex("green stone panels", "sewer", 1);
     static final Tex WOOD = new Tex("wood", "room", 8);
     static final Tex WOOD_PANEL = new Tex("wood panelling", "room", 12);
     static final Tex BOOKS = new Tex("bookshelves", "room", 0);
@@ -74,6 +76,9 @@ final class Textures {
     static final Tex ROCK_FLOOR = new Tex("grey rock", "cave", 0);
     static final Tex WOOD_FLOOR = new Tex("wood planks", "t1", 13);
     static final Tex CARPET = new Tex("carpet", "t1", 21);
+    static final Tex BLUE_CARPET = new Tex("blue carpet", "cold", 7);
+    static final Tex LIGHT_PANEL = new Tex("light panel", "cold", 13);
+    static final Tex DARK_CEILING = new Tex("dark panels", "temple", 8);
     static final Tex MARBLE_FLOOR = new Tex("marble", "t1", 30);
     static final Tex GRASS = new Tex("grass", "t1", 27);
     static final Tex CRATE_TOP = new Tex("crate tops", "room", 10);
@@ -142,6 +147,14 @@ final class Textures {
         flat("0TILE", TILE_FLOOR);
         flat("0STON|0CONC", STONE_FLOOR);
 
+        // Names whose colour matters more than the family their first letters put them in.
+        wall("BROWNGRN", GREEN_STONE);              // dark green-brown, not brown
+        wall("TEKGREN", GREEN_PANEL);               // green tech panels
+        wall("COMPBLUE|LITEBLU", BLUE_STONE);
+        wall("NUKE24", SLIMEFALL);                  // the glowing strip along a nukage bank
+        wall("METAL|BRONZE", RUST);                 // Doom's METAL walls are rust brown, as is bronze
+        wall("GRAY|ICKWALL", STONE);                // grey concrete
+        wall("TEKWALL", COMPUTER);                  // dark circuitry
         wall("WFALL", WATERFALL);
         wall("SFALL", SLIMEFALL);
         wall("BFALL", BLOODFALL);
@@ -155,9 +168,9 @@ final class Textures {
         wall("DOORTRAK|DOORSTOP", TRIM);
         wall("DOOR|BIGDOOR|SPCDOOR|EXITDOOR", DOOR);
         wall("COM|PLANET|SPACEW", COMPUTER);
-        wall("METAL$|SUPPORT|PIPE|LITE|STEP|PLAT|NUKEDGE|MIDGRATE|MIDBARS|EXIT|TEKLITE", TRIM);
+        wall("SUPPORT|PIPE|LITE|STEP|PLAT|NUKEDGE|MIDGRATE|MIDBARS|EXIT|TEKLITE", TRIM);
         wall(".*VINE", VINES);
-        wall("MET|SHAWN|SILVER|BRONZE|STAR|STRTN|TEK|GRAY|ICK", METAL);
+        wall("MET|SHAWN|SILVER|STAR|STRTN|TEK|ICK", METAL);
         wall("GST|GARG|LION|SATYR", GREEN_STONE);
         wall("MARB|DEM", MARBLE);
         wall("BIGBRIK", BIG_BRICK);
@@ -175,6 +188,10 @@ final class Textures {
         flat("GATE", GATE);
         flat("CRATOP", CRATE_TOP);
         flat("GRASS", GRASS);
+        flat("FLAT14$", BLUE_CARPET);
+        flat("FLOOR5", DIRT);                        // brown plates, where FLOOR4 is grey ones
+        flat("TLITE|GRNLITE|FLAT2$|FLAT17|FLAT22", LIGHT_PANEL); // lights set in a ceiling or floor
+        flat("CEIL5|CEIL1_1", DARK_CEILING);         // dark brown ceilings
         flat("FLAT5_[125]$", WOOD_FLOOR);
         flat("FLAT5_3$", CARPET);
         flat("FLOOR7_2$|DEM1", MARBLE_FLOOR);
@@ -182,9 +199,9 @@ final class Textures {
         flat("GRNROCK|MFLR8_3|SLIME13", ROCK_FLOOR);
         flat("FLOOR7_1$|FLOOR3_3$|FLAT10$|MFLR8_[24]$|FLAT5_6$|FLOOR6_2$", DIRT);
         flat("FLAT5_[478]$|MFLR8_1$|FLOOR6_1$", STONE_FLOOR);
-        flat("CEIL|TLITE|FLAT23|GRNLITE", TECH_CEILING);
-        flat("FLOOR4|FLOOR5|FLAT20|FLAT9$|FLAT4$|FLAT18|FLAT19|FLAT22|STEP|SFLR|PLAT|SLIME1[4-6]", METAL_FLOOR);
-        flat("FLOOR0|FLOOR1|FLAT1|FLAT2$|FLAT3$|FLAT8$|FLAT17|COMP|CONS", TILE_FLOOR);
+        flat("CEIL|FLAT23", TECH_CEILING);
+        flat("FLOOR4|FLAT20|FLAT9$|FLAT4$|FLAT18|FLAT19|STEP|SFLR|PLAT|SLIME1[4-6]", METAL_FLOOR);
+        flat("FLOOR0|FLOOR1|FLAT1|FLAT3$|FLAT8$|COMP|CONS", TILE_FLOOR);
     }
 
     /** True when the name matches no rule and gets the default. */

@@ -160,9 +160,9 @@ public final class Main {
     }
 
     private static void report(DoomMap map, Converter.Result r, File out, Level check) {
-        System.out.printf("%s%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights%n",
+        System.out.printf("%s%s: %d sectors, %d lines -> %d x %d tiles (%d open, %d diagonal, %d sloped), %d door(s) opened, %d lights (%d animated)%n",
                 map.name, map.format.equals("Doom") ? "" : " (" + map.format + " format)", map.sectors.length, map.lines.length, r.width, r.height, r.openTiles, r.diagonalTiles,
-                r.slopedTiles, r.doorSectorsOpened, r.lights);
+                r.slopedTiles, r.doorSectorsOpened, r.lights, r.animatedLights);
         System.out.printf("  mechanisms: %d teleporter(s) on %d tile(s), %d lift(s) on %d tile(s), %d exit(s)%n",
                 r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
         System.out.printf("  fixtures: %d door(s) as %d sliding panel(s), %d door(s) left open, %d column(s), %d column(s) in the way%n",
