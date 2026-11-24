@@ -774,18 +774,30 @@ final class Fixtures {
             lift.triggerResets = false;
             level.entities.add(lift);
 
-            // The Use trigger is a little bigger than the tile, so the crosshair finds it before the wall.
-            com.interrupt.dungeoneer.entities.triggers.Trigger use = new com.interrupt.dungeoneer.entities.triggers.Trigger();
-            use.x = p[0] + 0.5f;
-            use.y = p[1] + 0.5f;
-            use.z = t.floorHeight + 0.5f;
-            use.collision.set(0.56f, 0.56f, 1.2f);
-            use.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE;
-            use.useVerb = "";
-            use.triggersId = id;
-            use.triggerResets = false;
-            HubBuilder.makeUsable(use);
-            level.entities.add(use);
+            // Use triggers: a thin one on each face of the tile that looks into open space, just outside the
+            // tile. Not inside it: a moving ceiling takes whatever stands in its tile for something it is
+            // crushing and undoes its move, so a trigger in there would hold the wall shut for ever.
+            int h = ras.tiles.length / w;
+            int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (int[] d : sides) {
+                int nx = p[0] + d[0], ny = p[1] + d[1];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                Tile n = ras.tiles[nx + ny * w];
+                boolean doorToo = false;
+                for (int[] q : tiles) doorToo |= q[0] == nx && q[1] == ny;
+                if (n == null || n.blockMotion || doorToo) continue;
+                com.interrupt.dungeoneer.entities.triggers.Trigger use = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                use.x = p[0] + 0.5f + d[0] * 0.57f;
+                use.y = p[1] + 0.5f + d[1] * 0.57f;
+                use.z = t.floorHeight + 0.5f;
+                use.collision.set(d[0] != 0 ? 0.06f : 0.5f, d[1] != 0 ? 0.06f : 0.5f, 1.2f);
+                use.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE;
+                use.useVerb = "";
+                use.triggersId = id;
+                use.triggerResets = false;
+                HubBuilder.makeUsable(use);
+                level.entities.add(use);
+            }
             reserved[i] = true;
         }
     }
