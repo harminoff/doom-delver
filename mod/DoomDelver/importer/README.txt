@@ -49,7 +49,8 @@ are not, so keep the route through your map free of them.
   - doors: closed doors become doors that slide up when you press Use. A door that can't be fitted
     wall to wall on the tile grid, or isn't at 0 or 90 degrees, is left as an open gap;
   - columns thinner than a tile, as a column set piece;
-  - windows, thin walls and small platforms, each rounded to a whole tile;
+  - windows (sill, lintel and the pillars between them), thin walls and small platforms, each
+    rounded to a whole tile;
   - lifts (line specials 10, 21, 62, 88, 120-123);
   - teleporters (39 and 97, each with a teleport destination thing);
   - exits (11, 51, 52, 124).

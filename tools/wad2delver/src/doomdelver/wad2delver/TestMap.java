@@ -20,7 +20,8 @@ import java.util.Map;
  * the 64-unit grid, and an open-air room with a teleporter pad that sends the player to the octagon.
  *
  * South of the hall, behind a blue-key door, is an annex for the things a tile grid can't show: a column
- * thinner than a tile, a window (a sill too thin for a tile) onto a yard, an alcove behind an impassable
+ * thinner than a tile, a window (a sill too thin for a tile) onto a yard, two more windows in a thin wall
+ * that runs along the tile grid (east of the open-air room), an alcove behind an impassable
  * barred line, and a door to the yard that only a switch opens. Off on its own is a sealed closet whose
  * two imps have a teleport line to the octagon. The middle of the octagon is a crusher, started by
  * walking in from the stairs and stopped by a switch on the octagon's south wall, and the annex has a
@@ -103,10 +104,20 @@ public final class TestMap {
 
         // Open-air room with a teleporter pad.
         int roomD = sector(0, 128, 160, "GRASS1", "F_SKY1");
-        loop(roomD, 0, 768, 0, 1024, 256, 1024, 256, 768, 136, 768, 88, 768);
+        loop(roomD, 0, 768, 0, 1024, 256, 1024, 256, 960, 256, 896, 256, 832, 256, 768, 136, 768, 88, 768);
         loop(roomD, 160, 864, 224, 864, 224, 928, 160, 928);
         int pad = sector(0, 128, 200, "GATE1", "F_SKY1");
         loop(pad, 160, 864, 160, 928, 224, 928, 224, 864);
+
+        // A sealed room east of the open-air room, behind a wall half a tile thick that runs along the tile
+        // grid, so no tile has the wall across it. The wall has two windows (a sill and a lintel each) with
+        // a pillar between them: the wall, the pillar and both windows must each keep their tiles.
+        int roomE = sector(0, 128, 160, "FLOOR4_8", "CEIL3_5");
+        loop(roomE, 288, 768, 288, 832, 288, 896, 288, 960, 288, 1024, 480, 1024, 480, 768);
+        for (int y : new int[] {768, 896}) {
+            int pane = sector(24, 112, 160, "FLAT20", "FLAT20");
+            loop(pane, 256, y, 256, y + 64, 288, y + 64, 288, y);
+        }
 
         // Annex south of the hall, behind a blue-key door.
         int annex = sector(0, 128, 160, "FLOOR4_8", "CEIL3_5");

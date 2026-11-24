@@ -111,6 +111,8 @@ public final class Converter {
         public int columns, columnsInTheWay;
         /** Tiles made solid for a thin wall crossing them, window tiles opened in walls, and small platforms or pits kept. */
         public int thinWallTiles, windowTiles, islandTiles;
+        /** Tiles given to a thin frame sector (a window's sill and lintel, a beam) that a neighbouring room would have won. */
+        public int frameTiles;
         /** Thin walls were left out because keeping them cut off too much of the map. */
         public boolean thinWallsDropped;
         public List<String> floorChangesApplied = new ArrayList<>();
@@ -185,7 +187,7 @@ public final class Converter {
         Tile[] tiles;
         int[] tileSector;
         int openTiles, diagonalTiles, slopedTiles;
-        int thinWallTiles, windowTiles, islandTiles;
+        int thinWallTiles, windowTiles, islandTiles, frameTiles;
         boolean[] sectorSeen;
         int[] sectorTiles;
     }
@@ -282,6 +284,7 @@ public final class Converter {
         r.slopedTiles = ras.slopedTiles;
         r.thinWallTiles = ras.thinWallTiles;
         r.windowTiles = ras.windowTiles;
+        r.frameTiles = ras.frameTiles;
         r.islandTiles = ras.islandTiles;
         for (int s = 0; s < map.sectors.length; s++) {
             if (ras.sectorSeen[s] && ras.sectorTiles[s] == 0) r.lostSectors.add(s);
@@ -409,6 +412,57 @@ public final class Converter {
         return rasterize(map, g, floor, ceil, o, openFloor, o.thinGeometry);
     }
 
+    /**
+     * Which samples belong to something thin (see rasterize): {@code max} is the longest run that counts.
+     */
+    static boolean[] thinSamples(int[] samples, int gw, int gh, int max) {
+        boolean[] thin = new boolean[gw * gh];
+        for (int pass = 0; pass < 2; pass++) {
+            int lines = pass == 0 ? gh : gw, length = pass == 0 ? gw : gh, step = pass == 0 ? 1 : gw;
+            for (int line = 0; line < lines; line++) {
+                int base = pass == 0 ? line * gw : line;
+                int a = 0;
+                while (a < length) {
+                    int v = samples[base + a * step], b = a;
+                    while (b < length && samples[base + b * step] == v) b++;
+                    boolean bounded = a > 0 && b < length
+                            && (v >= 0 || (samples[base + (a - 1) * step] >= 0 && samples[base + b * step] >= 0));
+                    if (bounded && b - a <= max) for (int k = a; k < b; k++) thin[base + k * step] = true;
+                    a = b;
+                }
+            }
+        }
+        return thin;
+    }
+
+    /**
+     * Frame sectors: ones set into a wall between spaces, with a floor no lower and a ceiling no higher than
+     * any open neighbour's and at least one of the two different by 8 units or more. A window's sill and
+     * lintel, a beam across a doorway. A stair step is not one: it has a higher neighbour.
+     */
+    static boolean[] frames(DoomMap map, int[] floor, int[] ceil) {
+        int ns = map.sectors.length;
+        int[] highFloor = new int[ns], lowCeil = new int[ns];
+        Arrays.fill(highFloor, Integer.MIN_VALUE);
+        Arrays.fill(lowCeil, Integer.MAX_VALUE);
+        for (DoomMap.Line l : map.lines) {
+            int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+            if (a < 0 || b < 0 || a == b) continue;
+            for (int k = 0; k < 2; k++) {
+                int s = k == 0 ? a : b, other = k == 0 ? b : a;
+                if (ceil[other] <= floor[other]) continue;
+                highFloor[s] = Math.max(highFloor[s], floor[other]);
+                lowCeil[s] = Math.min(lowCeil[s], ceil[other]);
+            }
+        }
+        boolean[] frame = new boolean[ns];
+        for (int s = 0; s < ns; s++) {
+            frame[s] = highFloor[s] != Integer.MIN_VALUE && ceil[s] > floor[s] && floor[s] >= highFloor[s] && ceil[s] <= lowCeil[s]
+                    && (floor[s] - highFloor[s] >= 8 || lowCeil[s] - ceil[s] >= 8);
+        }
+        return frame;
+    }
+
     static Raster rasterize(DoomMap map, Grid g, int[] floor, int[] ceil, Options o, int[] openFloor, boolean thinWalls) {
         int u = g.u, n = g.n, w = g.w, h = g.h, minX = g.minX, maxY = g.maxY;
         double v = g.v;
@@ -441,6 +495,9 @@ public final class Converter {
         int[] counts = new int[map.sectors.length];
         // Lift sectors: tile -> sample count, so lifts too thin for a tile of their own can claim one.
         Map<Integer, Map<Integer, Integer>> liftSamples = new java.util.HashMap<>();
+        // Every sample of the map first: the open sector there, or -1 for solid.
+        int gw = w * n, gh = h * n;
+        int[] samples = new int[gw * gh];
         for (int ty = 0; ty < h; ty++) {
             double[][] rowCross = new double[n][];
             int[][] rowLines = new int[n][];
@@ -449,19 +506,39 @@ public final class Converter {
                 scanline(map, py, sy, rowCross, rowLines);
             }
             for (int tx = 0; tx < w; tx++) {
-                int open = 0;
                 for (int sx = 0; sx < n; sx++) {
                     double px = minX + (tx - 1) * (double) u + (sx + 0.5) * u / n + 0.0131;
                     for (int sy = 0; sy < n; sy++) {
                         int s = sectorAt(map, px, 0, rowCross[sy], rowLines[sy], maxY - (ty - 1) * (double) u - (sy + 0.5) * u / n - 0.0173);
-                        if (s >= 0 && ceil[s] > Math.min(floor[s], openFloor[s])) {
-                            grid[sx][sy] = s;
+                        samples[tx * n + sx + (ty * n + sy) * gw] = s >= 0 && ceil[s] > Math.min(floor[s], openFloor[s]) ? s : -1;
+                    }
+                }
+            }
+        }
+        // Thin things, which a tile's majority would lose: a sample is thin when the run of its own kind
+        // through it, across or down, is no longer than three quarters of a tile and ends on both sides
+        // inside the map (for solid: with open space on both sides, so a wall between two spaces).
+        boolean[] thin = o.thinGeometry ? thinSamples(samples, gw, gh, Math.max(1, (int) Math.floor(0.75 * n))) : new boolean[gw * gh];
+        boolean[] frame = frames(map, floor, ceil);
+
+        for (int ty = 0; ty < h; ty++) {
+            for (int tx = 0; tx < w; tx++) {
+                int open = 0, thinSolid = 0;
+                Arrays.fill(counts, 0);
+                int frameBest = -1;
+                for (int sx = 0; sx < n; sx++) {
+                    for (int sy = 0; sy < n; sy++) {
+                        int at = tx * n + sx + (ty * n + sy) * gw;
+                        int s = samples[at];
+                        grid[sx][sy] = s;
+                        if (s >= 0) {
                             ras.sectorSeen[s] = true;
                             open++;
                             if (openFloor[s] < floor[s]) liftSamples.computeIfAbsent(s, k -> new java.util.HashMap<>()).merge(tx + ty * w, 1, Integer::sum);
                             if (barrier[s]) barrierSamples.computeIfAbsent(s, k -> new java.util.HashMap<>()).merge(tx + ty * w, 1, Integer::sum);
-                        } else {
-                            grid[sx][sy] = -1;
+                            if (thin[at] && frame[s] && ++counts[s] > (frameBest < 0 ? 0 : counts[frameBest])) frameBest = s;
+                        } else if (thin[at]) {
+                            thinSolid++;
                         }
                     }
                 }
@@ -469,14 +546,29 @@ public final class Converter {
 
                 double frac = open / (double) (n * n);
                 Tile.TileSpaceType diag = frac <= 0.8 ? diagonal(grid, n) : null;
-                if (diag == null && frac < o.openThreshold) continue;
+                // A thin wall, or a thin frame in one (a window's sill and lintel, a beam across a doorway),
+                // that covers two fifths of the tile takes it, though a neighbouring room covers more: the
+                // frame's sector if that is the larger part, else solid wall. A wall that happens to run
+                // along tile edges, with no tile it crosses, would otherwise vanish, and its windows with it.
+                int frameCount = frameBest < 0 ? 0 : counts[frameBest];
+                int force = -1; // -1 no, -2 solid, else the frame sector
+                if (diag == null && (thinWalls ? thinSolid : 0) + frameCount >= 0.4 * n * n) {
+                    force = frameCount > 0 && (!thinWalls || frameCount >= thinSolid) ? frameBest : -2;
+                } else if (diag == null && frameCount >= 0.4 * n * n) {
+                    force = frameBest;
+                }
+                if (force == -2) {
+                    ras.thinWallTiles++;
+                    continue;
+                }
+                if (diag == null && force < 0 && frac < o.openThreshold) continue;
                 // A wall thinner than a tile that crosses this one from edge to edge: in Delver that is a solid tile.
-                if (thinWalls && diag == null && crossed(grid, n)) {
+                if (thinWalls && diag == null && force < 0 && crossed(grid, n)) {
                     ras.thinWallTiles++;
                     continue;
                 }
 
-                // The tile takes the most common open sector among its samples.
+                // The tile takes the most common open sector among its samples, or the frame that claimed it.
                 Arrays.fill(counts, 0);
                 int best = -1;
                 for (int sx = 0; sx < n; sx++) {
@@ -484,6 +576,10 @@ public final class Converter {
                         int s = grid[sx][sy];
                         if (s >= 0 && ++counts[s] > (best < 0 ? 0 : counts[best])) best = s;
                     }
+                }
+                if (force >= 0) {
+                    best = force;
+                    ras.frameTiles++;
                 }
 
                 // Tiles covering a staircase can become ramps: the distinct floor heights of the tile's open
