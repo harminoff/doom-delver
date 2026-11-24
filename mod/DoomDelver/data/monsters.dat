@@ -93,7 +93,7 @@
                     "actions": {
                         "168": [
                             {
-                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                                "class": "com.interrupt.dungeoneer.gfx.animation.SpellCastAction"
                             }
                         ]
                     }
@@ -459,7 +459,7 @@
                     "actions": {
                         "87": [
                             {
-                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                                "class": "com.interrupt.dungeoneer.gfx.animation.SpellCastAction"
                             }
                         ]
                     }
@@ -556,8 +556,7 @@
                     "actions": {
                         "8": [
                             {
-                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction",
-                                "knockback": 0.15
+                                "class": "com.interrupt.dungeoneer.gfx.animation.SpellCastAction"
                             }
                         ]
                     }
@@ -983,8 +982,7 @@
                     "actions": {
                         "38": [
                             {
-                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction",
-                                "knockback": 0.1
+                                "class": "com.interrupt.dungeoneer.gfx.animation.SpellCastAction"
                             }
                         ]
                     }
@@ -1086,7 +1084,7 @@
                     "actions": {
                         "7": [
                             {
-                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                                "class": "com.interrupt.dungeoneer.gfx.animation.SpellCastAction"
                             }
                         ]
                     }
@@ -1191,7 +1189,7 @@
                     "actions": {
                         "39": [
                             {
-                                "class": "com.interrupt.dungeoneer.gfx.animation.DamageAction"
+                                "class": "com.interrupt.dungeoneer.gfx.animation.SpellCastAction"
                             }
                         ]
                     }
