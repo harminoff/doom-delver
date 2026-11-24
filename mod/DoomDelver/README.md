@@ -13,17 +13,17 @@ Don't use it with:
 - **Delver +**, which replaces the starting kit and brings back the tutorial.
 
 Playing:
-- A new game starts in the map selector, and its menu opens by itself: click a map to play it. To bring the menu back, press Use (E or the right mouse button) on the map board.
-- Each map has a "BACK TO MAP SELECT" portal next to its start.
+- A new game starts in the map selector, a gallery with a framed picture of each map: walk into a picture to play its map.
+- Each map has a "BACK TO MAP SELECT" portal next to its start, which brings you back in front of its picture.
 - You start with a pistol and bullets as well as Delver's usual kit. Shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon, with ammo for each, are found in the maps.
-- **Your own maps:** run `importer/Import Maps.bat` to add maps from any Doom WAD you own (your own maps, community-made ones, or a Doom game's own) to a MY MAPS board in the map selector. See `importer/README.txt`.
+- **Your own maps:** run `importer/Import Maps.bat` to add maps from any Doom WAD you own (your own maps, community-made ones, or a Doom game's own). They hang in the gallery east of where you start. See `importer/README.txt`.
 - The maps are dressed with Delver set pieces where the original had decorations: braziers, columns, trees, rocks and bones.
 - Walls, floors and ceilings use Delver textures matched to the original's materials: metal, brick, rock, wood, grass and so on. Outdoor areas have a sky.
 - Nukage, slime and blood are wadeable liquids. Where the original map made them hurt, they hurt here too. Lava always burns, as in Delver.
 
 Files:
 - `levels/`: the converted maps and the map selector.
-- `data/map-select.json`: the map selector's menu (an Ink story for Delver's dialogue window).
+- `textures/gallery-*.png`: the pictures in the map selector, one per map.
 - `data/dungeons.dat`: the level list.
 - `data/monsters.dat`: the mod's monsters, which are Delver monsters with retuned stats.
 - `data/entities.dat`: the guns and ammo.

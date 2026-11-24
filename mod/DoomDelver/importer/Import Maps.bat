@@ -6,8 +6,9 @@ set "HERE=%~dp0"
 set "GAME="
 
 rem This folder is <Delver>\mods\DoomDelver\importer, or the Steam Workshop copy:
-rem <Steam>\steamapps\workshop\content\249630\<id>\importer
-for %%G in ("%HERE%..\..\.." "%HERE%..\..\..\..\common\Delver") do (
+rem <Steam>\steamapps\workshop\content\249630\<id>\importer, five folders below the steamapps
+rem folder of whichever Steam library Delver is installed in.
+for %%G in ("%HERE%..\..\.." "%HERE%..\..\..\..\..\common\Delver") do (
   if not defined GAME if exist "%%~fG\delver.jar" set "GAME=%%~fG"
 )
 rem Otherwise ask Steam where it lives.

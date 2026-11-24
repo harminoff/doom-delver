@@ -55,32 +55,32 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - `-NoDungeons` skips this step.
 - A map that fails to convert, such as one in an unsupported format, is reported and the rest still convert.
 
-**In-game map selector:** after converting, the tool rebuilds a hub level and makes it the first entry in `dungeons.dat`, so a new game starts there. The hub is `levels/map-select.bin` with its menu in `data/map-select.json`, both built by `HubBuilder.java` and `MenuStory.java`.
-- **The menu** is Delver's own dialogue window (`TriggeredDialogue`), which needs no code mod, so it works from the Workshop. It shows "MAP SELECT" and one clickable line per level in `dungeons.dat`, plus Close. Longer lists are split into pages of eight with "More maps" and "Back".
-- **The story file:** the window runs an Ink story. `MenuStory` writes it as compiled Ink JSON (format 20, the version of the Ink runtime in `delver.jar`).
-- **How a choice works:** each map choice calls the game's `fireTrigger` with the id of a hidden `TriggeredWarp` in the hub. The game is paused while the window is open, and triggers act on the next level tick, so the warp starts as soon as the window closes. After clicking a map, click through "Entering <map>..." to close the window.
-- **The room:** a small lit room, with braziers either side of a map board.
-  - **On arrival** you stand on a lit pad, and the menu opens by itself.
-  - **When the menu closes**, any way at all, a `TriggeredTeleportPlayer` moves you off the pad to stand facing the board, so it doesn't reopen at once. Use on the board (**E** or the right mouse button) opens it again.
-- **Getting back:** each converted map has a "BACK TO MAP SELECT" portal next to its start. It's an exit warp that returns to the hub and puts you back on the pad (warp marker `hub-arrival`), so the menu opens again after about a second.
-- **Rebuilding:** after editing `dungeons.dat` by hand, run `.\tools\wad2delver.ps1 -HubOnly`.
-- **My Maps slots:** the hub also reserves 30 hidden warps to `levels/mymaps-01.bin` … `-30.bin`, and a placeholder for a MY MAPS board on the west wall. Players fill them with the importer (below).
+**In-game map selector:** after converting, the tool rebuilds a hub level and makes it the first entry in `dungeons.dat`, so a new game starts there. The hub is `levels/map-select.bin`, built by `HubBuilder.java` and `Gallery.java`. It is a gallery: one framed picture per map, and walking into a picture enters its map. Nothing opens by itself. (It used to be a pop-up menu in Delver's dialogue window, which opened on arrival and again whenever the player stepped back on its pad.)
+- **The hall** runs west to east, three tiles wide, with pictures on both long walls, one to every two tiles. The player starts in the middle, facing east.
+  - West of the start hang this mod's maps, in `dungeons.dat` order, the first nearest the start.
+  - East of it are 30 spots for the player's own maps (My Maps, below), slot 1 nearest the start. An empty spot is bare wall.
+  - Signs at the start say which way is which, and a sign on the south wall explains how to add maps (press Use on it).
+- **A picture** is the game's own painting mesh (`meshes/painting_1.obj`), which shows the right three quarters of its texture on the canvas and takes its frame's colours from the left quarter. `Gallery.writePicture` writes one texture per map, `textures/gallery-<level>.png`: a wooden strip, and the level from above with north at the top, floors shaded by height, the start in green and the ways out in orange. The map's name is on a sign under it.
+- **Entering:** a thin touch box against the wall in front of the picture is a `TriggeredWarp`. The player has to walk right up to the wall to touch it.
+- **Getting back:** each converted map has a "BACK TO MAP SELECT" portal next to its start. It's an exit warp that returns to the hub, to a marker a tile and a half in front of the map's own picture (`frame-<level>`), facing the hall. Maps converted before the gallery come back to the start (`hub-arrival`).
+- **Rebuilding:** after editing `dungeons.dat` by hand, run `.\tools\wad2delver.ps1 -HubOnly`. It also writes the pictures.
+- **My Maps slots:** for each of the 30 spots the hub has a prefab placeholder on the wall, the marker in front of it, and a hidden warp to `levels/mymaps-01.bin` … `-30.bin` in a closed passage (for exits that lead on to a next map). Players fill them with the importer (below).
 - **Turning parts off:** `-NoHub` skips the hub, and `-NoReturn` leaves out the return portals.
-- **Checked offline, not in game:** `-Check` plays the menu in the game's own Ink runtime, following every choice and page, and confirms each trigger it fires exists in the hub. The window's look, the pop-up on the pad and the step-back haven't been seen in game yet. Choices respond to mouse clicks; keyboard or gamepad selection isn't confirmed.
+- **Checked offline, not in game:** which way each painting faces was worked out with the game's own drawing maths, and `-Check` loads the hub and confirms every picture's level exists. How the hall, the pictures and the signs look, and walking into a picture, haven't been seen in game yet.
 
 **Players' own maps: the importer and My Maps.** `mod/DoomDelver/importer/` ships with the mod.
 - **Running it:** players double-click `Import Maps.bat`. It finds Delver (next to the mod folder, via the Workshop folder, or Steam's registry path) and runs `DoomDelverImporter.jar` on Delver's own Java with `delver.jar` on the class path, so players install nothing.
 - **What it does:** it imports maps from any WAD the player owns (a game's own IWAD, a community PWAD, or their own maps), and levels made in DelvEdit, into a separate local mod, `<Delver>\mods\DoomDelver-MyMaps`.
   - The Workshop copy of Doom Delver is managed by Steam and loads after local mods, so player maps can't live in it.
-  - The My Maps mod only uses file names Doom Delver never ships: `levels/mymaps-NN.bin`, `data/mymaps.json` (its menu) and `data/mymaps-list.json`.
-  - Its `data/entities.dat` defines the MY MAPS board, which fills the hub's placeholder (entity data merges across mods, whatever the load order).
-  - Each menu choice fires one of the hub's slot warps. Logic in `MyMaps.java`; window in `Importer.java`.
+  - The My Maps mod only uses file names Doom Delver never ships: `levels/mymaps-NN.bin`, `textures/gallery-mymaps-NN.png` (each map's picture) and `data/mymaps-list.json`.
+  - Its `data/entities.dat` defines a framed picture for each slot it has filled (`Doom Delver My Maps/Frame NN`: the painting, its name and the way in), which fills the hub's placeholder for that slot (entity data merges across mods, whatever the load order).
+  - A My Maps folder made for the old menu is brought up to date the next time the importer opens it: every map gets its picture and frame, and its return portals are pointed at that picture. Logic in `MyMaps.java`; window in `Importer.java`.
 - **Player guide:** `importer/README.txt` explains how to use the importer and how to make maps that convert well.
 - **Building:** `.\tools\build-importer.ps1` builds the jar. The jar is committed, so the mod folder, and its Workshop upload, always include a working importer.
   - Rebuild it after changing the converter. The jar carries a fingerprint of the source it was built from, and `-Check` fails while that doesn't match the current source.
   - The build is repeatable: unchanged source gives a byte-identical jar, so rebuilding adds no noise to git.
-- **Scripted use:** the same logic runs from the command line, as `doomdelver.wad2delver.MyMaps --dir DIR --wad FILE` (also `--delver-level`, `--remove`, `--list`).
-- **Checking:** `.\tools\wad2delver.ps1 -Check -With <My Maps folder>` checks a My Maps mod together with this one. It confirms that the board resolves, that every menu choice fires a hub slot, and that every slot level loads with its spawns resolving.
+- **Scripted use:** the same logic runs from the command line, as `doomdelver.wad2delver.MyMaps --dir DIR --wad FILE` (also `--delver-level`, `--remove`, `--list`, `--refresh`).
+- **Checking:** `.\tools\wad2delver.ps1 -Check -With <My Maps folder>` checks a My Maps mod together with this one. It confirms that every slot with a level has a framed picture whose texture exists and which loads that level, that every slot level loads with its spawns resolving, and that its ways back arrive at a marker the hub has.
 - **Windows only** for now: there's no launcher for the Mac or Linux versions of Delver.
 
 **Rules.** The converter and the importer accept any WAD, IWAD or PWAD; players may import the maps of any WAD they own for their own use. Publishing is different: maps converted from a commercial game's IWAD are never committed here or shipped with the mod, and before publishing a map converted from a PWAD, check the author's reuse terms in the text file that comes with the WAD, and give credit. Converted levels use Delver's art, plus the mod's own original liquid textures.
@@ -301,7 +301,7 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 
 **Scale:** 64 Doom units per tile (`-Units`). Delver's player is 0.65 units tall against Doom's 56, so maps feel about 1.35× larger. The player can step up 0.35 units, so heights are squeezed slightly (about 71 Doom units per tile) to make Doom's 24-unit steps climbable; taller steps block movement. Detail narrower than about a third of a tile is lost, and walls at angles other than 0°, 45° and 90° become staircases.
 
-**Testing in game:** `mod/DoomDelver/data/dungeons.dat` replaces Delver's whole dungeon: a new game starts in the map selector, whose menu lists the converted community maps (credits in `mod/DoomDelver/CREDITS.md`). The mod's `player.dat` also changes the starting kit for every new game, and makes the player faster with a slower, deeper head bob, to suit maps built for a fast player. Turn the mod off in **Manage Mods** to play normal Delver. The required Workshop mods (Guns!, Enemy Pack Mod) must be on.
+**Testing in game:** `mod/DoomDelver/data/dungeons.dat` replaces Delver's whole dungeon: a new game starts in the map selector, whose gallery shows the converted community maps (credits in `mod/DoomDelver/CREDITS.md`). The mod's `player.dat` also changes the starting kit for every new game, and makes the player faster with a slower, deeper head bob, to suit maps built for a fast player. Turn the mod off in **Manage Mods** to play normal Delver. The required Workshop mods (Guns!, Enemy Pack Mod) must be on.
 
 Start a **new game** after reconverting or changing the mod's data. A save keeps its own copy of each level it has visited, and the starting kit is only handed out at the start.
 

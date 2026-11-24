@@ -245,54 +245,54 @@ public final class ModCheck {
     }
 
     /**
-     * A player's My Maps mod (see MyMaps): its MY MAPS board must resolve to a usable menu trigger, every choice
-     * in its menu must fire one of the hub's warps, and every level those warps load must be in the mod, load
-     * with the game's loader and have spawns that resolve.
+     * A player's My Maps mod (see MyMaps). For every slot whose level it has, it must define that slot's framed
+     * picture: a group with a painting whose texture is in the mod, and a way in that loads the slot's level.
+     * The level must load with the game's loader, have spawns that resolve, and send the player back to a
+     * marker the hub has. A frame for a slot with no level is a way into nothing.
      */
     static int checkMyMaps(File dir, java.util.Set<String> hubIds, java.util.Map<String, String> hubWarps, GameDataSet data) {
-        int failures = 0;
+        int failures = 0, maps = 0;
         System.out.println("My Maps mod " + dir + ":");
-        com.interrupt.dungeoneer.entities.Entity board = data.entities.getEntityTemplate(HubBuilder.MY_MAPS_CATEGORY, HubBuilder.MY_MAPS_BOARD);
-        com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue menu = null;
-        if (board instanceof com.interrupt.dungeoneer.entities.Group) {
-            for (com.interrupt.dungeoneer.entities.Entity e : ((com.interrupt.dungeoneer.entities.Group) board).entities) {
-                if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue) menu = (com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue) e;
-            }
-        }
-        if (menu == null) {
-            System.out.println("   no MY MAPS board (a group with a dialogue trigger) in its data/entities.dat");
-            return 1;
-        }
-        if (menu.triggerType == com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE && !menu.isSolid) {
-            System.out.println("   the MY MAPS board is not solid, so the player can't select it");
-            failures++;
-        }
-        File story = new File(dir, "data/" + menu.messageFile);
-        if (!story.exists()) {
-            System.out.println("   menu story missing: " + story);
-            return failures + 1;
-        }
-        java.util.Set<String> fired = new java.util.TreeSet<>();
-        int[] counts = new int[2];
-        try {
-            explore(new String(java.nio.file.Files.readAllBytes(story.toPath()), java.nio.charset.StandardCharsets.UTF_8),
-                    null, fired, new java.util.HashSet<>(), counts, 0);
-        } catch (Exception ex) {
-            System.out.println("   menu story failed in the game's Ink runtime: " + ex);
-            return failures + 1;
-        }
-        System.out.printf("   menu data/%s: %d page(s), %d choice(s), %d map(s)%n", menu.messageFile, counts[0], counts[1], fired.size());
-        for (String id : fired) {
-            if (!hubIds.contains(id)) {
-                System.out.println("   menu fires an id the hub doesn't have: " + id);
-                failures++;
-                continue;
-            }
-            File level = new File(dir, hubWarps.get(id));
+        for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS; n++) {
+            String levelFile = HubBuilder.slotFile(n);
+            File level = new File(dir, levelFile);
+            com.interrupt.dungeoneer.entities.Entity frame = data.entities.getEntityTemplate(HubBuilder.MY_MAPS_CATEGORY, Gallery.slotEntity(n));
             if (!level.exists()) {
-                System.out.println("   " + id + " loads " + hubWarps.get(id) + ", which is not in this mod");
-                failures++;
+                if (frame != null) {
+                    System.out.println("   slot " + n + " has a picture but no level: walking into it would load nothing");
+                    failures++;
+                }
                 continue;
+            }
+            maps++;
+            com.interrupt.dungeoneer.entities.triggers.TriggeredWarp enter = null;
+            com.interrupt.dungeoneer.entities.Model painting = null;
+            if (frame instanceof com.interrupt.dungeoneer.entities.Group) {
+                for (com.interrupt.dungeoneer.entities.Entity e : ((com.interrupt.dungeoneer.entities.Group) frame).entities) {
+                    if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) enter = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
+                    if (e instanceof com.interrupt.dungeoneer.entities.Model) painting = (com.interrupt.dungeoneer.entities.Model) e;
+                }
+            }
+            if (enter == null || painting == null) {
+                System.out.println("   slot " + n + " has a level but no framed picture in data/entities.dat, so it can't be entered");
+                failures++;
+            } else {
+                if (!levelFile.equals(enter.levelToLoad)) {
+                    System.out.println("   slot " + n + "'s picture loads " + enter.levelToLoad + ", not " + levelFile);
+                    failures++;
+                }
+                if (enter.triggerType != com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED) {
+                    System.out.println("   slot " + n + "'s picture can't be walked into");
+                    failures++;
+                }
+                if (painting.textureFile == null || !new File(dir, painting.textureFile).exists()) {
+                    System.out.println("   slot " + n + "'s picture file is missing: " + painting.textureFile);
+                    failures++;
+                }
+            }
+            if (!levelFile.equals(hubWarps.get(HubBuilder.slotTrigger(n)))) {
+                System.out.println("   the hub has no warp for slot " + n);
+                failures++;
             }
             int errorsBefore = Offline.errors;
             Level loaded = LevelDump.load(level);
@@ -300,16 +300,24 @@ public final class ModCheck {
                 System.out.println("   " + level.getName() + ": the game's loader reported errors");
                 failures++;
             }
-            int returns = 0;
+            int returns = 0, lost = 0;
             for (com.interrupt.dungeoneer.entities.Entity e : loaded.entities) {
-                if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp
-                        && ((com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e).isExit) returns++;
+                if (!(e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp)) continue;
+                com.interrupt.dungeoneer.entities.triggers.TriggeredWarp w = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
+                if (!w.isExit) continue;
+                returns++;
+                if (w.toWarpMarkerId != null && !hubIds.contains(w.toWarpMarkerId)) lost++;
             }
             System.out.printf("   %s: %d x %d, %d entities, %d way(s) back to the map selector%n",
                     level.getName(), loaded.width, loaded.height, loaded.entities.size, returns);
+            if (lost > 0) {
+                System.out.println("   " + lost + " of them arrive at a marker the hub doesn't have");
+                failures++;
+            }
             failures += data.checkSpawns(loaded);
             failures += data.checkTextures(loaded);
         }
+        System.out.println("   " + maps + " map(s), each with a framed picture unless listed");
         return failures;
     }
 
@@ -703,13 +711,15 @@ public final class ModCheck {
         }
 
         /** A prefab name may list several names separated by commas (one is picked at random); check them all. */
+        int emptySlots;
+
         private int checkPrefab(String category, String names, int depth) {
             int failures = 0;
             for (String raw : names.split(",")) {
                 String name = raw.trim();
                 com.interrupt.dungeoneer.entities.Entity t = entities.getEntityTemplate(category, name);
                 if (t == null && category.equals(HubBuilder.MY_MAPS_CATEGORY)) {
-                    System.out.println("   MY MAPS board: none installed (it appears when a player's My Maps mod defines it)");
+                    emptySlots++;
                 } else if (t == null) {
                     System.out.println("   prefab not found in entities.dat: " + category + "/" + name);
                     failures++;

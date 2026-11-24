@@ -18,8 +18,8 @@ Using it
    that came with it.
 3. Choose a Doom skill (it decides which monsters and items appear) and click
    "Import selected maps".
-4. Start a NEW game in Delver. In the map selector, press Use on the MY MAPS board (west wall)
-   to pick one of your maps.
+4. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
+   of where you start. Walk into a picture to play its map.
 
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.

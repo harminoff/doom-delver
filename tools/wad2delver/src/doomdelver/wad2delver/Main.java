@@ -29,7 +29,7 @@ public final class Main {
         if (args.length >= 1 && args[0].equals("--hub-only")) {
             File mod = new File(args.length >= 3 && args[1].equals("--mod") ? args[2] : "mod/DoomDelver");
             int doors = HubBuilder.rebuild(mod);
-            System.out.println("Map selector rebuilt: " + new File(mod, HubBuilder.HUB_FILE) + " with " + doors + " map(s) in its menu (data/" + HubBuilder.MENU_FILE + ")");
+            System.out.println("Map selector rebuilt: " + new File(mod, HubBuilder.HUB_FILE) + " with " + doors + " map(s) in its gallery");
             return;
         }
         if (args.length < 1) {
@@ -103,6 +103,7 @@ public final class Main {
                 Converter.Result r = Converter.convert(map, options);
 
                 String fileName = wadBase + "-" + slug(mapName) + ".bin";
+                Gallery.pointReturnsAt(r.level, Gallery.frameMarker(fileName)); // back in front of its own picture
                 File out = new File(levelsDir, fileName);
                 KryoSerializer.saveLevel(new FileHandle(out), r.level);
                 int errorsBefore = Offline.errors;
@@ -148,7 +149,7 @@ public final class Main {
             System.out.println();
             if (buildHub) {
                 int doors = HubBuilder.rebuild(modDir);
-                System.out.println("Map selector rebuilt with " + doors + " map(s) in its menu: " + new File(modDir, HubBuilder.HUB_FILE));
+                System.out.println("Map selector rebuilt with " + doors + " map(s) in its gallery: " + new File(modDir, HubBuilder.HUB_FILE));
             }
             System.out.println("dungeons.dat now lists " + new DungeonList(new File(modDir, "data/dungeons.dat")).size() + " level(s)");
         }

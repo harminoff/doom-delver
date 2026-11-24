@@ -9,8 +9,6 @@ import com.interrupt.dungeoneer.entities.Prefab;
 import com.interrupt.dungeoneer.entities.Text;
 import com.interrupt.dungeoneer.entities.WarpMarker;
 import com.interrupt.dungeoneer.entities.triggers.Trigger;
-import com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue;
-import com.interrupt.dungeoneer.entities.triggers.TriggeredTeleportPlayer;
 import com.interrupt.dungeoneer.entities.triggers.TriggeredWarp;
 import com.interrupt.dungeoneer.game.Level;
 import com.interrupt.dungeoneer.generator.GenInfo;
@@ -20,28 +18,29 @@ import com.interrupt.dungeoneer.tiles.TileMaterials;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds the map selector: a small room where a menu (Delver's dialogue window, see {@link MenuStory})
- * lists every level in dungeons.dat. The hub is saved as levels/map-select.bin with its menu in
- * data/map-select.json, and made the first entry of dungeons.dat, so a new game starts in it.
+ * Builds the map selector: a gallery with one framed picture per map (see {@link Gallery}). Walking into a
+ * picture enters its map. The hub is saved as levels/map-select.bin and made the first entry of
+ * dungeons.dat, so a new game starts in it. Nothing opens by itself: there is no menu.
  *
- * Room (tile y grows southward): open tiles x 1..5, y 1..4. The map board is on the north wall at x 3;
- * the arrival pad is tile (3, 3).
- * - Standing on the pad opens the menu (a touch trigger that re-arms after a second).
- * - Whenever the menu closes, the player is moved off the pad to stand facing the board, so it doesn't
- *   reopen straight away. Use on the board opens it again.
- * - Choosing a map fires a hidden TriggeredWarp ({@link MenuStory#mapTrigger}) when the window closes.
- * - Return portals in converted maps put the player back on the pad ({@link #ARRIVAL_MARKER}), so the
- *   menu opens again on return.
+ * The hall runs west to east (tile y grows southward), three tiles wide, with pictures on its north and
+ * south walls, one to every two tiles of wall:
+ * - west of the start, Doom Delver's own maps, in dungeons.dat order, the first nearest the start;
+ * - east of it, the player's own maps: {@link #MY_MAPS_SLOTS} spots that a My Maps mod fills (see
+ *   {@link MyMaps}), slot 1 nearest the start. A spot nobody filled is bare wall.
+ * The player starts in the middle, facing east, toward their own maps.
  *
- * A closed passage south of the room (y 7, one tile per My Maps slot) is where an exit that leads to a
- * next map arrives: standing there fires that slot's warp at once, so the player goes from map to map with
- * the hub only passed through. Each map is still entered from the hub, so its return portal comes back here.
+ * Each map's return portals bring the player back to a marker in front of its picture
+ * ({@link Gallery#frameMarker}), facing the hall. Maps converted before the gallery come back to the start
+ * ({@link #ARRIVAL_MARKER}).
+ *
+ * A closed passage south of the hall (one tile per My Maps slot) is where an exit that leads to a next map
+ * arrives: standing there fires that slot's warp at once, so the player goes from map to map with the hub
+ * only passed through.
  *
  * Text signs read correctly from the side given by their rotation: 0 = from the south,
  * 90 = from the east, 180 = from the north, 270 = from the west.
@@ -49,24 +48,23 @@ import java.util.List;
 public final class HubBuilder {
     public static final String HUB_FILE = "levels/map-select.bin";
     public static final String HUB_NAME = "Map Select";
-    /** The menu story, relative to the mod's data folder (TriggeredDialogue reads data/ + messageFile). */
-    public static final String MENU_FILE = "map-select.json";
-    /** Warp marker on the arrival pad; return portals in converted maps send the player here. */
+    /** The old menu's story file: no longer written, and removed when the hub is rebuilt. */
+    private static final String OLD_MENU_FILE = "map-select.json";
+    /** Warp marker at the start. Maps converted before the gallery send the player back here. */
     public static final String ARRIVAL_MARKER = "hub-arrival";
-    private static final String BOARD_MARKER = "hub-board";
-    private static final String STEP_BACK = "hub-step-back";
 
     /**
      * My Maps: room for players' own imports, kept in a separate local mod (see {@link MyMaps}) so the Workshop
-     * copy of this mod stays untouched. The hub reserves {@link #MY_MAPS_SLOTS} hidden warps to fixed file names
-     * this mod never ships, and a prefab placeholder for the "MY MAPS" board. The board's entity is defined
-     * only by a My Maps mod (entity data merges across mods), so without one nothing appears.
+     * copy of this mod stays untouched. The hub reserves {@link #MY_MAPS_SLOTS} spots on its walls, each a prefab
+     * placeholder, and a hidden warp per slot to a fixed file name this mod never ships. A slot's prefab is
+     * defined only by a My Maps mod (entity data merges across mods), so without one nothing appears.
      */
     public static final int MY_MAPS_SLOTS = 30;
     public static final String MY_MAPS_CATEGORY = "Doom Delver My Maps";
-    public static final String MY_MAPS_BOARD = "Board";
-    /** Row of the closed passage that leads on to the slots. */
-    private static final int PASSAGE_Y = 7;
+    /** Rows of the hall, and the row of the closed passage that leads on to the slots. */
+    private static final int HALL_TOP = 2, HALL_BOTTOM = 4, PASSAGE_Y = 7;
+    /** How much wall one picture gets, in tiles. */
+    private static final int BAY = 2;
 
     /** Trigger id of My Maps slot n (1-based). Not inside a prefab, so the id stays exactly this. */
     public static String slotTrigger(int n) {
@@ -90,34 +88,58 @@ public final class HubBuilder {
         Offline.init(); // Trigger's constructor needs the game's string table (see Offline)
     }
 
-    /** Rebuilds the hub and its menu from the mod's dungeons.dat and saves all three. Returns the number of maps. */
+    /**
+     * Rebuilds the hub from the mod's dungeons.dat and saves it, with a picture for each of the mod's maps.
+     * Returns the number of maps.
+     */
     public static int rebuild(File modDir) throws IOException {
         DungeonList dungeons = new DungeonList(new File(modDir, "data/dungeons.dat"));
         List<DungeonList.Entry> maps = new ArrayList<>();
         for (DungeonList.Entry e : dungeons.entries()) {
             if (!e.levelFileName.equalsIgnoreCase(HUB_FILE)) maps.add(e);
         }
+        for (DungeonList.Entry m : maps) {
+            Level level = LevelDump.load(new File(modDir, m.levelFileName));
+            if (level == null) throw new IOException("the game could not read " + m.levelFileName);
+            Gallery.writePicture(level, new File(modDir, Gallery.pictureFile(m.levelFileName)));
+        }
 
         Level hub = build(maps);
         File out = new File(modDir, HUB_FILE);
         out.getAbsoluteFile().getParentFile().mkdirs();
         KryoSerializer.saveLevel(new FileHandle(out), hub);
-        File menu = new File(modDir, "data/" + MENU_FILE);
-        menu.getAbsoluteFile().getParentFile().mkdirs();
-        Files.write(menu.toPath(), MenuStory.build(maps).getBytes(StandardCharsets.UTF_8));
+        Files.deleteIfExists(new File(modDir, "data/" + OLD_MENU_FILE).toPath());
 
         dungeons.ensureFirst(HUB_NAME, HUB_FILE);
         dungeons.save();
         return maps.size();
     }
 
+    /** Tile x of the first column of the middle of the hall, where the player starts: three columns wide. */
+    private static int middle(int mapCount) {
+        return 1 + BAY * ((mapCount + 1) / 2);
+    }
+
+    /** Where picture i of the mod's own maps hangs: {x, north wall?}. They run west from the middle. */
+    private static float[] ownSpot(int i, int mapCount) {
+        return new float[] {middle(mapCount) - BAY * (i / 2) - BAY / 2f, i % 2 == 0 ? 1 : 0};
+    }
+
+    /** Where My Maps slot n hangs: {x, north wall?}. They run east from the middle. */
+    private static float[] slotSpot(int n, int mapCount) {
+        return new float[] {middle(mapCount) + 3 + BAY * ((n - 1) / 2) + BAY / 2f, Gallery.slotOnNorthWall(n) ? 1 : 0};
+    }
+
     static Level build(List<DungeonList.Entry> maps) {
-        int w = MY_MAPS_SLOTS + 2, h = 9;
+        int mid = middle(maps.size());
+        int east = mid + 3 + BAY * ((MY_MAPS_SLOTS + 1) / 2); // first column past the hall
+        int w = Math.max(east, MY_MAPS_SLOTS + 1) + 1, h = PASSAGE_Y + 2;
         Tile[] tiles = new Tile[w * h];
-        for (int y = 1; y <= 4; y++) {
-            for (int x = 1; x <= 5; x++) tiles[x + y * w] = open(-0.5f, 1.0f);
+        for (int y = HALL_TOP; y <= HALL_BOTTOM; y++) {
+            for (int x = 1; x < east; x++) tiles[x + y * w] = open(Gallery.FLOOR, Gallery.CEIL);
         }
-        for (int n = 1; n <= MY_MAPS_SLOTS; n++) tiles[n + PASSAGE_Y * w] = open(-0.5f, 1.0f);
+        for (int n = 1; n <= MY_MAPS_SLOTS; n++) tiles[n + PASSAGE_Y * w] = open(Gallery.FLOOR, Gallery.CEIL);
+        float northWall = HALL_TOP, southWall = HALL_BOTTOM + 1, centreY = (HALL_TOP + HALL_BOTTOM + 1) / 2f;
 
         Level level = new Level();
         level.width = w;
@@ -129,62 +151,41 @@ public final class HubBuilder {
         level.static_entities = new Array<>();
         level.editorMarkers = new Array<>();
 
-        // Start on the pad, facing the board (north).
-        EditorMarker start = new EditorMarker(GenInfo.Markers.playerStart, 3, 3);
-        start.rot = 0;
+        // Start in the middle, facing east, toward the player's own maps.
+        EditorMarker start = new EditorMarker(GenInfo.Markers.playerStart, mid + 1, (HALL_TOP + HALL_BOTTOM) / 2);
+        start.rot = 90;
         level.editorMarkers.add(start);
-        level.entities.add(marker(ARRIVAL_MARKER, 3.5f, 3.5f));
-        level.entities.add(marker(BOARD_MARKER, 3.5f, 2.1f));
+        level.entities.add(marker(ARRIVAL_MARKER, mid + 1.5f, centreY, 0));
 
-        // The menu opens on the pad...
-        TriggeredDialogue pad = menu();
-        pad.x = 3.5f;
-        pad.y = 3.5f;
-        pad.z = 0.3f;
-        pad.collision.set(0.25f, 0.25f, 1.5f);
-        pad.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
-        pad.isSolid = false;
-        pad.triggerResets = true;
-        pad.triggerResetTime = 60; // a second; the step-back below moves the player off first
-        pad.triggerDelay = 30;     // half a second after arriving, so the game has finished starting up
-        level.entities.add(pad);
-        level.entities.add(light(3.5f, 3.5f, 0.3f, new Color(1f, 0.75f, 0.3f, 1f), 1.2f)); // marks the pad
+        // Which way is which.
+        level.entities.add(sign("< DOOM DELVER MAPS          YOUR MAPS >", mid + 1.5f, northWall + 0.04f, Gallery.z(1.55f), 0, Color.WHITE, 0.6f));
+        level.entities.add(sign("WALK INTO A PICTURE\\nTO PLAY ITS MAP", mid + 1.5f, northWall + 0.04f, Gallery.z(1.05f), 0,
+                new Color(1f, 0.85f, 0.5f, 1f), 0.55f));
+        // How to get maps of your own, for a player who has none yet. It stays: the hub can't tell.
+        level.entities.add(sign("ADD YOUR OWN DOOM MAPS\\nPress Use", mid + 1.5f, southWall - 0.04f, Gallery.z(1.2f), 180,
+                new Color(0.55f, 0.85f, 1f, 1f), 0.55f));
+        Trigger help = new Trigger();
+        help.x = mid + 1.5f;
+        help.y = southWall - 0.3f;
+        help.z = Gallery.z(0f);
+        help.collision.set(0.6f, 0.3f, 1.6f);
+        help.triggerType = Trigger.TriggerType.USE;
+        help.useVerb = "READ";
+        help.message = "Any Doom WAD you own can be added here.\nClose Delver, open the Doom Delver mod's folder and run\n"
+                + "\"Import Maps.bat\" in its \"importer\" folder.\nIts README says where the folder is.";
+        help.messageTime = 12f;
+        help.messageSize = 1f;
+        help.triggerResets = true;
+        help.triggerResetTime = 60;
+        makeUsable(help);
+        level.entities.add(help);
 
-        // ...and from the board, with Use.
-        TriggeredDialogue board = menu();
-        board.x = 3.5f;
-        board.y = 1.3f;
-        board.z = 0f;
-        board.collision.set(0.4f, 0.3f, 1.2f);
-        board.triggerType = Trigger.TriggerType.USE;
-        board.useVerb = "CHOOSE A MAP";
-        makeUsable(board);
-        level.entities.add(board);
-        level.entities.add(sign("MAP SELECT\\nPress Use", 3.5f, 1.06f, 1.0f, 0, Color.WHITE, 0.9f));
-
-        // When the menu closes, stand the player in front of the board, off the pad.
-        TriggeredTeleportPlayer stepBack = new TriggeredTeleportPlayer();
-        stepBack.id = STEP_BACK;
-        stepBack.toWarpMarkerId = BOARD_MARKER;
-        stepBack.x = 1.5f;
-        stepBack.y = 4.5f;
-        stepBack.z = 0f;
-        stepBack.triggerType = Trigger.TriggerType.USE; // never used directly: not solid, so it can't be picked
-        stepBack.isSolid = false;
-        stepBack.triggerResets = true;
-        stepBack.triggerResetTime = 0;
-        level.entities.add(stepBack);
-
-        // One hidden warp per map, fired by the menu.
+        // Doom Delver's own maps: a picture each, and a marker in front of it for coming back.
         for (int i = 0; i < maps.size(); i++) {
             DungeonList.Entry m = maps.get(i);
+            float[] at = ownSpot(i, maps.size());
+            boolean north = at[1] > 0;
             TriggeredWarp warp = new TriggeredWarp();
-            warp.id = MenuStory.mapTrigger(i);
-            warp.x = 5.5f;
-            warp.y = 4.5f;
-            warp.z = 0f;
-            warp.triggerType = Trigger.TriggerType.USE; // fired by id only: not solid, so it can't be picked
-            warp.isSolid = false;
             warp.levelToLoad = m.levelFileName;
             warp.levelName = m.levelName;
             warp.levelTheme = m.theme;
@@ -192,17 +193,26 @@ public final class HubBuilder {
             warp.fogEnd = m.fogEnd;
             warp.fogColor = new Color(m.fogR, m.fogG, m.fogB, 1f);
             warp.spawnMonsters = false;
-            level.entities.add(warp);
+            Gallery.hang(level, at[0], north ? northWall : southWall, north, Gallery.pictureFile(m.levelFileName), m.levelName, warp);
+            level.entities.add(marker(Gallery.frameMarker(m.levelFileName), at[0], north ? northWall + Gallery.BACK : southWall - Gallery.BACK,
+                    north ? 270 : 90));
         }
 
-        // My Maps: one hidden warp per slot, and the board's placeholder on the west wall (filled in by a My Maps mod).
+        // My Maps: a placeholder per slot for its picture (filled in by a My Maps mod), the marker in front
+        // of it, and a hidden warp for exits that lead on to that slot.
         for (int n = 1; n <= MY_MAPS_SLOTS; n++) {
+            float[] at = slotSpot(n, maps.size());
+            boolean north = at[1] > 0;
+            level.entities.add(prefab(MY_MAPS_CATEGORY, Gallery.slotEntity(n), at[0], north ? northWall : southWall));
+            level.entities.add(marker(Gallery.frameMarker(slotFile(n)), at[0], north ? northWall + Gallery.BACK : southWall - Gallery.BACK,
+                    north ? 270 : 90));
+
             TriggeredWarp warp = new TriggeredWarp();
             warp.id = slotTrigger(n);
-            warp.x = 5.5f;
-            warp.y = 4.5f;
-            warp.z = 0f;
-            warp.triggerType = Trigger.TriggerType.USE; // fired by id only
+            warp.x = n + 0.5f;
+            warp.y = PASSAGE_Y + 0.5f;
+            warp.z = Gallery.z(0f) + 2f;
+            warp.triggerType = Trigger.TriggerType.USE; // fired by id only: not solid, so it can't be picked
             warp.isSolid = false;
             warp.levelToLoad = slotFile(n);
             warp.levelName = "My map " + n;
@@ -213,15 +223,14 @@ public final class HubBuilder {
             warp.spawnMonsters = false;
             level.entities.add(warp);
         }
-        level.entities.add(prefab(MY_MAPS_CATEGORY, MY_MAPS_BOARD, 1.35f, 2.7f));
 
         // The way on to each slot, for exits that lead to a next map.
         for (int n = 1; n <= MY_MAPS_SLOTS; n++) {
-            level.entities.add(marker(slotMarker(n), n + 0.5f, PASSAGE_Y + 0.5f));
+            level.entities.add(marker(slotMarker(n), n + 0.5f, PASSAGE_Y + 0.5f, 90));
             Trigger on = new Trigger();
             on.x = n + 0.5f;
             on.y = PASSAGE_Y + 0.5f;
-            on.z = 0.3f;
+            on.z = Gallery.z(0.3f);
             on.collision.set(0.25f, 0.25f, 1.5f);
             on.triggerType = Trigger.TriggerType.PLAYER_TOUCHED;
             on.isSolid = false;
@@ -232,10 +241,12 @@ public final class HubBuilder {
             level.entities.add(on);
         }
 
-        // Set dressing: lit braziers either side of the board, and an overhead light.
-        level.entities.add(prefab("Generator", "Temple Brazier", 1.6f, 1.6f));
-        level.entities.add(prefab("Generator", "Temple Brazier", 5.4f, 1.6f));
-        level.entities.add(light(3.5f, 2.5f, 0.9f, new Color(0.7f, 0.7f, 0.75f, 1f), 4f));
+        // Light down the middle of the hall, and braziers where the player starts.
+        for (int x = 2; x < east; x += 3) {
+            level.entities.add(light(x + 0.5f, centreY, Gallery.z(1.9f), new Color(0.8f, 0.76f, 0.7f, 1f), 4.5f));
+        }
+        level.entities.add(prefab("Generator", "Temple Brazier", mid + 0.3f, HALL_TOP + 0.3f));
+        level.entities.add(prefab("Generator", "Temple Brazier", mid + 2.7f, HALL_TOP + 0.3f));
         return level;
     }
 
@@ -243,25 +254,18 @@ public final class HubBuilder {
         Prefab p = new Prefab(category, name);
         p.x = x;
         p.y = y;
-        p.z = 0f; // floor -0.5, plus 0.5
+        p.z = Gallery.z(0f);
         return p;
     }
 
-    private static TriggeredDialogue menu() {
-        TriggeredDialogue d = new TriggeredDialogue();
-        d.messageFile = MENU_FILE;
-        d.triggerIdAfter = STEP_BACK;
-        d.pausesGame = true;
-        return d;
-    }
-
-    private static WarpMarker marker(String id, float x, float y) {
+    /** A place to arrive, facing a Doom-style angle: 0 east, 90 north, 180 west, 270 south. */
+    private static WarpMarker marker(String id, float x, float y, int doomAngle) {
         WarpMarker m = new WarpMarker();
         m.id = id;
         m.x = x;
         m.y = y;
-        m.z = 0f; // floor -0.5, plus 0.5
-        m.rotation.z = 90; // Doom-style angle: the player faces north, toward the board
+        m.z = Gallery.z(0f);
+        m.rotation.z = doomAngle;
         return m;
     }
 
