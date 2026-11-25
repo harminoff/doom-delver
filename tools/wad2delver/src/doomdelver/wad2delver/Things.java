@@ -210,6 +210,71 @@ final class Things {
         return TABLE.get(type);
     }
 
+    /** Doom's boss monsters, which stay themselves in a roguelike map. */
+    private static final Set<Integer> BOSSES = new HashSet<>(java.util.Arrays.asList(16, 7));
+    /** Doom's weakest monsters, its heaviest, and (everything else) the ones between. */
+    private static final Set<Integer> WEAK = new HashSet<>(java.util.Arrays.asList(3004, 9, 3001, 3006, 84));
+    private static final Set<Integer> HEAVY = new HashSet<>(java.util.Arrays.asList(3003, 69, 67, 71, 64, 66));
+    /** Ammo for the pistol the player starts with: kept, since it is the one gun a roguelike map is sure to have. */
+    private static final Set<Integer> BULLETS = new HashSet<>(java.util.Arrays.asList(2007, 2048));
+
+    /**
+     * What a thing becomes in a roguelike map, or null if it stays as {@link Mapping#make} has it.
+     *
+     * A monster becomes a spawner for a random monster of one of Delver's own dungeon themes: the easy
+     * dungeon's for Doom's weak monsters, the caves' or sewers' for the middle ones, the undead for the
+     * heavy ones, so a map keeps its shape of difficulty. Weapons become a random Delver weapon or wand;
+     * ammo other than bullets, health, armor and power-ups become random loot of a fitting kind. The game
+     * rolls the monster or item itself, each time the level is first entered. Keys, bullets, the small
+     * bonuses, barrels and decorations are left alone.
+     */
+    static Entity roguelike(Mapping m, java.util.Random roll, float x, float y, float z) {
+        Entity e;
+        switch (m.kind) {
+            case MONSTER: {
+                if (BOSSES.contains(m.type)) return null;
+                MonsterSpawner s = new MonsterSpawner();
+                s.monsterTheme = WEAK.contains(m.type) ? "DUNGEON" : HEAVY.contains(m.type) ? "UNDEAD" : roll.nextBoolean() ? "CAVE" : "SEWER";
+                s.monsterName = ""; // the game then picks any monster of the theme
+                s.placeOnFloor = true;
+                s.spawnRadius = 0.2f;
+                e = s;
+                break;
+            }
+            case WEAPON:
+                e = loot(roll, ItemSpawner.ItemType.melee, ItemSpawner.ItemType.melee, ItemSpawner.ItemType.ranged, ItemSpawner.ItemType.wands);
+                break;
+            case AMMO:
+                if (BULLETS.contains(m.type)) return null;
+                e = loot(roll, ItemSpawner.ItemType.potions, ItemSpawner.ItemType.food, ItemSpawner.ItemType.scrolls, ItemSpawner.ItemType.junk);
+                break;
+            case HEALTH:
+                if (m.type == 2014) return null;
+                e = loot(roll, ItemSpawner.ItemType.food, ItemSpawner.ItemType.food, ItemSpawner.ItemType.potions);
+                break;
+            case ARMOR:
+                if (m.type == 2015) return null;
+                e = loot(roll, ItemSpawner.ItemType.armor);
+                break;
+            case POWERUP:
+                e = loot(roll, ItemSpawner.ItemType.potions, ItemSpawner.ItemType.scrolls, ItemSpawner.ItemType.wands);
+                break;
+            default:
+                return null;
+        }
+        e.x = x;
+        e.y = y;
+        e.z = z;
+        return e;
+    }
+
+    private static ItemSpawner loot(java.util.Random roll, ItemSpawner.ItemType... kinds) {
+        ItemSpawner s = new ItemSpawner();
+        s.itemType = kinds[roll.nextInt(kinds.length)];
+        s.itemName = null;
+        return s;
+    }
+
     static Iterable<Mapping> all() {
         return TABLE.values();
     }

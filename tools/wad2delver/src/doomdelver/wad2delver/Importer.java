@@ -65,6 +65,14 @@ public final class Importer {
     private final JLabel picture = new JLabel("", SwingConstants.CENTER);
     private final JCheckBox things = new JCheckBox("Monsters, items and set pieces", true);
     private final JButton importButton = new Flat("Import maps", true);
+    /** How maps are lit, as the player reads it and as {@link Converter.Options#lighting} names it. */
+    private static final String[][] LIGHTING = {
+            {"Moody: pools of light and shadow", "pools"},
+            {"Doom: each room as bright as in Doom", "sectors"},
+            {"Bright: everything fully lit", "even"}};
+    private final javax.swing.JComboBox<String> lighting = new javax.swing.JComboBox<>();
+    private final JCheckBox sounds = new JCheckBox("Doom sounds from a WAD you own");
+    private final JLabel soundsNote = new JLabel(" ");
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
     private final JList<MyMaps.Slot> slotList = new JList<>(slotModel);
     private final JLabel slotLabel = new JLabel();
@@ -377,10 +385,66 @@ public final class Importer {
         things.setFont(font(Font.PLAIN, 12.5f));
         things.setFocusPainted(false);
         options.add(things);
-        JLabel skills = new JLabel("All three difficulties are imported; you pick one in game.");
+        JLabel skills = new JLabel("Each map comes at three difficulties and as a roguelike; you pick in game.");
         skills.setFont(font(Font.PLAIN, 12.5f));
         skills.setForeground(DIM);
         options.add(skills);
+
+        // Settings that shape how a map is converted. They are remembered, and apply to maps imported from now on.
+        JPanel settings = clear(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        JLabel lightLabel = new JLabel("Lighting");
+        lightLabel.setFont(font(Font.PLAIN, 12.5f));
+        lightLabel.setForeground(TEXT);
+        settings.add(lightLabel);
+        for (String[] l : LIGHTING) lighting.addItem(l[0]);
+        String savedLight = prefs.get("lighting", "pools");
+        for (int i = 0; i < LIGHTING.length; i++) if (LIGHTING[i][1].equals(savedLight)) lighting.setSelectedIndex(i);
+        lighting.setFont(font(Font.PLAIN, 12.5f));
+        lighting.setFocusable(false);
+        // A plain look that takes the window's colours; the system's own stays white.
+        lighting.setUI(new javax.swing.plaf.basic.BasicComboBoxUI() {
+            @Override
+            protected JButton createArrowButton() {
+                JButton b = new javax.swing.plaf.basic.BasicArrowButton(SwingConstants.SOUTH, FIELD, FIELD, TEXT, FIELD);
+                b.setBorder(BorderFactory.createEmptyBorder());
+                return b;
+            }
+
+            @Override
+            public void paintCurrentValueBackground(java.awt.Graphics g, java.awt.Rectangle bounds, boolean hasFocus) {
+                g.setColor(FIELD);
+                g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+            }
+        });
+        lighting.setBackground(FIELD);
+        lighting.setForeground(TEXT);
+        lighting.setBorder(BorderFactory.createLineBorder(new Color(0x3a3f4a)));
+        lighting.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override
+            public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                JLabel l = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focus);
+                l.setBackground(selected && index >= 0 ? new Color(0x3a3f4a) : FIELD);
+                l.setForeground(TEXT);
+                l.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+                return l;
+            }
+        });
+        lighting.addActionListener(e -> {
+            prefs.put("lighting", LIGHTING[Math.max(0, lighting.getSelectedIndex())][1]);
+            settingChanged();
+        });
+        settings.add(lighting);
+        sounds.setOpaque(false);
+        sounds.setForeground(TEXT);
+        sounds.setFont(font(Font.PLAIN, 12.5f));
+        sounds.setFocusPainted(false);
+        sounds.setSelected(prefs.getBoolean("sounds", false) && myMaps.soundCount() > 0);
+        sounds.addActionListener(e -> soundsToggled());
+        settings.add(sounds);
+        soundsNote.setFont(font(Font.PLAIN, 12.5f));
+        soundsNote.setForeground(DIM);
+        settings.add(soundsNote);
+        showSoundCount();
 
         // 4. What's in My Maps.
         slotList.setVisibleRowCount(5);
@@ -445,10 +509,13 @@ public final class Importer {
         middle.setLayout(new BoxLayout(middle, BoxLayout.Y_AXIS));
         wadSplit.setAlignmentX(0f);
         options.setAlignmentX(0f);
+        settings.setAlignmentX(0f);
         mine.setAlignmentX(0f);
         middle.add(wadSplit);
         middle.add(Box.createVerticalStrut(12));
         middle.add(options);
+        middle.add(Box.createVerticalStrut(10));
+        middle.add(settings);
         middle.add(Box.createVerticalStrut(12));
         middle.add(mine);
 
@@ -457,8 +524,8 @@ public final class Importer {
         root.add(south, BorderLayout.SOUTH);
         frame.setContentPane(root);
         frame.getContentPane().setBackground(BACK);
-        frame.setSize(new Dimension(1000, 900));
-        frame.setMinimumSize(new Dimension(900, 820));
+        frame.setSize(new Dimension(1000, 940));
+        frame.setMinimumSize(new Dimension(900, 860));
         frame.setLocationRelativeTo(null);
 
         // Files dropped anywhere on the window.
@@ -506,8 +573,7 @@ public final class Importer {
             openFile(usable.get(0));
             return;
         }
-        Converter.Options o = new Converter.Options();
-        o.things = things.isSelected();
+        Converter.Options o = options();
         runInBackground("Importing every map of " + usable.size() + " files...", usable.size(), () -> {
             int done = 0;
             StringBuilder all = new StringBuilder();
@@ -632,8 +698,7 @@ public final class Importer {
             say("Select at least one map.");
             return;
         }
-        Converter.Options o = new Converter.Options();
-        o.things = things.isSelected();
+        Converter.Options o = options();
         Path target = wad;
         runInBackground("Importing " + chosen.size() + " map(s) from " + target.getFileName() + "...", chosen.size(),
                 () -> myMaps.importWad(target, chosen, o, line -> {
@@ -642,14 +707,68 @@ public final class Importer {
                 }));
     }
 
+    /** The converter's options as the window has them now. Also tells My Maps whether to use Doom sounds. */
+    private Converter.Options options() {
+        Converter.Options o = new Converter.Options();
+        o.things = things.isSelected();
+        o.lighting = LIGHTING[Math.max(0, lighting.getSelectedIndex())][1];
+        myMaps.useSounds = sounds.isSelected();
+        return o;
+    }
+
+    private void showSoundCount() {
+        int n = myMaps.soundCount();
+        soundsNote.setText(n > 0 ? n + " sounds held" : " ");
+    }
+
+    /** A setting only shapes maps converted from now on: say how to bring the others along. */
+    private void settingChanged() {
+        if (!myMaps.slots().isEmpty()) say("Setting saved. It applies to maps imported from now on; press \"Update all\" to convert the ones you have again.");
+    }
+
+    /**
+     * Doom's own sound effects are in the game's WAD (doom.wad, doom2.wad, Freedoom's), not in most
+     * community maps. The first time the box is ticked, ask for one and copy its sounds into My Maps.
+     */
+    private void soundsToggled() {
+        if (sounds.isSelected() && myMaps.soundCount() == 0) {
+            int ok = JOptionPane.showConfirmDialog(frame, "Doom's sound effects are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's),\n"
+                    + "not in most community maps. Choose one you own and its sounds are copied into your My Maps folder,\n"
+                    + "for your imported maps to use. Nothing is uploaded or shared.", "Doom sounds", JOptionPane.OK_CANCEL_OPTION);
+            Path from = null;
+            if (ok == JOptionPane.OK_OPTION) {
+                JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
+                chooser.setDialogTitle("Choose a Doom game's WAD to take sounds from");
+                chooser.setFileFilter(new FileNameExtensionFilter("Doom WAD files", "wad"));
+                if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) from = chooser.getSelectedFile().toPath();
+            }
+            int taken = 0;
+            if (from != null) {
+                try {
+                    taken = myMaps.addSounds(from);
+                } catch (Exception ex) {
+                    say("Couldn't read sounds from " + from.getFileName() + ": " + ex.getMessage());
+                }
+                if (taken == 0) say(from.getFileName() + " has no Doom sounds in it. A Doom game's own WAD does.");
+            }
+            if (taken == 0) {
+                sounds.setSelected(false);
+                return;
+            }
+            say(taken + " Doom sounds copied from " + from.getFileName() + ".");
+        }
+        prefs.putBoolean("sounds", sounds.isSelected());
+        showSoundCount();
+        settingChanged();
+    }
+
     private void updateAll() {
         int n = myMaps.slots().size();
         if (n == 0) return;
         int ok = JOptionPane.showConfirmDialog(frame, "Convert all " + n + " map(s) again from their WADs, with this version of the importer?\n"
                 + "They keep their places and names. Do this after Doom Delver updates.", "Update all", JOptionPane.OK_CANCEL_OPTION);
         if (ok != JOptionPane.OK_OPTION) return;
-        Converter.Options o = new Converter.Options();
-        o.things = things.isSelected();
+        Converter.Options o = options();
         runInBackground("Converting " + n + " map(s) again...", n, () -> myMaps.updateAll(o, line -> {
             log(line);
             step();

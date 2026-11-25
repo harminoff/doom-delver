@@ -261,12 +261,15 @@ public final class ModCheck {
             for (int k = 0; k < HubBuilder.SKILLS.length; k++) if (new File(dir, HubBuilder.slotFile(n, k)).exists()) skillFiles++;
             boolean skills = skillFiles > 0;
             if (skills) {
-                if (skillFiles < HubBuilder.SKILLS.length) {
-                    System.out.println("   slot " + n + " has levels for only " + skillFiles + " of the three skills");
+                // A slot imported before the roguelike level existed has the three skills and no more.
+                boolean rogue = new File(dir, HubBuilder.slotFile(n, HubBuilder.ROGUELIKE)).exists();
+                if (skillFiles < HubBuilder.SKILLS.length - (rogue ? 0 : 1)) {
+                    System.out.println("   slot " + n + " has levels for only " + (skillFiles - (rogue ? 1 : 0)) + " of the three skills");
                     failures++;
                 }
                 for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
                     if (new File(dir, HubBuilder.slotFile(n, k)).exists()) files.add(HubBuilder.slotFile(n, k));
+                    else if (k == HubBuilder.ROGUELIKE) continue;
                     if (!HubBuilder.slotFile(n, k).equals(hubWarps.get(HubBuilder.slotTrigger(n, k)))) {
                         System.out.println("   the hub has no warp for slot " + n + " at " + HubBuilder.SKILLS[k]);
                         failures++;
@@ -323,6 +326,13 @@ public final class ModCheck {
                         failures++;
                     }
                     for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
+                        if (!new File(dir, HubBuilder.slotFile(n, k)).exists()) {
+                            if (fired.contains(HubBuilder.slotTrigger(n, k))) {
+                                System.out.println("   slot " + n + "'s difficulty menu offers " + HubBuilder.SKILLS[k] + ", which has no level");
+                                failures++;
+                            }
+                            continue;
+                        }
                         if (!fired.contains(HubBuilder.slotTrigger(n, k))) {
                             System.out.println("   slot " + n + "'s difficulty menu has no choice for " + HubBuilder.SKILLS[k]);
                             failures++;
@@ -755,6 +765,7 @@ public final class ModCheck {
         private boolean hasMonster(String theme, String name) {
             com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Monster> list = monsters.monsters.get(theme);
             if (list == null) return false;
+            if (name.isEmpty()) return list.size > 0; // any monster of the theme, picked by the game
             for (com.interrupt.dungeoneer.entities.Monster m : list) if (name.equals(m.name)) return true;
             return false;
         }

@@ -20,9 +20,23 @@ Using it
 2. Drop a .wad file on the window, or click "Choose a file...". A .zip or .pk3 with a WAD inside
    works too. The window lists the maps, draws the one you click from above, and shows the text
    file that came with it.
-3. Click "Import". Each map is imported at all three Doom skills.
+3. Click "Import". Each map is imported at all three Doom skills, and once more as a roguelike.
 4. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
-   of where you start. Walk into a picture and pick easy, medium or hard to play its map.
+   of where you start. Walk into a picture and pick easy, medium, hard or roguelike to play its map.
+
+Roguelike is the same map filled by Delver instead of Doom: its monsters are Delver's own, picked
+at random, and its weapons, health and armor are random Delver loot, different every new game.
+Doors, keys, switches and bosses stay as they are, and you keep your pistol and find bullets for it.
+
+Two settings sit under the Import button. They are remembered, and shape maps imported from then
+on; press "Update all" to convert the maps you already have again.
+- Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
+  does, "Bright" lights everything fully.
+- Doom sounds from a WAD you own: monsters, guns, doors and lifts use Doom's sound effects. They
+  are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's), not in most community maps,
+  so the first time you tick the box it asks for one and copies its sounds into your My Maps
+  folder. They stay on your computer and are not part of Doom Delver. Music is not converted, and
+  the pistol you start with keeps Delver's sound.
 
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.

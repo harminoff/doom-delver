@@ -86,6 +86,41 @@ public final class MyMaps {
 
     public final File dir;
     private final List<Slot> slots = new ArrayList<>();
+    /**
+     * Give imported maps the Doom sounds this mod holds (see {@link Sounds}): taken from every WAD imported
+     * while this is on, or with {@link #addSounds}. Maps converted while it is off use Delver's sounds.
+     */
+    public boolean useSounds;
+
+    /** How many Doom sounds this mod holds. */
+    public int soundCount() {
+        return Sounds.library(dir).size();
+    }
+
+    /** Takes the sounds of a WAD (a Doom game's own, usually) without importing its maps. Returns how many. */
+    public int addSounds(Path wadPath) throws IOException {
+        int n = Sounds.extract(Wad.read(wadPath), dir);
+        if (n > 0) save();
+        return n;
+    }
+
+    /** Sets up the options for sounds, and says why if they can't be used. */
+    private void prepareSounds(Wad wad, Converter.Options options, Log log) throws IOException {
+        options.sounds = options.soundEntities = null;
+        if (!useSounds) return;
+        int taken = Sounds.extract(wad, dir);
+        if (taken > 0) log.line(taken + " Doom sound(s) taken from this WAD.");
+        Set<String> library = Sounds.library(dir);
+        File mod = Sounds.modDir();
+        if (library.isEmpty()) {
+            log.line("Doom sounds are on, but there are none yet: this WAD has no sounds of its own. Import or add a Doom game's WAD (doom.wad, doom2.wad, Freedoom) once. Using Delver's sounds for now.");
+        } else if (mod == null) {
+            log.line("Doom sounds are on, but the importer can't find Doom Delver's data folder next to it. Using Delver's sounds.");
+        } else {
+            options.sounds = library;
+            options.soundEntities = Sounds.entityNames(mod);
+        }
+    }
 
     public MyMaps(File dir) {
         this.dir = dir;
@@ -148,6 +183,7 @@ public final class MyMaps {
      */
     public int importWad(Path wadPath, List<String> mapNames, Converter.Options options, Log log) throws IOException {
         Wad wad = Wad.read(wadPath);
+        prepareSounds(wad, options, log);
         List<String> maps = mapNames.isEmpty() ? wad.mapNames() : mapNames;
         String title = Main.titleFromTextFile(wadPath);
         String wadName = wadPath.getFileName().toString();
@@ -191,7 +227,8 @@ public final class MyMaps {
                 // that leads on goes to the next map at the same skill, if that map has the skills too.
                 Converter.Result r = null;
                 for (int skill = 0; skill < HubBuilder.SKILLS.length; skill++) {
-                    options.skill = skill + 1;
+                    options.roguelike = skill == HubBuilder.ROGUELIKE;
+                    options.skill = options.roguelike ? 2 : skill + 1;
                     options.nextMarker = nextSlot == null ? null : onward(nextSlot, skill, planned);
                     options.nextName = (base + " " + next).toUpperCase(Locale.ROOT);
                     options.secretMarker = secretSlot == null ? null : onward(secretSlot, skill, planned);
@@ -214,7 +251,7 @@ public final class MyMaps {
                 int playable = (int) Math.floor(100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles));
                 worst = Math.min(worst, playable);
                 doorsOpen += r.doorsLeftOpen;
-                log.line(String.format("%s: %s as \"%s\" (slot %02d), at all three skills. Playable vs Doom: %d%%; on medium %d monsters, %d other things, %d door(s), %d column(s).%s",
+                log.line(String.format("%s: %s as \"%s\" (slot %02d), at all three skills and as a roguelike. Playable vs Doom: %d%%; on medium %d monsters, %d other things, %d door(s), %d column(s).%s",
                         mapName, before != null ? "replaced" : "imported", made.name, slot, playable,
                         count(r, Things.Kind.MONSTER), r.things.size() - count(r, Things.Kind.MONSTER), r.doors, r.columns,
                         r.exitsToNextMap > 0 && nextSlot != null ? " Its exit leads to " + next + "." : ""));
@@ -228,6 +265,7 @@ public final class MyMaps {
             }
         }
         options.nextMarker = options.nextName = options.secretMarker = options.secretName = null;
+        options.roguelike = false;
         for (int slot : failed) unlink(slot); // nothing may lead to a slot that stayed empty
         save();
         lastSummary = imported + " of " + maps.size() + " map(s) from " + wadName + " " + (replaced.isEmpty() ? "imported" : "imported or replaced") + "."
@@ -385,6 +423,8 @@ public final class MyMaps {
     private String onward(int slot, int skill, Map<String, Integer> planned) {
         boolean skills = planned.containsValue(slot);
         for (Slot s : slots) if (s.number == slot) skills = s.skills;
+        // A map imported before the roguelike level existed, and not being imported again now, has none.
+        if (skill == HubBuilder.ROGUELIKE && !planned.containsValue(slot) && !new File(dir, HubBuilder.slotFile(slot, skill)).exists()) skill = 1;
         return skills ? HubBuilder.slotMarker(slot, skill) : HubBuilder.slotMarker(slot);
     }
 
@@ -537,8 +577,11 @@ public final class MyMaps {
             if (s.skills) {
                 story = storyFile(s.number);
                 List<MenuStory.Item> items = new ArrayList<>();
-                String[] labels = {"Easy (I'm too young to die, Hey, not too rough)", "Medium (Hurt me plenty)", "Hard (Ultra-Violence, Nightmare)"};
-                for (int k = 0; k < HubBuilder.SKILLS.length; k++) items.add(new MenuStory.Item(labels[k], HubBuilder.slotTrigger(s.number, k)));
+                String[] labels = {"Easy (I'm too young to die, Hey, not too rough)", "Medium (Hurt me plenty)", "Hard (Ultra-Violence, Nightmare)",
+                        "Roguelike (Delver's monsters and loot, different every game)"};
+                for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
+                    if (new File(dir, HubBuilder.slotFile(s.number, k)).exists()) items.add(new MenuStory.Item(labels[k], HubBuilder.slotTrigger(s.number, k)));
+                }
                 write("data/" + story, MenuStory.build(s.name.toUpperCase(Locale.ROOT), items).replace("click a map with the mouse.", "click a difficulty with the mouse."));
             }
             if (!png.exists()) {
@@ -550,7 +593,15 @@ public final class MyMaps {
                     .append(Gallery.slotGroupJson(s.number, s.name, levelFile, picture, story));
             first = false;
         }
-        write("data/entities.dat", frames.append("\n    }\n  }\n}\n").toString());
+        // The monsters and guns that play the player's Doom sounds, if they have any (see Sounds).
+        Set<String> library = Sounds.library(dir);
+        File mod = Sounds.modDir();
+        frames.append("\n    }");
+        if (!library.isEmpty() && mod != null) {
+            frames.append(",\n    ").append(MenuStory.str(Sounds.CATEGORY)).append(": ").append(Sounds.entitiesJson(mod, library));
+            write("data/monsters.dat", Sounds.monstersJson(mod, library));
+        }
+        write("data/entities.dat", frames.append("\n  }\n}\n").toString());
         Files.deleteIfExists(new File(dir, OLD_MENU_FILE).toPath());
 
         write("README.txt", "My Maps for Doom Delver\r\n\r\n"
@@ -559,6 +610,8 @@ public final class MyMaps {
                 + "itself (and its required mods) must be on.\r\n\r\n"
                 + "Run the importer again to add or remove maps. Don't rename the files here: Doom Delver looks\r\n"
                 + "for its levels by name (levels/mymaps-01-easy.bin and so on).\r\n\r\n"
+                + "If you turned on Doom sounds, audio/doomdelver holds the sound effects of a WAD you own, for your\r\n"
+                + "own use. They are not part of Doom Delver: don't share them.\r\n\r\n"
                 + "If you share maps converted from someone else's WAD, check the terms in its text file first.\r\n");
     }
 
@@ -577,11 +630,14 @@ public final class MyMaps {
      *        MyMaps --dir DIR --update-all   (convert every map again from its WAD)
      *        MyMaps --dir DIR --rename N NAME
      *        MyMaps --dir DIR --move N up|down
+     *        MyMaps --dir DIR --sounds-from FILE   (take a WAD's sounds without importing its maps)
+     * With --wad or --update-all: --lighting pools|sectors|even, and --sounds to use the Doom sounds held here.
      * (--game DIR uses DIR/mods/DoomDelver-MyMaps instead of --dir.)
      */
     public static void main(String[] args) throws Exception {
         File dir = null;
-        String wad = null, delverLevel = null, name = null;
+        String wad = null, delverLevel = null, name = null, soundsFrom = null;
+        boolean sounds = false;
         List<String> maps = new ArrayList<>();
         int remove = -1;
         boolean refresh = false, updateAll = false, moveUp = false;
@@ -595,6 +651,9 @@ public final class MyMaps {
                 case "--maps": maps.addAll(Arrays.asList(args[++i].toUpperCase(Locale.ROOT).split(","))); break;
                 case "--skill": o.skill = Main.parseSkill(args[++i]); break;
                 case "--no-things": o.things = false; break;
+                case "--lighting": o.lighting = args[++i].toLowerCase(Locale.ROOT); break;
+                case "--sounds": sounds = true; break;
+                case "--sounds-from": soundsFrom = args[++i]; break;
                 case "--delver-level": delverLevel = args[++i]; break;
                 case "--name": name = args[++i]; break;
                 case "--remove": remove = Integer.parseInt(args[++i]); break;
@@ -608,7 +667,9 @@ public final class MyMaps {
         }
         if (dir == null) throw new IllegalArgumentException("pass --dir or --game");
         MyMaps mm = new MyMaps(dir);
+        mm.useSounds = sounds;
         Log log = System.out::println;
+        if (soundsFrom != null) System.out.println(mm.addSounds(Paths.get(soundsFrom)) + " sound(s) taken from " + soundsFrom);
         if (wad != null) { mm.importWad(mm.wadFrom(Paths.get(wad)), maps, o, log); System.out.println(mm.lastSummary); }
         if (delverLevel != null) mm.importDelverLevel(Paths.get(delverLevel), name != null ? name : Paths.get(delverLevel).getFileName().toString(), log);
         if (remove > 0) mm.remove(remove);

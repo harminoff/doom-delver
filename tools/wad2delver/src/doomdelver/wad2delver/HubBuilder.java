@@ -89,7 +89,12 @@ public final class HubBuilder {
      * on walking into its picture; the names above are for a slot with a single level (one made in DelvEdit,
      * or one imported before skills were chosen in game).
      */
-    public static final String[] SKILLS = {"easy", "medium", "hard"};
+    public static final String[] SKILLS = {"easy", "medium", "hard", "roguelike"};
+    /**
+     * The last of them is not a Doom skill: it is the map at medium skill, filled by Delver instead of
+     * Doom (see {@link Converter.Options#roguelike}). Slots imported before it existed have only the three.
+     */
+    public static final int ROGUELIKE = 3;
 
     public static String slotTrigger(int n, int skill) {
         return String.format("mymap-%02d-%s", n, SKILLS[skill]);

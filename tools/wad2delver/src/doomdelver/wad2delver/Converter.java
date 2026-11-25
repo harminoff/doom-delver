@@ -82,6 +82,17 @@ public final class Converter {
          * map selector. The secret exit has its own.
          */
         public String nextMarker, nextName, secretMarker, secretName;
+        /**
+         * Roguelike: the map keeps its layout, doors, keys and bosses, but Delver fills it. Every other
+         * monster becomes a random one of Delver's own, and weapons, health, armor and power-ups become
+         * random Delver loot, rolled by the game each time the level is started (see {@link Things#roguelike}).
+         */
+        public boolean roguelike;
+        /**
+         * The Doom sounds the player's My Maps mod has, by lump name (see {@link Sounds}), and the names of
+         * the entities its sound set defines. Null = Delver's own sounds.
+         */
+        public java.util.Set<String> sounds, soundEntities;
     }
 
     public static final class Result {
@@ -456,6 +467,7 @@ public final class Converter {
         // Last, because it adds solid tiles (which other steps would take for open ones) and raises sky ceilings.
         Fixtures.closeSecretDoors(ras, r);
         if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r);
+        if (o.sounds != null && !o.sounds.isEmpty()) Sounds.applyToFixtures(level, o.sounds);
         r.level = level;
         return r;
     }
@@ -1695,6 +1707,8 @@ public final class Converter {
         Map<Integer, int[]> closetExits = new java.util.HashMap<>();
         Set<String> ambushTriggers = new HashSet<>();
         int skillBit = o.skill <= 1 ? 1 : o.skill >= 3 ? 4 : 2;
+        // The same map always gets the same kinds of loot; what each spot holds is rolled in game.
+        java.util.Random roll = new java.util.Random(w * 7919L + h * 31L + map.sectors.length);
         for (DoomMap.Thing t : map.things) {
             if (Things.MARKERS.contains(t.type) || Things.editorOnly(t.type)) continue;
             if (Things.KEYS.contains(t.type)) { // placed with the locked doors (see Fixtures), or not needed
@@ -1767,7 +1781,11 @@ public final class Converter {
                 z = tile.ceilHeight + 0.5f;
                 r.hangingThings++;
             }
-            com.interrupt.dungeoneer.entities.Entity made = m.make((float) px, (float) py, z);
+            com.interrupt.dungeoneer.entities.Entity made = null;
+            // A boss whose death acts in this map stays itself, or the map could not be finished.
+            if (o.roguelike && t.type != r.bossType) made = Things.roguelike(m, roll, (float) px, (float) py, z);
+            if (made == null) made = m.make((float) px, (float) py, z);
+            if (o.sounds != null && !o.sounds.isEmpty() && o.soundEntities != null) Sounds.use(made, o.soundEntities);
             if (ambush != null) Fixtures.makeAmbush(level, made, ambush, tx, ty, tile, ambushTriggers, r);
             level.entities.add(made);
 
