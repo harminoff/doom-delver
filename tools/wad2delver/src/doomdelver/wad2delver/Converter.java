@@ -44,6 +44,14 @@ public final class Converter {
         public int lightSpacing = 2;
         /** How the level is lit: "pools", "sectors" or "even" (see addLights). */
         public String lighting = "pools";
+        /** Doom's own textures from a WAD the player owns (see {@link Art}), or null for Delver's. */
+        public Art art;
+        /** The same, used only for the sizes of textures (floors that rise by a texture's height); null if no WAD has them. */
+        public Art heights;
+        /** Doom's own sprites for keys (see {@link Art#sprite}), or null for the mod's. */
+        public Art sprites;
+        /** True if the player's second set of the mod's monsters is drawn with Doom's sprites, so monsters must name that set. */
+        public boolean monsterSprites;
         /** Put a "BACK TO MAP SELECT" exit portal next to the player start. */
         public boolean returnPortal = true;
         /** Which Doom skill's things to place: 1 = easy (skills 1-2), 2 = medium (3), 3 = hard (4-5). */
@@ -266,6 +274,7 @@ public final class Converter {
         // 2. Grid placement.
         Grid g = grid(map, o, r);
         Specials sp = new Specials(map);
+        sp.heights = o.heights;
         r.bossType = sp.bossType;
         // A line that raises a ceiling to let the player through (special 40): ceilings don't move here, so
         // it is raised from the start. Left low it could shut the way for good.
@@ -471,7 +480,7 @@ public final class Converter {
         }
         // Last, because it adds solid tiles (which other steps would take for open ones) and raises sky ceilings.
         Fixtures.closeSecretDoors(ras, r);
-        if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r);
+        if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r, o.art);
         if (o.sounds != null && !o.sounds.isEmpty()) Sounds.applyToFixtures(level, o.sounds);
         r.level = level;
         return r;
@@ -1743,6 +1752,9 @@ public final class Converter {
                 py = ty + 0.5;
             }
             Tile tile = ras.tiles[tx + ty * w];
+            // Doom's own sprite for a decoration, if the player has it: thin, so it fits where a set piece wouldn't.
+            Textures.Tex decor = o.sprites != null && m.kind == Things.Kind.DECORATION && !m.hangs
+                    ? o.sprites.big(Things.DECOR_SPRITES.get(t.type)) : null;
             if (m.solid) {
                 // Solid set pieces never go where the player starts or on a lift, teleporter or exit tile.
                 if ((tx == r.startTileX && ty == r.startTileY) || reserved[tx + ty * w]
@@ -1751,7 +1763,7 @@ public final class Converter {
                     continue;
                 }
                 // Wide ones need open space all round, or they would plug a one-tile corridor.
-                if (m.bulky && !roomy(ras.tiles, w, h, tx, ty)) {
+                if (m.bulky && decor == null && !roomy(ras.tiles, w, h, tx, ty)) {
                     if (m.tight == null) {
                         r.decorationsInTheWay++;
                         continue;
@@ -1789,8 +1801,13 @@ public final class Converter {
             com.interrupt.dungeoneer.entities.Entity made = null;
             // A boss whose death acts in this map stays itself, or the map could not be finished.
             if (o.roguelike && t.type != r.bossType) made = Things.roguelike(m, roll, (float) px, (float) py, z);
+            if (made == null && decor != null) {
+                made = Things.sprite(decor, t.type, m.solid, (float) px, (float) py, z);
+                com.interrupt.dungeoneer.entities.Entity light = Things.lampLight(t.type, (float) px, (float) py, z);
+                if (light != null) level.entities.add(light);
+            }
             if (made == null) made = m.make((float) px, (float) py, z);
-            if (o.sounds != null && !o.sounds.isEmpty() && o.soundEntities != null) Sounds.use(made, o.soundEntities);
+            if (o.soundEntities != null) Sounds.use(made, o.soundEntities, (o.sounds != null && !o.sounds.isEmpty()) || o.monsterSprites);
             if (ambush != null) Fixtures.makeAmbush(level, made, ambush, tx, ty, tile, ambushTriggers, r);
             level.entities.add(made);
 

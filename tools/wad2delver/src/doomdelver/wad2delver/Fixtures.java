@@ -200,6 +200,13 @@ final class Fixtures {
                 key.z = t.getFloorHeight(px, py) + 0.5f;
                 key.tex = KEY_SPRITE + c;
                 key.spriteAtlas = "doomdelver_items";
+                // Doom's own card or skull, if the player has its sprites.
+                Textures.Tex own = o.sprites == null ? null
+                        : o.sprites.sprite("BYR".charAt(c) + (keys.get(k).type == KEY_THINGS[c][0] ? "KEYA0" : "SKUA0"));
+                if (own != null) {
+                    key.tex = own.index;
+                    key.spriteAtlas = own.atlas;
+                }
                 key.artType = look.artType;
                 key.collision.set(look.collision);
                 key.yOffset = 0f;
@@ -1154,7 +1161,7 @@ final class Fixtures {
     }
 
     /** Doom floor specials set off by walking over the line; the rest are switches (or are shot). */
-    private static final int[] WALK_FLOORS = {37, 38, 82, 84, 19, 83, 36, 98, 5, 91, 22, 95, 119, 128, 129, 130, 58, 59, 92, 93, 8, 100, 56, 94};
+    private static final int[] WALK_FLOORS = {37, 38, 82, 84, 19, 83, 36, 98, 5, 91, 22, 95, 119, 128, 129, 130, 58, 59, 92, 93, 8, 100, 56, 94, 30, 96};
 
     /** One floor move made to happen in play. */
     private static final class Move {

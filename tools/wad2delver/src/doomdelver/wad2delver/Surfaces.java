@@ -41,9 +41,14 @@ final class Surfaces {
     private final int[] seen;
     private int ray;
 
-    static void apply(DoomMap map, Converter.Grid g, Tile[] tiles, int[] tileSector, int[] floor, int[] ceil, Level level, Converter.Result r) {
-        new Surfaces(map, g, tiles, tileSector, floor, ceil, r).run(level);
+    static void apply(DoomMap map, Converter.Grid g, Tile[] tiles, int[] tileSector, int[] floor, int[] ceil, Level level, Converter.Result r, Art art) {
+        Surfaces s = new Surfaces(map, g, tiles, tileSector, floor, ceil, r);
+        s.art = art;
+        s.run(level);
     }
+
+    /** Doom's own textures, when the player has them (see {@link Art}); null for Delver's stand-ins. */
+    private Art art;
 
     @SuppressWarnings("unchecked")
     private Surfaces(DoomMap map, Converter.Grid g, Tile[] tiles, int[] tileSector, int[] floor, int[] ceil, Converter.Result r) {
@@ -110,8 +115,15 @@ final class Surfaces {
             boolean hurts = Textures.damaging(s.special);
             Textures.Tex f = Textures.flat(s.floorFlat, hurts);
             if (f == Textures.SKY) f = Textures.STONE_FLOOR; // a sky "floor" is a pit; Delver has no sky below
-            t.floorTex = f.index;
-            t.floorTexAtlas = f.atlas;
+            // Doom's own flat, if the player has it. Liquids stay Delver's: a tile is a liquid by its texture.
+            Textures.Tex shown = f;
+            if (art != null && Textures.liquid(s.floorFlat) == Textures.Liquid.NONE && !Textures.isSky(s.floorFlat)
+                    && f != Textures.LAVA && f != Textures.SLIME_HURTS && f != Textures.BLOOD_HURTS) {
+                Textures.Tex own = art.flat(s.floorFlat);
+                if (own != null) shown = own;
+            }
+            t.floorTex = shown.index;
+            t.floorTexAtlas = shown.atlas;
             r.floorMaterials.merge(f.material, 1, Integer::sum);
             if (!Textures.known(s.floorFlat, true)) r.unknownTextures.merge(s.floorFlat, 1, Integer::sum);
             Textures.Liquid liquid = Textures.liquid(s.floorFlat);
@@ -133,8 +145,13 @@ final class Surfaces {
             }
 
             Textures.Tex c = Textures.isSky(s.ceilingFlat) ? Textures.SKY : Textures.flat(s.ceilingFlat, false);
-            t.ceilTex = c.index;
-            t.ceilTexAtlas = c.atlas;
+            Textures.Tex above = c;
+            if (art != null && c != Textures.SKY) {
+                Textures.Tex own = art.flat(s.ceilingFlat);
+                if (own != null) above = own;
+            }
+            t.ceilTex = above.index;
+            t.ceilTexAtlas = above.atlas;
             r.ceilingMaterials.merge(c.material, 1, Integer::sum);
             if (!Textures.known(s.ceilingFlat, true)) r.unknownTextures.merge(s.ceilingFlat, 1, Integer::sum);
             if (c == Textures.SKY) r.skyTiles++;
@@ -184,6 +201,18 @@ final class Surfaces {
             area.y = h / 2f;
             area.z = -100f;
             area.collision.set(w / 2f + 1f, h / 2f + 1f, 200f);
+            // Doom's own sky, on a dome made for a picture that wraps round (the game's sky mesh isn't one).
+            if (art != null) {
+                try {
+                    String picture = art.sky(map.name);
+                    if (picture != null) {
+                        area.skyboxMesh = sky.meshFile = Art.SKY_MESH;
+                        area.skyboxTexture = sky.textureFile = picture;
+                    }
+                } catch (java.io.IOException ex) {
+                    // Delver's sky then
+                }
+            }
             level.entities.add(area);
         }
 
@@ -197,7 +226,7 @@ final class Surfaces {
                 int sa = tileSector[i];
                 if (a.tileSpaceType != Tile.TileSpaceType.EMPTY) {
                     // A diagonal tile draws its own slanted wall with its default texture.
-                    Textures.Tex t = wallTex(diagonalRay(x, y, a.tileSpaceType), SOLID, sa);
+                    Textures.Tex t = wallTex(diagonalRay(x, y, a.tileSpaceType), SOLID, sa, x + y);
                     a.wallTex = t.index;
                     a.wallTexAtlas = t.atlas;
                 }
@@ -206,9 +235,12 @@ final class Surfaces {
                     if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                     int n = nx + ny * w;
                     TileEdges face = faceToward(d);
+                    // Where this tile is along the wall, counted left to right as the wall is seen from here
+                    // (y grows southward): it picks the strip of a texture wider than a tile.
+                    int along = d[0] > 0 ? y : d[0] < 0 ? -y : d[1] > 0 ? -x : x;
                     Tile b = tiles[n];
                     if (b == null) {
-                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa);
+                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa, along);
                         Tile s = solid[n];
                         if (s == null) {
                             s = solid[n] = solidTile(t);
@@ -219,15 +251,15 @@ final class Surfaces {
                     }
                     if (b.tileSpaceType != Tile.TileSpaceType.EMPTY) {
                         // The closed half of a diagonal neighbour can face this tile.
-                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa);
+                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa, along);
                         b.setWallTexture(face, t.index, t.atlas);
                     }
                     if (b.getMaxFloorHeight() > a.floorHeight + EPS) {
-                        Textures.Tex t = wallTex(cast(x, y, d, LOWER), LOWER, sa);
+                        Textures.Tex t = wallTex(cast(x, y, d, LOWER), LOWER, sa, along);
                         b.setBottomWallTexture(face, t.index, t.atlas);
                     }
                     if (b.ceilHeight < a.ceilHeight - EPS) {
-                        Textures.Tex t = wallTex(cast(x, y, d, UPPER), UPPER, sa);
+                        Textures.Tex t = wallTex(cast(x, y, d, UPPER), UPPER, sa, along);
                         b.setWallTexture(face, t.index, t.atlas);
                     }
                 }
@@ -265,7 +297,7 @@ final class Surfaces {
     }
 
     /** Delver texture for a Doom texture name found by a ray, falling back to the sector's usual walls. */
-    private Textures.Tex wallTex(String found, int kind, int sector) {
+    private Textures.Tex wallTex(String found, int kind, int sector, int along) {
         String name = found;
         if (name == null && kind == LOWER) name = lower[sector];
         if (name == null && kind == UPPER) name = upper[sector];
@@ -273,6 +305,11 @@ final class Surfaces {
         if (name == null) name = mapMid;
         if (found == null) r.wallFacesByFallback++;
         Textures.Tex t = Textures.wall(name);
+        Textures.Tex own = art == null ? null : art.wall(name, along);
+        if (own != null) {
+            r.wallMaterials.merge(t.material, 1, Integer::sum);
+            return own;
+        }
         r.wallMaterials.merge(t.material, 1, Integer::sum);
         if (!Textures.known(name, false)) r.unknownTextures.merge(name, 1, Integer::sum);
         return t;

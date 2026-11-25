@@ -73,6 +73,10 @@ public final class Importer {
     private final javax.swing.JComboBox<String> lighting = new javax.swing.JComboBox<>();
     private final JCheckBox sounds = new JCheckBox("Doom sounds");
     private final JCheckBox music = new JCheckBox("Doom music");
+    private final JCheckBox textures = new JCheckBox("Doom textures");
+    private final JCheckBox names = new JCheckBox("Doom map names");
+    private final JCheckBox sprites = new JCheckBox("Doom item sprites");
+    private final JCheckBox monsters = new JCheckBox("Doom monster sprites");
     private final JLabel soundsNote = new JLabel(" ");
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
     private final JList<MyMaps.Slot> slotList = new JList<>(slotModel);
@@ -95,6 +99,9 @@ public final class Importer {
     }
 
     public static void main(String[] args) {
+        // Plain drawing, set before Java starts its own: with Direct3D the window can come up blank white
+        // (seen over a remote desktop session), and a window this simple gains nothing from it.
+        System.setProperty("sun.java2d.d3d", "false");
         try {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
         } catch (Exception ignored) {
@@ -454,6 +461,37 @@ public final class Importer {
         soundsNote.setForeground(DIM);
         settings.add(soundsNote);
         settings.add(music);
+
+        // A second row: how maps look and what they are called.
+        JPanel looks = clear(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        JLabel looksLabel = new JLabel("Looks    ");
+        looksLabel.setFont(font(Font.PLAIN, 12.5f));
+        looksLabel.setForeground(TEXT);
+        looks.add(looksLabel);
+        for (JCheckBox box : new JCheckBox[] {textures, sprites, monsters, names}) {
+            box.setOpaque(false);
+            box.setForeground(TEXT);
+            box.setFont(font(Font.PLAIN, 12.5f));
+            box.setFocusPainted(false);
+            looks.add(box);
+        }
+        textures.setSelected(prefs.getBoolean("textures", false));
+        textures.setToolTipText("Floors, ceilings and walls use Doom's own textures, copied from a WAD you own.");
+        textures.addActionListener(e -> texturesToggled());
+        sprites.setSelected(prefs.getBoolean("sprites", false));
+        sprites.setToolTipText("Ammo, the small bonuses, keys, barrels and decorations are drawn with Doom's own sprites, copied from a WAD you own.");
+        sprites.addActionListener(e -> spritesToggled());
+        myMaps.useSprites = sprites.isSelected();
+        monsters.setSelected(prefs.getBoolean("monsters", false));
+        monsters.setToolTipText("Doom's monsters are drawn with Doom's own sprites, copied from a WAD you own. They behave as before.");
+        monsters.addActionListener(e -> spritesToggled());
+        myMaps.useMonsterSprites = monsters.isSelected();
+        names.setSelected(prefs.getBoolean("names", true));
+        names.setToolTipText("A map is called by its own name where that is known (\"Hangar\"), not by its number (\"E1M1\").");
+        names.addActionListener(e -> {
+            prefs.putBoolean("names", names.isSelected());
+            settingChanged();
+        });
         showSoundCount();
 
         // 4. What's in My Maps.
@@ -520,12 +558,15 @@ public final class Importer {
         wadSplit.setAlignmentX(0f);
         options.setAlignmentX(0f);
         settings.setAlignmentX(0f);
+        looks.setAlignmentX(0f);
         mine.setAlignmentX(0f);
         middle.add(wadSplit);
         middle.add(Box.createVerticalStrut(12));
         middle.add(options);
         middle.add(Box.createVerticalStrut(10));
         middle.add(settings);
+        middle.add(Box.createVerticalStrut(8));
+        middle.add(looks);
         middle.add(Box.createVerticalStrut(12));
         middle.add(mine);
 
@@ -534,8 +575,8 @@ public final class Importer {
         root.add(south, BorderLayout.SOUTH);
         frame.setContentPane(root);
         frame.getContentPane().setBackground(BACK);
-        frame.setSize(new Dimension(1000, 940));
-        frame.setMinimumSize(new Dimension(900, 860));
+        frame.setSize(new Dimension(1000, 970));
+        frame.setMinimumSize(new Dimension(900, 890));
         frame.setLocationRelativeTo(null);
 
         // Files dropped anywhere on the window.
@@ -725,6 +766,10 @@ public final class Importer {
         myMaps.useSounds = sounds.isSelected();
         myMaps.useMusic = music.isSelected();
         myMaps.musicWad = gameWad();
+        myMaps.useTextures = textures.isSelected();
+        myMaps.useNames = names.isSelected();
+        myMaps.useSprites = sprites.isSelected();
+        myMaps.useMonsterSprites = monsters.isSelected();
         return o;
     }
 
@@ -748,6 +793,59 @@ public final class Importer {
      * A map's music comes from its own WAD when it has some; most community maps use the music of the game
      * they were made for. The first time the box is ticked, ask for that game's WAD and remember where it is.
      */
+    private void spritesToggled() {
+        boolean any = sprites.isSelected() || monsters.isSelected();
+        if (any && gameWad() == null) {
+            int ok = JOptionPane.showConfirmDialog(frame, "Doom's sprites are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's). Choose one you\n"
+                    + "own and the sprites your maps use are copied into your My Maps folder.\n"
+                    + "Nothing is uploaded or shared.", "Doom item sprites", JOptionPane.OK_CANCEL_OPTION);
+            if (ok == JOptionPane.OK_OPTION) {
+                JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
+                chooser.setDialogTitle("Choose a Doom game's WAD to take sprites from");
+                chooser.setFileFilter(new FileNameExtensionFilter("Doom WAD files", "wad"));
+                if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+                    prefs.put("gameWad", chooser.getSelectedFile().getAbsolutePath());
+                }
+            }
+        }
+        myMaps.useSprites = sprites.isSelected();
+        myMaps.useMonsterSprites = monsters.isSelected();
+        try {
+            if (any && gameWad() != null) {
+                int held = myMaps.addSprites(gameWad());
+                if (held == 0) say(gameWad().getFileName() + " has none of Doom's sprites in it. A Doom game's own WAD does.");
+            } else if (any) {
+                say("No Doom game's WAD chosen, so there are no sprites to use yet.");
+            }
+            myMaps.refresh(); // write the mod's things again, as the boxes now have them
+        } catch (Exception ex) {
+            say("Couldn't set up Doom's sprites: " + ex.getMessage());
+        }
+        prefs.putBoolean("sprites", sprites.isSelected());
+        prefs.putBoolean("monsters", monsters.isSelected());
+        settingChanged();
+    }
+
+    private void texturesToggled() {
+        if (textures.isSelected() && gameWad() == null) {
+            int ok = JOptionPane.showConfirmDialog(frame, "A map's textures are taken from its own WAD when it has some. Most community maps use the\n"
+                    + "textures of the Doom game they were made for: choose that game's WAD (doom.wad, doom2.wad, or\n"
+                    + "Freedoom's) and they get those. The textures your maps use are copied into your My Maps folder.\n"
+                    + "Nothing is uploaded or shared.", "Doom textures", JOptionPane.OK_CANCEL_OPTION);
+            if (ok == JOptionPane.OK_OPTION) {
+                JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
+                chooser.setDialogTitle("Choose a Doom game's WAD to take textures from");
+                chooser.setFileFilter(new FileNameExtensionFilter("Doom WAD files", "wad"));
+                if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+                    prefs.put("gameWad", chooser.getSelectedFile().getAbsolutePath());
+                }
+            }
+            if (gameWad() == null) say("No Doom game's WAD chosen: only maps whose own WAD has textures will get any.");
+        }
+        prefs.putBoolean("textures", textures.isSelected());
+        settingChanged();
+    }
+
     private void musicToggled() {
         if (music.isSelected() && gameWad() == null) {
             int ok = JOptionPane.showConfirmDialog(frame, "A map's music is converted from its own WAD when it has some. Most community maps use the music\n"

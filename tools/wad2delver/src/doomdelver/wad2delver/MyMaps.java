@@ -130,6 +130,36 @@ public final class MyMaps {
      */
     public boolean useMusic;
     public Path musicWad;
+    /**
+     * Give imported maps Doom's own floor, ceiling and wall textures (see {@link Art}): the map's own WAD's
+     * where it has them, else those of {@link #musicWad}, the Doom game's WAD. Maps converted while it is
+     * off use Delver's textures.
+     */
+    public boolean useTextures;
+    /** Call a map by its own name ("Hangar") where that is known (see {@link MapNames}), not by its number. */
+    public boolean useNames = true;
+    /**
+     * Draw ammo, the small bonuses, keys and barrels with Doom's own sprites (see {@link Art#sprite}). They
+     * are part of this mod's second set of the mod's things, so the setting counts for every map that uses
+     * that set, as soon as the mod is next saved.
+     */
+    public boolean useSprites;
+    /**
+     * Draw the mod's monsters with Doom's own sprites (see {@link Sounds#FRAMES}). Like the item sprites,
+     * it counts for every map that uses this mod's second set of monsters.
+     */
+    public boolean useMonsterSprites;
+
+    /** Takes Doom's sprites from a WAD (a Doom game's own) without importing its maps. Returns how many it now holds. */
+    public int addSprites(Path wadPath) throws IOException {
+        Art art = Art.open(dir, Wad.read(wadPath), null);
+        for (String lump : Sounds.SPRITES.values()) art.sprite(lump);
+        for (String key : new String[] {"BKEYA0", "YKEYA0", "RKEYA0", "BSKUA0", "YSKUA0", "RSKUA0"}) art.sprite(key);
+        if (useMonsterSprites) for (String monster : Sounds.FRAMES.keySet()) art.block(Sounds.owner(monster), Sounds.frameLumps(monster));
+        art.save();
+        save();
+        return Art.spriteCells(dir).size() + Art.runs(dir).size();
+    }
 
     /** Gives a slot its music, or takes it away. Returns the stamp of the track it now has, empty for none. */
     private String music(Wad wad, Wad gameWad, String mapName, int slot, Slot before, Log log) throws IOException {
@@ -221,12 +251,33 @@ public final class MyMaps {
         Wad wad = Wad.read(wadPath);
         prepareSounds(wad, options, log);
         Wad gameWad = null;
-        if (useMusic && musicWad != null) {
+        if (musicWad != null) {
             try {
                 gameWad = Wad.read(musicWad);
             } catch (IOException ex) {
-                log.line("Doom music: can't read " + musicWad.getFileName() + ", so only music in the map's own WAD is used.");
+                log.line("Can't read " + musicWad.getFileName() + ", so only music and textures in the map's own WAD are used.");
             }
+        }
+        // The WADs' pictures: always opened for the sizes of textures, used for looks only if asked.
+        Art pictures = Art.open(dir, wad, gameWad);
+        if ((useTextures || useSprites || useMonsterSprites) && !pictures.usable()) {
+            log.line("Doom textures or sprites are on, but neither this WAD nor a Doom game's WAD has Doom's colours (PLAYPAL). Using Delver's.");
+        }
+        Art art = useTextures && pictures.usable() ? pictures : null;
+        options.heights = pictures;
+        options.art = art;
+        options.sprites = useSprites && pictures.usable() ? pictures : null;
+        if (options.sprites != null) {
+            for (String lump : Sounds.SPRITES.values()) pictures.sprite(lump);
+            // Pickups are drawn with them through the second set of the mod's things, which maps must then name.
+            if (options.soundEntities == null && Sounds.modDir() != null) options.soundEntities = Sounds.entityNames(Sounds.modDir());
+        }
+        options.monsterSprites = false;
+        if (useMonsterSprites && pictures.usable() && Sounds.modDir() != null) {
+            for (String monster : Sounds.FRAMES.keySet()) {
+                options.monsterSprites |= pictures.block(Sounds.owner(monster), Sounds.frameLumps(monster)) != null;
+            }
+            if (options.monsterSprites && options.soundEntities == null) options.soundEntities = Sounds.entityNames(Sounds.modDir());
         }
         List<String> maps = mapNames.isEmpty() ? wad.mapNames() : mapNames;
         String title = Main.titleFromTextFile(wadPath);
@@ -281,7 +332,8 @@ public final class MyMaps {
                     saveChecked(one.level, slot, HubBuilder.slotFile(slot, skill));
                     if (skill == 1) r = one;
                 }
-                String name = single && title != null ? title : base + " " + mapName;
+                String own = useNames ? MapNames.of(wad, wadName, mapName) : null;
+                String name = own != null ? own : single && title != null ? title : base + " " + mapName;
                 if (before != null) {
                     // It had one level before skills were chosen in game: that file is no longer its level.
                     if (!before.skills) Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot)).toPath());
@@ -312,6 +364,9 @@ public final class MyMaps {
         }
         options.nextMarker = options.nextName = options.secretMarker = options.secretName = null;
         options.roguelike = false;
+        options.art = options.heights = options.sprites = null;
+        options.monsterSprites = false;
+        pictures.save();
         for (int slot : failed) unlink(slot); // nothing may lead to a slot that stayed empty
         save();
         lastSummary = imported + " of " + maps.size() + " map(s) from " + wadName + " " + (replaced.isEmpty() ? "imported" : "imported or replaced") + "."
@@ -648,11 +703,25 @@ public final class MyMaps {
         Set<String> library = Sounds.library(dir);
         File mod = Sounds.modDir();
         frames.append("\n    }");
-        if (!library.isEmpty() && mod != null) {
-            frames.append(",\n    ").append(MenuStory.str(Sounds.CATEGORY)).append(": ").append(Sounds.entitiesJson(mod, library));
-            write("data/monsters.dat", Sounds.monstersJson(mod, library));
+        // Written once there are sounds or sprites and from then on, sprites on or off: maps name this set.
+        Map<String, Textures.Tex> sprites = Art.spriteCells(dir);
+        if ((!library.isEmpty() || !sprites.isEmpty()) && mod != null) {
+            frames.append(",\n    ").append(MenuStory.str(Sounds.CATEGORY)).append(": ")
+                    .append(Sounds.entitiesJson(mod, library, useSprites ? sprites : null));
         }
+        // The second set of monsters likewise: for their sounds, their sprites, or both.
+        Map<String, Textures.Tex> runs = Art.runs(dir);
+        boolean monsterRuns = false;
+        for (String monster : Sounds.FRAMES.keySet()) monsterRuns |= runs.containsKey(Sounds.owner(monster));
+        if ((!library.isEmpty() || monsterRuns) && mod != null) {
+            write("data/monsters.dat", Sounds.monstersJson(mod, library, useMonsterSprites ? runs : null));
+        }
+        String spriteSets = Art.spriteSetsJson(dir);
+        if (spriteSets != null) write("data/spritesheets.dat", spriteSets);
         write("data/entities.dat", frames.append("\n  }\n}\n").toString());
+        // The sets of Doom textures the player's maps use, if they have any (see Art).
+        String sets = Art.setsJson(dir);
+        if (sets != null) write("data/walltextures.dat", sets);
         Files.deleteIfExists(new File(dir, OLD_MENU_FILE).toPath());
 
         write("README.txt", "My Maps for Doom Delver\r\n\r\n"
@@ -663,7 +732,8 @@ public final class MyMaps {
                 + "for its levels by name (levels/mymaps-01-easy.bin and so on).\r\n\r\n"
                 + "If you turned on Doom sounds, audio/doomdelver holds the sound effects of a WAD you own, for your\r\n"
                 + "own use. If you turned on Doom music, audio/music/doomdelver holds each map's music, played from a\r\n"
-                + "WAD you own. Neither is part of Doom Delver: don't share them.\r\n\r\n"
+                + "WAD you own. If you turned on Doom textures, the doomdelver-flats and doomdelver-walls pictures hold\r\n"
+                + "the textures your maps use, from a WAD you own. None of these is part of Doom Delver: don't share them.\r\n\r\n"
                 + "If you share maps converted from someone else's WAD, check the terms in its text file first.\r\n");
     }
 
@@ -685,13 +755,15 @@ public final class MyMaps {
      *        MyMaps --dir DIR --sounds-from FILE   (take a WAD's sounds without importing its maps)
      * With --wad or --update-all: --lighting pools|sectors|even, --sounds to use the Doom sounds held here,
      * and --music to convert each map's music (--music-from FILE names the Doom game's WAD to take it from
-     * when the map's own WAD has none).
+     * when the map's own WAD has none), --textures for Doom's own textures (--game-wad FILE names the Doom
+     * game's WAD for them and for music), --sprites for Doom's pickup, key and barrel sprites, --no-names to
+     * keep map numbers as names.
      * (--game DIR uses DIR/mods/DoomDelver-MyMaps instead of --dir.)
      */
     public static void main(String[] args) throws Exception {
         File dir = null;
         String wad = null, delverLevel = null, name = null, soundsFrom = null;
-        boolean sounds = false, music = false;
+        boolean sounds = false, music = false, textures = false, names = true, sprites = false, monsterSprites = false;
         String musicFrom = null;
         List<String> maps = new ArrayList<>();
         int remove = -1;
@@ -711,6 +783,11 @@ public final class MyMaps {
                 case "--sounds-from": soundsFrom = args[++i]; break;
                 case "--music": music = true; break;
                 case "--music-from": music = true; musicFrom = args[++i]; break;
+                case "--game-wad": musicFrom = args[++i]; break;
+                case "--textures": textures = true; break;
+                case "--sprites": sprites = true; break;
+                case "--monster-sprites": monsterSprites = true; break;
+                case "--no-names": names = false; break;
                 case "--delver-level": delverLevel = args[++i]; break;
                 case "--name": name = args[++i]; break;
                 case "--remove": remove = Integer.parseInt(args[++i]); break;
@@ -727,6 +804,11 @@ public final class MyMaps {
         mm.useSounds = sounds;
         mm.useMusic = music;
         mm.musicWad = musicFrom == null ? null : Paths.get(musicFrom);
+        mm.useTextures = textures;
+        mm.useNames = names;
+        mm.useSprites = sprites;
+        mm.useMonsterSprites = monsterSprites;
+        if ((sprites || monsterSprites) && musicFrom != null) System.out.println(mm.addSprites(Paths.get(musicFrom)) + " sprite(s) held");
         Log log = System.out::println;
         if (soundsFrom != null) System.out.println(mm.addSounds(Paths.get(soundsFrom)) + " sound(s) taken from " + soundsFrom);
         if (wad != null) { mm.importWad(mm.wadFrom(Paths.get(wad)), maps, o, log); System.out.println(mm.lastSummary); }

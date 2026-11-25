@@ -55,7 +55,9 @@ final class Specials {
         /** Doom's crushing floor: up to 8 units under the lowest ceiling around. */
         RAISE_TO_8_BELOW_CEILING(false),
         /** Doom's "donut": a pillar sinks and the ring round it rises, both to the floor outside the ring. */
-        DONUT(true);
+        DONUT(true),
+        /** Up by the height of the shortest lower texture on the sector's lines. Needs the textures' sizes. */
+        RAISE_BY_TEXTURE(false);
 
         /**
          * Keep this move even when it doesn't add reachable area: lowering floors open passages and built
@@ -88,6 +90,7 @@ final class Specials {
         for (int s : new int[] {18, 20, 22, 47, 68, 69, 95, 119, 128, 129, 130, 131, 132}) FLOOR.put(s, Kind.RAISE_TO_NEXT_HIGHER);
         for (int s : new int[] {55, 56, 65, 94}) FLOOR.put(s, Kind.RAISE_TO_8_BELOW_CEILING);
         FLOOR.put(9, Kind.DONUT);
+        for (int s : new int[] {30, 96}) FLOOR.put(s, Kind.RAISE_BY_TEXTURE);
         for (int s : new int[] {58, 59, 92, 93, 15, 66}) FLOOR.put(s, Kind.RAISE_24);
         for (int s : new int[] {14, 67}) FLOOR.put(s, Kind.RAISE_BY); // by 32, see the constructor
         FLOOR.put(140, Kind.RAISE_512);
@@ -139,6 +142,8 @@ final class Specials {
     }
 
     final DoomMap map;
+    /** Where texture sizes come from (a WAD's TEXTURE1), or null if no WAD with them is at hand. */
+    Art heights;
     /** Neighbouring sectors (sharing a two-sided line), per sector. */
     final int[][] neighbours;
     /** Lines touching each sector, in map order (for stair building). */
@@ -323,6 +328,20 @@ final class Specials {
                     }
                     case RAISE_TO_HIGHEST: t = Math.max(floor[s], highestFloorAround(s, floor)); break;
                     case RAISE_512: t = floor[s] + 512; break;
+                    case RAISE_BY_TEXTURE: {
+                        // Vanilla raiseToTexture: the shortest lower texture on either side of the sector's two-sided lines.
+                        int min = Integer.MAX_VALUE;
+                        if (heights != null) for (int li : sectorLines[s]) {
+                            DoomMap.Line l = map.lines[li];
+                            if (l.front == DoomMap.NO_SIDE || l.back == DoomMap.NO_SIDE) continue;
+                            for (int side : new int[] {l.front, l.back}) {
+                                int tall = heights.height(map.sides[side].lower);
+                                if (tall > 0) min = Math.min(min, tall);
+                            }
+                        }
+                        t = min == Integer.MAX_VALUE ? floor[s] : floor[s] + min;
+                        break;
+                    }
                     case RAISE_TO_8_BELOW_CEILING: {
                         int lo = ceil[s];
                         for (int x : neighbours[s]) lo = Math.min(lo, ceil[x]);

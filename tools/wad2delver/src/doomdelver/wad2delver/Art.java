@@ -1,0 +1,600 @@
+package doomdelver.wad2delver;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.zip.CRC32;
+
+/**
+ * Doom's own floor, ceiling and wall textures for imported maps, from a WAD the player owns. None ships
+ * with the mod.
+ *
+ * The game gathers the texture sets of every mod (data/walltextures.dat: a picture cut into equal cells,
+ * each named by set and number on a tile). So the importer draws the textures a map uses into sets of its
+ * own in the My Maps mod, and the converted tiles name those:
+ * <ul>
+ *   <li>a flat is one 64 by 64 cell, a tile's floor or ceiling;</li>
+ *   <li>a wall texture is cut into strips 64 wide, each a cell 64 by 128: a tile's width, and two tiles
+ *       high (a set's {@code rowScale}). Which strip a wall face gets goes by where its tile is along the
+ *       wall, so a wide texture runs across several tiles. Shorter textures are repeated to fill the cell.</li>
+ * </ul>
+ * A tile names its texture with a byte, so a set holds {@value #CELLS} cells and there are as many sets as
+ * needed. {@value #LIST} lists every cell in order; a cell keeps its place for good, since levels already
+ * converted name it by number.
+ *
+ * A texture is looked up in the map's own WAD first (a WAD may carry its own TEXTURE1, patches and
+ * flats), then in the Doom game's WAD.
+ */
+final class Art {
+    static final int CELLS = 128, COLUMNS = 8, SIZE = 64, BIG = 128;
+    static final String LIST = "data/doomdelver-art.txt";
+
+    private final File dir;
+    private final Wad[] wads;                       // the map's own first
+    private final int[] palette = new int[256];
+    private boolean hasPalette;
+    /**
+     * Every cell, in order: "F name crc", "W name crc strip", "S lump crc" for a small sprite, or
+     * "B owner lump crc" for a big one ({@value #BIG} pixels a side: a decoration, or a frame of a monster).
+     */
+    private final List<String> cells = new ArrayList<>();
+    private final Map<String, Integer> cellAt = new HashMap<>();
+    /** Pictures of cells added in this run, by place in {@link #cells}. */
+    private final Map<Integer, int[]> added = new HashMap<>();
+    private final Map<String, Textures.Tex> flats = new HashMap<>();
+    private final Map<String, Textures.Tex[]> walls = new HashMap<>();
+    private final Map<String, Textures.Tex> sprites = new HashMap<>();
+    private final Map<String, TextureDef> defs = new HashMap<>();
+
+    /** One wall texture as TEXTURE1 describes it: patches drawn onto a canvas. */
+    private static final class TextureDef {
+        int width, height;
+        Wad wad;
+        String[] patch;
+        int[] x, y;
+    }
+
+    private Art(File dir, Wad[] wads) {
+        this.dir = dir;
+        this.wads = wads;
+    }
+
+    /** The textures of a My Maps mod, to be added to from these WADs (the game's may be null). */
+    static Art open(File myMapsDir, Wad mapWad, Wad gameWad) throws IOException {
+        Art art = new Art(myMapsDir, gameWad == null || gameWad == mapWad ? new Wad[] {mapWad} : new Wad[] {mapWad, gameWad});
+        File list = new File(myMapsDir, LIST);
+        if (list.exists()) {
+            for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+                if (line.trim().isEmpty()) continue;
+                art.cellAt.put(line, art.cells.size());
+                art.cells.add(line);
+            }
+        }
+        for (Wad wad : art.wads) {
+            int at = last(wad, "PLAYPAL");
+            if (at >= 0 && wad.lumps.get(at).size >= 768 && !art.hasPalette) {
+                ByteBuffer b = wad.lumpData(at);
+                for (int i = 0; i < 256; i++) {
+                    art.palette[i] = 0xff000000 | ((b.get(i * 3) & 0xff) << 16) | ((b.get(i * 3 + 1) & 0xff) << 8) | (b.get(i * 3 + 2) & 0xff);
+                }
+                art.hasPalette = true;
+            }
+        }
+        // Texture definitions: the game's first, so the map's own replace them.
+        for (int w = art.wads.length - 1; w >= 0; w--) art.readDefs(art.wads[w]);
+        return art;
+    }
+
+    /** True if these WADs have Doom's colours and so can give any texture at all. */
+    boolean usable() {
+        return hasPalette;
+    }
+
+    private static int last(Wad wad, String name) {
+        int at = -1;
+        for (int i = 0; i < wad.lumps.size(); i++) if (wad.lumps.get(i).name.equals(name)) at = i;
+        return at;
+    }
+
+    private void readDefs(Wad wad) {
+        int pn = last(wad, "PNAMES");
+        if (pn < 0) return;
+        ByteBuffer p = wad.lumpData(pn);
+        int count = p.getInt(0);
+        String[] names = new String[Math.max(0, count)];
+        for (int i = 0; i < names.length && 4 + i * 8 + 8 <= p.limit(); i++) names[i] = Wad.name(p, 4 + i * 8);
+        for (String lump : new String[] {"TEXTURE1", "TEXTURE2"}) {
+            int at = last(wad, lump);
+            if (at < 0) continue;
+            ByteBuffer b = wad.lumpData(at);
+            int n = b.getInt(0);
+            for (int i = 0; i < n && 4 + i * 4 + 4 <= b.limit(); i++) {
+                int o = b.getInt(4 + i * 4);
+                if (o < 0 || o + 22 > b.limit()) continue;
+                TextureDef d = new TextureDef();
+                d.wad = wad;
+                d.width = b.getShort(o + 12) & 0xffff;
+                d.height = b.getShort(o + 14) & 0xffff;
+                int patches = b.getShort(o + 20) & 0xffff;
+                if (d.width == 0 || d.height == 0 || d.width > 4096 || d.height > 1024 || o + 22 + patches * 10 > b.limit()) continue;
+                d.patch = new String[patches];
+                d.x = new int[patches];
+                d.y = new int[patches];
+                for (int k = 0; k < patches; k++) {
+                    int q = o + 22 + k * 10;
+                    d.x[k] = b.getShort(q);
+                    d.y[k] = b.getShort(q + 2);
+                    int index = b.getShort(q + 4) & 0xffff;
+                    d.patch[k] = index < names.length ? names[index] : null;
+                }
+                defs.put(Wad.name(b, o), d);
+            }
+        }
+    }
+
+    /** How tall a wall texture is in Doom units, or 0 if these WADs don't have it. */
+    int height(String texture) {
+        TextureDef d = texture == null ? null : defs.get(texture.toUpperCase(Locale.ROOT));
+        return d == null ? 0 : d.height;
+    }
+
+    // ---------------------------------------------------------------- what the converter asks for
+
+    /** The cell of a flat, or null if these WADs don't have it. */
+    Textures.Tex flat(String name) {
+        if (name == null || !hasPalette) return null;
+        String key = name.toUpperCase(Locale.ROOT);
+        if (flats.containsKey(key)) return flats.get(key);
+        Textures.Tex tex = null;
+        for (Wad wad : wads) {
+            int at = -1;
+            boolean inside = false;
+            for (int i = 0; i < wad.lumps.size(); i++) {
+                String n = wad.lumps.get(i).name;
+                if (n.equals("F_START") || n.equals("FF_START")) inside = true;
+                else if (n.equals("F_END") || n.equals("FF_END")) inside = false;
+                else if (inside && n.equals(key) && wad.lumps.get(i).size >= SIZE * SIZE) at = i;
+            }
+            if (at < 0) continue;
+            ByteBuffer b = wad.lumpData(at);
+            int[] px = new int[SIZE * SIZE];
+            for (int i = 0; i < px.length; i++) px[i] = palette[b.get(i) & 0xff];
+            tex = cell("F " + key + " " + crc(px), px, 'F', key);
+            break;
+        }
+        flats.put(key, tex);
+        return tex;
+    }
+
+    /**
+     * The cell of a wall texture for a tile: {@code along} is the tile's place along the wall, which picks
+     * the strip of a texture wider than a tile. Null if these WADs don't have the texture.
+     */
+    Textures.Tex wall(String name, int along) {
+        if (name == null || !hasPalette) return null;
+        String key = name.toUpperCase(Locale.ROOT);
+        Textures.Tex[] strips = walls.get(key);
+        if (strips == null && !walls.containsKey(key)) {
+            TextureDef d = defs.get(key);
+            int[] full = d == null ? null : compose(d);
+            if (full != null) {
+                long crc = crc(full);
+                strips = new Textures.Tex[Math.max(1, d.width / SIZE)];
+                for (int s = 0; s < strips.length; s++) {
+                    int[] px = new int[SIZE * SIZE * 2];
+                    for (int y = 0; y < SIZE * 2; y++) {
+                        for (int x = 0; x < SIZE; x++) px[x + y * SIZE] = full[(s * SIZE + x) % d.width + (y % d.height) * d.width];
+                    }
+                    strips[s] = cell("W " + key + " " + crc + " " + s, px, 'W', key);
+                }
+            }
+            walls.put(key, strips);
+        }
+        return strips == null ? null : strips[Math.floorMod(along, strips.length)];
+    }
+
+    /**
+     * The cell of a sprite (a pickup, a barrel): drawn at the bottom of its cell, in the middle, so it stands
+     * on the floor. Null if these WADs don't have it or it is bigger than a cell.
+     */
+    Textures.Tex sprite(String lump) {
+        if (lump == null || !hasPalette) return null;
+        String key = lump.toUpperCase(Locale.ROOT);
+        if (sprites.containsKey(key)) return sprites.get(key);
+        Textures.Tex tex = null;
+        for (Wad wad : wads) {
+            int at = last(wad, key);
+            if (at < 0 || wad.lumps.get(at).size <= 8) continue;
+            ByteBuffer b = wad.lumpData(at);
+            int pw = b.getShort(0) & 0xffff, ph = b.getShort(2) & 0xffff;
+            if (pw == 0 || ph == 0 || pw > SIZE || ph > SIZE || 8 + pw * 4 > b.limit()) continue;
+            int[] px = new int[SIZE * SIZE];
+            draw(b, px, SIZE, SIZE, (SIZE - pw) / 2, SIZE - ph);
+            tex = cell("S " + key + " " + crc(px), px, 'S', key);
+            break;
+        }
+        sprites.put(key, tex);
+        return tex;
+    }
+
+    /** A big sprite's picture: its feet at the bottom of the cell, and Doom's own middle in the cell's middle. Null if it doesn't fit. */
+    private int[] bigPicture(String lump) {
+        for (Wad wad : wads) {
+            int at = last(wad, lump);
+            if (at < 0 || wad.lumps.get(at).size <= 8) continue;
+            ByteBuffer b = wad.lumpData(at);
+            int pw = b.getShort(0) & 0xffff, ph = b.getShort(2) & 0xffff, left = b.getShort(4);
+            if (pw == 0 || ph == 0 || pw > BIG || ph > BIG || 8 + pw * 4 > b.limit()) return null;
+            int[] px = new int[BIG * BIG];
+            draw(b, px, BIG, BIG, Math.max(0, Math.min(BIG - pw, BIG / 2 - left)), BIG - ph);
+            return px;
+        }
+        return null;
+    }
+
+    /** The cell of a decoration's sprite, or null if these WADs don't have it or it is bigger than a cell. */
+    Textures.Tex big(String lump) {
+        if (lump == null) return null;
+        Textures.Tex[] one = block("DECOR", java.util.Collections.singletonList(lump));
+        return one == null ? null : one[0];
+    }
+
+    /**
+     * Cells for the frames of one monster, one after the other in the same set (an animation is a run of
+     * cell numbers). Each name is a list of lumps to try, separated by "|". Null if any frame is missing
+     * or too big: a monster with half its frames would be worse than Delver's.
+     */
+    Textures.Tex[] block(String owner, List<String> frames) {
+        if (!hasPalette) return null;
+        String memo = owner + frames;
+        if (blocks.containsKey(memo)) return blocks.get(memo);
+        Textures.Tex[] out = null;
+        List<String> keys = new ArrayList<>();
+        List<int[]> pictures = new ArrayList<>();
+        for (String frame : frames) {
+            int[] px = null;
+            String found = null;
+            for (String lump : frame.split("\\|")) {
+                px = bigPicture(lump.toUpperCase(Locale.ROOT));
+                if (px != null) {
+                    found = lump.toUpperCase(Locale.ROOT);
+                    break;
+                }
+            }
+            if (px == null) break;
+            keys.add("B " + owner + " " + found + " " + crc(px));
+            pictures.add(px);
+        }
+        if (keys.size() == frames.size()) {
+            boolean have = true;
+            for (String key : keys) have &= cellAt.containsKey(key);
+            if (!have) {
+                // New: a run must not straddle two sets, so the rest of this set is left empty if it would.
+                int nth = 0;
+                for (String c : cells) if (c.charAt(0) == 'B') nth++;
+                if (keys.size() <= CELLS) {
+                    while (nth % CELLS + keys.size() > CELLS) {
+                        String pad = "B PAD " + nth + " 0";
+                        cellAt.put(pad, cells.size());
+                        cells.add(pad);
+                        added.put(cells.size() - 1, new int[BIG * BIG]);
+                        nth++;
+                    }
+                    // Appended together even if one of them is already there from an older run.
+                    for (int i = 0; i < keys.size(); i++) {
+                        String key = cellAt.containsKey(keys.get(i)) ? keys.get(i) + " again" + cells.size() : keys.get(i);
+                        keys.set(i, key);
+                        cellAt.put(key, cells.size());
+                        cells.add(key);
+                        added.put(cells.size() - 1, pictures.get(i));
+                    }
+                    have = true;
+                }
+            }
+            if (have) {
+                out = new Textures.Tex[keys.size()];
+                for (int i = 0; i < out.length; i++) out[i] = cell(keys.get(i), pictures.get(i), 'B', owner);
+            }
+        }
+        blocks.put(memo, out);
+        return out;
+    }
+
+    private final Map<String, Textures.Tex[]> blocks = new HashMap<>();
+
+    /** Draws a picture lump (a patch or a sprite) onto a canvas with its corner at (ox, oy). */
+    private void draw(ByteBuffer b, int[] out, int width, int height, int ox, int oy) {
+        int pw = b.getShort(0) & 0xffff;
+        for (int col = 0; col < pw; col++) {
+            int x = ox + col;
+            if (x < 0 || x >= width) continue;
+            int at = b.getInt(8 + col * 4);
+            // A column is a run of posts: where it starts, how long, a spare byte, the pixels, a spare byte.
+            while (at >= 0 && at < b.limit()) {
+                int top = b.get(at) & 0xff;
+                if (top == 0xff || at + 3 >= b.limit()) break;
+                int length = b.get(at + 1) & 0xff;
+                for (int i = 0; i < length && at + 3 + i < b.limit(); i++) {
+                    int y = oy + top + i;
+                    if (y >= 0 && y < height) out[x + y * width] = palette[b.get(at + 3 + i) & 0xff];
+                }
+                at += length + 4;
+            }
+        }
+    }
+
+    /** Draws a texture's patches. Where no patch reaches (a grating's holes), black. Null if no patch is found. */
+    private int[] compose(TextureDef d) {
+        int[] out = new int[d.width * d.height];
+        java.util.Arrays.fill(out, 0xff000000);
+        boolean any = false;
+        for (int k = 0; k < d.patch.length; k++) {
+            if (d.patch[k] == null) continue;
+            ByteBuffer b = null;
+            for (Wad wad : wads) {
+                int at = last(wad, d.patch[k]);
+                if (at >= 0 && wad.lumps.get(at).size > 8) {
+                    b = wad.lumpData(at);
+                    break;
+                }
+            }
+            if (b == null) continue;
+            int pw = b.getShort(0) & 0xffff, ph = b.getShort(2) & 0xffff;
+            if (pw == 0 || ph == 0 || pw > 4096 || ph > 4096 || 8 + pw * 4 > b.limit()) continue;
+            draw(b, out, d.width, d.height, d.x[k], d.y[k]);
+            any = true;
+        }
+        return any ? out : null;
+    }
+
+    private static long crc(int[] px) {
+        CRC32 crc = new CRC32();
+        ByteBuffer b = ByteBuffer.allocate(px.length * 4);
+        for (int p : px) b.putInt(p);
+        crc.update(b.array());
+        return crc.getValue();
+    }
+
+    /** The cell with this key, added at the end of its kind's sets if it is new. */
+    private Textures.Tex cell(String key, int[] px, char kind, String material) {
+        Integer at = cellAt.get(key);
+        if (at == null) {
+            at = cells.size();
+            cells.add(key);
+            cellAt.put(key, at);
+            added.put(at, px);
+        }
+        // A cell's number within its kind: flats, walls and sprites are counted apart, each in sets of CELLS.
+        int nth = 0;
+        for (int i = 0; i < at; i++) if (cells.get(i).charAt(0) == kind) nth++;
+        return new Textures.Tex(material, setName(kind, nth / CELLS), nth % CELLS);
+    }
+
+    private static String kindName(char kind) {
+        return kind == 'W' ? "walls" : kind == 'S' ? "things" : kind == 'B' ? "sprites" : "flats";
+    }
+
+    private static int cellWidth(char kind) {
+        return kind == 'B' ? BIG : SIZE;
+    }
+
+    private static int cellHeight(char kind) {
+        return kind == 'B' ? BIG : kind == 'W' ? SIZE * 2 : SIZE;
+    }
+
+    private static String setName(char kind, int set) {
+        return "doomdelver_" + kindName(kind) + "_" + (set + 1);
+    }
+
+    private static String setFile(char kind, int set) {
+        return "doomdelver-" + kindName(kind) + "-" + (set + 1) + ".png";
+    }
+
+    // ---------------------------------------------------------------- the files
+
+    /** Writes the cells added in this run into their sets' pictures, and the list. */
+    void save() throws IOException {
+        if (added.isEmpty()) return;
+        Map<String, BufferedImage> open = new HashMap<>();
+        Map<Character, Integer> nth = new HashMap<>();
+        for (int i = 0; i < cells.size(); i++) {
+            char kind = cells.get(i).charAt(0);
+            int n = nth.merge(kind, 1, Integer::sum) - 1;
+            int[] px = added.get(i);
+            if (px == null) continue;
+            String file = setFile(kind, n / CELLS);
+            BufferedImage image = open.get(file);
+            int cellHeight = cellHeight(kind), cellWidth = cellWidth(kind);
+            if (image == null) {
+                File f = new File(dir, file);
+                image = new BufferedImage(COLUMNS * cellWidth, CELLS / COLUMNS * cellHeight, BufferedImage.TYPE_INT_ARGB);
+                if (f.exists()) {
+                    BufferedImage old = ImageIO.read(f);
+                    if (old != null) image.getGraphics().drawImage(old, 0, 0, null);
+                }
+                open.put(file, image);
+            }
+            int cell = n % CELLS;
+            image.setRGB(cell % COLUMNS * cellWidth, cell / COLUMNS * cellHeight, cellWidth, cellHeight, px, 0, cellWidth);
+        }
+        for (Map.Entry<String, BufferedImage> e : open.entrySet()) ImageIO.write(e.getValue(), "png", new File(dir, e.getKey()));
+        new File(dir, LIST).getParentFile().mkdirs();
+        Files.write(new File(dir, LIST).toPath(), (String.join("\n", cells) + "\n").getBytes(StandardCharsets.UTF_8));
+        added.clear();
+    }
+
+    /**
+     * data/walltextures.dat for a My Maps mod: its texture sets, or null if it has none. A wall set's
+     * cells are twice as high as wide, which {@code rowScale} tells the game.
+     */
+    static String setsJson(File myMapsDir) throws IOException {
+        File list = new File(myMapsDir, LIST);
+        if (!list.exists()) return null;
+        int[] count = new int[2];
+        for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+            if (line.startsWith("F ")) count[0]++;
+            else if (line.startsWith("W ")) count[1]++;
+        }
+        StringBuilder out = new StringBuilder("[");
+        for (int kind = 0; kind < 2; kind++) {
+            for (int set = 0; set * CELLS < count[kind]; set++) {
+                out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS)
+                        .append(", \"filename\": \"").append(setFile(kind == 1 ? 'W' : 'F', set)).append("\", \"scale\": 1, ")
+                        .append(kind == 1 ? "\"rowScale\": 2, " : "").append("\"name\": \"").append(setName(kind == 1 ? 'W' : 'F', set)).append("\"}");
+            }
+        }
+        return out.length() > 1 ? out.append("\n]\n").toString() : null;
+    }
+
+    /** How big a sprite cell is drawn, in tiles: a little over Doom's own size, so small pickups can be found. */
+    private static final float SPRITE_SCALE = 1.25f;
+
+    /**
+     * data/spritesheets.dat for a My Maps mod: its sets of Doom sprites, or null if it has none. A sprite
+     * is drawn about its middle, so the set is lifted by half its height to stand on the floor.
+     */
+    static String spriteSetsJson(File myMapsDir) throws IOException {
+        int count = spriteCells(myMapsDir).size(), big = 0;
+        File list = new File(myMapsDir, LIST);
+        if (list.exists()) for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) if (line.startsWith("B ")) big++;
+        if (count == 0 && big == 0) return null;
+        StringBuilder out = new StringBuilder("[");
+        for (int set = 0; set * CELLS < count; set++) {
+            out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('S', set))
+                    .append("\", \"scale\": ").append(SPRITE_SCALE).append(", \"name\": \"").append(setName('S', set))
+                    .append("\", \"y_offset\": ").append(SPRITE_SCALE / 2).append("}");
+        }
+        // Big cells are two tiles a side, which is Doom's own size at 64 units a tile.
+        for (int set = 0; set * CELLS < big; set++) {
+            out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('B', set))
+                    .append("\", \"scale\": 2.0, \"name\": \"").append(setName('B', set)).append("\", \"y_offset\": 1.0}");
+        }
+        return out.append("\n]\n").toString();
+    }
+
+    /** Where each owner's run of big cells starts (a monster's frames): owner to its first cell. */
+    static Map<String, Textures.Tex> runs(File myMapsDir) throws IOException {
+        Map<String, Textures.Tex> out = new java.util.LinkedHashMap<>();
+        File list = new File(myMapsDir, LIST);
+        if (!list.exists()) return out;
+        int nth = 0;
+        String last = null;
+        for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+            if (!line.startsWith("B ")) continue;
+            String owner = line.split(" ")[1];
+            // A later run of the same owner (its frames changed) replaces the earlier one.
+            if (!owner.equals(last)) out.put(owner, new Textures.Tex(owner, setName('B', nth / CELLS), nth % CELLS));
+            last = owner;
+            nth++;
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- the sky
+
+    /** Doom's sky texture for a map: by episode in Doom, by map number in Doom II. */
+    static String skyTexture(String mapName) {
+        String m = mapName == null ? "" : mapName.toUpperCase(Locale.ROOT);
+        if (m.matches("E\\dM\\d")) return "SKY" + m.charAt(1);
+        if (m.matches("MAP\\d\\d")) {
+            int n = Integer.parseInt(m.substring(3));
+            return n <= 11 ? "SKY1" : n <= 20 ? "SKY2" : "SKY3";
+        }
+        return "SKY1";
+    }
+
+    static final String SKY_MESH = "meshes/doomdelver-sky.obj";
+
+    /**
+     * Doom's sky for a map, as a picture for {@link #SKY_MESH}: the file's name, or null if these WADs
+     * don't have the sky. Doom's sky is a strip that goes round the horizon four times; the picture holds
+     * it four times over, so the mesh needs the picture only once round.
+     */
+    String sky(String mapName) throws IOException {
+        TextureDef d = defs.get(skyTexture(mapName));
+        if (d == null) d = defs.get("SKY1");
+        int[] full = d == null || !hasPalette ? null : compose(d);
+        if (full == null) return null;
+        String file = "doomdelver-sky-" + Long.toHexString(crc(full)) + ".png";
+        File out = new File(dir, file);
+        if (!out.exists()) {
+            dir.mkdirs();
+            BufferedImage image = new BufferedImage(d.width * 4, d.height, BufferedImage.TYPE_INT_ARGB);
+            for (int k = 0; k < 4; k++) image.setRGB(k * d.width, 0, d.width, d.height, full, 0, d.width);
+            ImageIO.write(image, "png", out);
+        }
+        File mesh = new File(dir, SKY_MESH);
+        if (!mesh.exists()) {
+            mesh.getParentFile().mkdirs();
+            Files.write(mesh.toPath(), skyMesh().getBytes(StandardCharsets.US_ASCII));
+        }
+        return file;
+    }
+
+    /**
+     * A dome the size of the game's own sky mesh (radius 1.2, y up), with the picture wrapped once round:
+     * its bottom edge on the horizon and its top edge 50 degrees up, where Doom's sky ends; above that the
+     * dome takes the picture's top row. The game's loader turns a mesh's v upside down, so v 1 is the
+     * picture's top. Faces are given both ways round, so the dome shows whichever way the game culls.
+     */
+    private static String skyMesh() {
+        StringBuilder s = new StringBuilder("# Doom Delver: a sky dome for a picture that wraps round\n");
+        int around = 32;
+        double[] up = {-8, 0, 10, 20, 30, 40, 50, 70, 90};
+        for (double e : up) {
+            for (int i = 0; i <= around; i++) {
+                double az = 2 * Math.PI * i / around, el = Math.toRadians(e);
+                s.append(String.format(Locale.ROOT, "v %.5f %.5f %.5f\n", 1.2 * Math.cos(el) * Math.cos(az), 1.2 * Math.sin(el), 1.2 * Math.cos(el) * Math.sin(az)));
+            }
+        }
+        for (double e : up) {
+            for (int i = 0; i <= around; i++) {
+                s.append(String.format(Locale.ROOT, "vt %.5f %.5f\n", i / (double) around, Math.max(0.01, Math.min(0.99, e / 50.0))));
+            }
+        }
+        for (int ring = 0; ring + 1 < up.length; ring++) {
+            for (int i = 0; i < around; i++) {
+                int a = ring * (around + 1) + i + 1, b = a + 1, c = a + around + 1, d = c + 1;
+                for (int[] f : new int[][] {{a, b, c}, {b, d, c}, {a, c, b}, {b, c, d}}) {
+                    s.append("f ").append(f[0]).append('/').append(f[0]).append(' ').append(f[1]).append('/').append(f[1]).append(' ')
+                            .append(f[2]).append('/').append(f[2]).append('\n');
+                }
+            }
+        }
+        return s.toString();
+    }
+
+    /** The sprites a My Maps mod holds: lump name to its set and its number in it. */
+    static Map<String, Textures.Tex> spriteCells(File myMapsDir) throws IOException {
+        Map<String, Textures.Tex> out = new java.util.LinkedHashMap<>();
+        File list = new File(myMapsDir, LIST);
+        if (!list.exists()) return out;
+        int nth = 0;
+        for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+            if (!line.startsWith("S ")) continue;
+            String lump = line.split(" ")[1];
+            out.put(lump, new Textures.Tex(lump, setName('S', nth / CELLS), nth % CELLS)); // a later picture of the same lump wins
+            nth++;
+        }
+        return out;
+    }
+
+    /** How many textures a My Maps mod holds (strips of a wide wall each count). */
+    static int count(File myMapsDir) {
+        try {
+            File list = new File(myMapsDir, LIST);
+            return list.exists() ? Files.readAllLines(list.toPath(), StandardCharsets.UTF_8).size() : 0;
+        } catch (IOException ex) {
+            return 0;
+        }
+    }
+}

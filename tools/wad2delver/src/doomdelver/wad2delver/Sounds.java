@@ -164,10 +164,87 @@ final class Sounds {
      * monsters.dat for a My Maps mod: Doom Delver's own monsters again under {@value #THEME}, with the
      * sounds the library has. Copied afresh each time, so a tuning change in the mod carries over.
      */
-    static String monstersJson(File modDir, Set<String> library) {
+    /**
+     * Doom's sprite frames for each of the mod's monsters: the sprite's name, then the frames it walks,
+     * attacks, flinches and dies with. Seen from the front only: Delver's own monsters always face the
+     * player too. A monster too wide for a cell (the spider mastermind) or missing from the player's WAD
+     * keeps Delver's look.
+     */
+    static final Map<String, String[]> FRAMES = new java.util.LinkedHashMap<>();
+
+    static {
+        String[][] f = {{"ZOMBIEMAN", "POSS", "ABCD", "EF", "G", "HIJKL"}, {"SHOTGUN GUY", "SPOS", "ABCD", "EF", "G", "HIJKL"},
+                {"CHAINGUNNER", "CPOS", "ABCD", "EF", "G", "HIJKLMN"}, {"SS SOLDIER", "SSWV", "ABCD", "EFG", "H", "IJKLM"},
+                {"IMP", "TROO", "ABCD", "EFG", "H", "IJKLM"}, {"LOST SOUL", "SKUL", "AB", "CD", "E", "FGHIJK"},
+                {"DEMON", "SARG", "ABCD", "EFG", "H", "IJKLMN"}, {"CACODEMON", "HEAD", "A", "BCD", "E", "GHIJKL"},
+                {"PAIN ELEMENTAL", "PAIN", "ABC", "DEF", "G", "HIJKLM"}, {"BARON", "BOSS", "ABCD", "EFG", "H", "IJKLMNO"},
+                {"REVENANT", "SKEL", "ABCDEF", "JK", "L", "MNOPQ"}, {"ARACHNOTRON", "BSPI", "ABCDEF", "GH", "I", "JKLMNOP"},
+                {"ARCH-VILE", "VILE", "ABCDEF", "GHIJKLMNOP", "Q", "RSTUVWXYZ"}, {"CYBERDEMON", "CYBR", "ABCD", "EF", "G", "HIJKLMNOP"}};
+        for (String[] m : f) FRAMES.put(m[0], new String[] {m[1], m[2], m[3], m[4], m[5]});
+    }
+
+    /** What {@link Art#block} calls a monster's run of frames. */
+    static String owner(String monster) {
+        return "MON:" + monster.replace(' ', '_');
+    }
+
+    /** A monster's frames in the order they are laid out, each as the lumps that may hold it (facing front, or its only view). */
+    static List<String> frameLumps(String monster) {
+        String[] f = FRAMES.get(monster);
+        List<String> out = new ArrayList<>();
+        for (int part = 1; part <= 4; part++) {
+            for (char c : f[part].toCharArray()) out.add(f[0] + c + "1|" + f[0] + c + "0");
+        }
+        return out;
+    }
+
+    private static void number(JsonValue object, String name, long value) {
+        if (object.has(name)) object.get(name).set(value, null);
+        else object.addChild(name, new JsonValue(value));
+    }
+
+    /** Points one of a monster's animations at a run of frames, moving what happens on a frame along with it. */
+    private static void frames(JsonValue monster, String animation, int start, int count) {
+        JsonValue a = monster.get(animation);
+        if (a == null) return;
+        int oldStart = a.getInt("start", 0), oldEnd = a.getInt("end", oldStart), end = start + count - 1;
+        JsonValue actions = a.get("actions");
+        if (actions != null) {
+            Set<Integer> taken = new java.util.HashSet<>();
+            for (JsonValue act = actions.child; act != null; act = act.next) {
+                int old;
+                try {
+                    old = Integer.parseInt(act.name);
+                } catch (NumberFormatException ex) {
+                    continue;
+                }
+                double along = oldEnd == oldStart ? 1 : (old - oldStart) / (double) (oldEnd - oldStart);
+                int now = start + (int) Math.round(along * (count - 1));
+                while (taken.contains(now) && now < end) now++;
+                while (taken.contains(now) && now > start) now--;
+                taken.add(now);
+                act.name = String.valueOf(now);
+            }
+        }
+        number(a, "start", start);
+        number(a, "end", end);
+    }
+
+    static String monstersJson(File modDir, Set<String> library, Map<String, Textures.Tex> runs) {
         JsonValue root = new JsonReader().parse(new FileHandle(new File(modDir, "data/monsters.dat")));
         JsonValue ours = root.get("monsters").get(Things.MONSTER_THEME);
         for (JsonValue m = ours.child; m != null; m = m.next) {
+            String[] f = FRAMES.get(m.getString("name", ""));
+            Textures.Tex run = runs == null || f == null ? null : runs.get(owner(m.getString("name", "")));
+            if (run != null) {
+                int walk = f[1].length(), attack = f[2].length(), pain = f[3].length(), start = run.index & 0xff;
+                put(m, "spriteAtlas", run.atlas);
+                number(m, "tex", start);
+                frames(m, "walkAnimation", start, walk);
+                for (String a : new String[] {"attackAnimation", "castAnimation", "rangedAttackAnimation"}) frames(m, a, start + walk, attack);
+                frames(m, "hurtAnimation", start + walk + attack, pain);
+                frames(m, "dieAnimation", start + walk + attack + pain, f[4].length());
+            }
             String[] s = MONSTERS.get(m.getString("name", ""));
             if (s == null) continue;
             for (int i = 0; i < MONSTER_FIELDS.length; i++) put(m, MONSTER_FIELDS[i], field(s[i], library));
@@ -180,13 +257,37 @@ final class Sounds {
      * The body of the {@value #CATEGORY} entity category: the mod's guns, ammo and bonuses again, with the
      * library's firing and pickup sounds.
      */
-    static String entitiesJson(File modDir, Set<String> library) {
+    /** The mod's pickups and its barrel, and the Doom sprite each is drawn with when the player has Doom's sprites. */
+    static final Map<String, String> SPRITES = new java.util.LinkedHashMap<>();
+
+    static {
+        String[] pairs = {"Bullets", "CLIPA0", "Box of Bullets", "AMMOA0", "Shells", "SHELA0", "Box of Shells", "SBOXA0", "Rocket", "ROCKA0",
+                "Box of Rockets", "BROKA0", "Cell", "CELLA0", "Cell Pack", "CELPA0", "Health Bonus", "BON1A0", "Armor Bonus", "BON2A0",
+                "Explosive Barrel", "BAR1A0"};
+        for (int i = 0; i < pairs.length; i += 2) SPRITES.put(pairs[i], pairs[i + 1]);
+    }
+
+    static String entitiesJson(File modDir, Set<String> library, Map<String, Textures.Tex> sprites) {
         JsonValue root = new JsonReader().parse(new FileHandle(new File(modDir, "data/entities.dat")));
         JsonValue ours = root.get("entities").get(Things.CATEGORY);
         String weaponUp = field("dswpnup", library), itemUp = field("dsitemup", library);
         for (JsonValue e = ours.child; e != null; e = e.next) {
             String[] s = GUNS.get(e.name);
             boolean gun = e.getString("class", "").endsWith(".Gun");
+            // Doom's own picture, for the things that are only ever seen lying about. Not the guns: a gun's
+            // picture is also how it looks in the hand.
+            Textures.Tex picture = sprites == null ? null : sprites.get(SPRITES.get(e.name));
+            if (picture != null) {
+                put(e, "spriteAtlas", picture.atlas);
+                if (e.has("tex")) e.get("tex").set(picture.index, null);
+                else e.addChild("tex", new JsonValue((long) picture.index));
+                if (e.getString("class", "").endsWith(".Breakable")) {
+                    e.remove("meshFile");
+                    e.remove("textureFile");
+                    if (e.has("drawAsSprite")) e.get("drawAsSprite").set(true);
+                    else e.addChild("drawAsSprite", new JsonValue(true));
+                }
+            }
             if (e.has("pickupSound")) put(e, "pickupSound", gun ? weaponUp : itemUp);
             if (e.getString("class", "").endsWith(".Food")) put(e, "consumeSound", itemUp);
             // The barrel's explosion is an entity it leaves behind when it breaks.
@@ -229,8 +330,8 @@ final class Sounds {
     // ---------------------------------------------------------------- in a converted level
 
     /** Points a placed thing at the sound set, if it is one of the mod's monsters, guns or pickups. */
-    static void use(Entity e, Set<String> entityNames) {
-        if (e instanceof MonsterSpawner && Things.MONSTER_THEME.equals(((MonsterSpawner) e).monsterTheme)
+    static void use(Entity e, Set<String> entityNames, boolean monsters) {
+        if (monsters && e instanceof MonsterSpawner && Things.MONSTER_THEME.equals(((MonsterSpawner) e).monsterTheme)
                 && MONSTERS.containsKey(((MonsterSpawner) e).monsterName)) {
             ((MonsterSpawner) e).monsterTheme = THEME;
         } else if (e instanceof Prefab && Things.CATEGORY.equals(((Prefab) e).category)) {

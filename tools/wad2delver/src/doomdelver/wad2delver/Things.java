@@ -210,6 +210,55 @@ final class Things {
         }
     }
 
+    /** Doom's sprite for a decoration that stands on the floor, by thing type. Hanging ones keep the game's chains. */
+    static final Map<Integer, String> DECOR_SPRITES = new HashMap<>();
+    /** Decorations that give light, and its colour. */
+    private static final Map<Integer, float[]> LAMPS = new HashMap<>();
+
+    static {
+        Object[] pairs = {2028, "COLUA0", 85, "TLMPA0", 86, "TLP2A0", 34, "CANDA0", 35, "CBRAA0", 44, "TBLUA0", 45, "TGRNA0", 46, "TREDA0",
+                55, "SMBTA0", 56, "SMGTA0", 57, "SMRTA0", 70, "FCANA0", 48, "ELECA0", 30, "COL1A0", 31, "COL2A0", 32, "COL3A0", 33, "COL4A0",
+                36, "COL5A0", 37, "COL6A0", 54, "TRE2A0", 43, "TRE1A0", 47, "SMITA0", 25, "POL1A0", 26, "POL6A0", 27, "POL4A0", 28, "POL2A0",
+                29, "POL3A0", 41, "CEYEA0", 42, "FSKUA0", 10, "PLAYW0", 12, "PLAYW0", 15, "PLAYN0", 18, "POSSL0", 19, "SPOSL0", 20, "TROOM0",
+                21, "SARGN0", 22, "HEADL0", 24, "POL5A0", 79, "POB1A0", 80, "POB2A0", 81, "BRS1A0"};
+        for (int i = 0; i < pairs.length; i += 2) DECOR_SPRITES.put((Integer) pairs[i], (String) pairs[i + 1]);
+        float[] white = {1f, 1f, 0.9f}, warm = {1f, 0.75f, 0.45f}, blue = {0.35f, 0.5f, 1f}, green = {0.35f, 1f, 0.4f}, red = {1f, 0.3f, 0.25f};
+        for (int t : new int[] {2028, 85, 86}) LAMPS.put(t, white);
+        for (int t : new int[] {34, 35, 70}) LAMPS.put(t, warm);
+        for (int t : new int[] {44, 55}) LAMPS.put(t, blue);
+        for (int t : new int[] {45, 56}) LAMPS.put(t, green);
+        for (int t : new int[] {46, 57}) LAMPS.put(t, red);
+    }
+
+    /** A decoration as Doom's own sprite, standing on the floor. */
+    static Entity sprite(Textures.Tex cell, int type, boolean solid, float x, float y, float z) {
+        com.interrupt.dungeoneer.entities.Sprite s = new com.interrupt.dungeoneer.entities.Sprite();
+        s.x = x;
+        s.y = y;
+        s.z = z;
+        s.tex = cell.index;
+        s.spriteAtlas = cell.atlas;
+        s.artType = Entity.ArtType.sprite;
+        s.isSolid = solid;
+        s.collision.set(0.2f, 0.2f, 0.8f);
+        s.fullbrite = LAMPS.containsKey(type);
+        return s;
+    }
+
+    /** The light of a lamp or torch drawn as a sprite (a set piece brings its own), or null if the thing gives none. */
+    static Entity lampLight(int type, float x, float y, float z) {
+        float[] c = LAMPS.get(type);
+        if (c == null) return null;
+        com.interrupt.dungeoneer.entities.Light l = new com.interrupt.dungeoneer.entities.Light();
+        l.x = x;
+        l.y = y;
+        l.z = z + 0.6f;
+        l.isDynamic = false;
+        l.lightColor = new com.badlogic.gdx.graphics.Color(c[0], c[1], c[2], 1f);
+        l.range = type == 34 ? 2f : 3.5f;
+        return l;
+    }
+
     static Mapping get(int type) {
         return TABLE.get(type);
     }

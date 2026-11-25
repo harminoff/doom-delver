@@ -28,7 +28,7 @@ Roguelike is the same map filled by Delver instead of Doom: its monsters are Del
 at random, and its weapons, health and armor are random Delver loot, different every new game.
 Doors, keys, switches and bosses stay as they are, and you keep your pistol and find bullets for it.
 
-Three settings sit under the Import button. They are remembered, and shape maps imported from then
+Seven settings sit under the Import button. They are remembered, and shape maps imported from then
 on; press "Update all" to convert the maps you already have again.
 - Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
   does, "Bright" lights everything fully.
@@ -43,6 +43,19 @@ on; press "Update all" to convert the maps you already have again.
   recording, so the importer plays it with your computer's own MIDI instruments and saves the
   result in your My Maps folder, about 2.5 MB per minute of music. It sounds like General MIDI, not like Doom's
   original sound card. Delver's own music volume setting applies.
+- Doom textures: floors, ceilings and walls use Doom's own textures, not Delver's nearest look-alike.
+  They come from the map's own WAD when it has some, otherwise from the Doom game's WAD, and the ones
+  your maps use are copied into your My Maps folder. Outdoor areas get Doom's sky. Liquids stay
+  Delver's. A texture is placed by the tile, so it won't line up exactly as in Doom.
+- Doom item sprites: ammo, the small health and armor bonuses, keys, barrels and the decorations
+  that stand on the floor (lamps, torches, pillars, trees, corpses) are drawn with Doom's own
+  sprites, copied from the Doom game's WAD. Guns keep their look (a gun's picture is also how it
+  looks in your hand), and health, armor and power-ups stay the Delver items they become.
+- Doom monster sprites: the mod's monsters are drawn with Doom's own sprites, seen from the front.
+  They move, fight and sound as before. A monster your WAD doesn't have (Doom II's, with a Doom WAD)
+  keeps its Delver look, as do the spider mastermind and cyberdemon, which are too big to fit.
+- Doom map names (on to begin with): a map is called by its own name where that is known, "Hangar"
+  and not "doom1 E1M1". A map you renamed yourself keeps your name.
 
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.
