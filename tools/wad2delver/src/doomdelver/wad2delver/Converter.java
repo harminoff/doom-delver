@@ -444,7 +444,7 @@ public final class Converter {
             r.floorMovesPreApplied = applied.size();
         }
         if (o.doorLocks) Fixtures.addLocksAndSwitches(map, g, ras, level, o, reserved, r, doorSets);
-        if (o.columns) Fixtures.addColumns(map, g, ras, level, reserved, r);
+        if (o.columns) Fixtures.addColumns(map, g, ras, level, reserved, r, o.art);
         if (o.barriers) Fixtures.addBarriers(map, g, ras, level, reserved, r);
         Fixtures.addSectorEffects(map, g, ras, level, o, r);
         Fixtures.addCrushersAndPlatforms(map, g, ras, level, sp, floor, ceil, reserved, r);

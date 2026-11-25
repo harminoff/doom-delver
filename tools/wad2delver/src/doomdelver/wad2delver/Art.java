@@ -551,24 +551,46 @@ final class Art {
         return "SKY1";
     }
 
-    static final String SKY_MESH = "meshes/doomdelver-sky.obj";
+    static final String SKY_MESH = "meshes/doomdelver-sky2.obj";
+    /** The sky picture: Doom's sky, this many rows high, under a band of one colour for the dome's top. */
+    private static final int SKY_ROWS = 128, SKY_BAND = 16;
 
     /**
      * Doom's sky for a map, as a picture for {@link #SKY_MESH}: the file's name, or null if these WADs
      * don't have the sky. Doom's sky is a strip that goes round the horizon four times; the picture holds
-     * it four times over, so the mesh needs the picture only once round.
+     * it four times over, so the mesh needs the picture only once round. Doom never shows what is above
+     * its sky, but here the player can look up: the dome's top takes one colour, the average of the sky's
+     * top row, and the sky's upper rows fade into it.
      */
     String sky(String mapName) throws IOException {
         TextureDef d = defs.get(skyTexture(mapName));
         if (d == null) d = defs.get("SKY1");
         int[] full = d == null || !hasPalette ? null : compose(d);
         if (full == null) return null;
-        String file = "doomdelver-sky-" + Long.toHexString(crc(full)) + ".png";
+        String file = "doomdelver-sky2-" + Long.toHexString(crc(full)) + ".png";
         File out = new File(dir, file);
         if (!out.exists()) {
             dir.mkdirs();
-            BufferedImage image = new BufferedImage(d.width * 4, d.height, BufferedImage.TYPE_INT_ARGB);
-            for (int k = 0; k < 4; k++) image.setRGB(k * d.width, 0, d.width, d.height, full, 0, d.width);
+            long r = 0, g = 0, b = 0;
+            for (int x = 0; x < d.width; x++) {
+                int c = full[x];
+                r += (c >> 16) & 0xff;
+                g += (c >> 8) & 0xff;
+                b += c & 0xff;
+            }
+            int ar = (int) (r / d.width), ag = (int) (g / d.width), ab = (int) (b / d.width);
+            int fade = 40;
+            BufferedImage image = new BufferedImage(d.width * 4, SKY_BAND + SKY_ROWS, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < SKY_BAND + SKY_ROWS; y++) {
+                for (int x = 0; x < d.width * 4; x++) {
+                    int row = y - SKY_BAND;
+                    int c = row < 0 ? 0 : full[x % d.width + Math.min(d.height - 1, row * d.height / SKY_ROWS) * d.width];
+                    double keep = row < 0 ? 0 : Math.min(1.0, row / (double) fade);
+                    int cr = (int) (ar + (((c >> 16) & 0xff) - ar) * keep), cg = (int) (ag + (((c >> 8) & 0xff) - ag) * keep),
+                            cb = (int) (ab + ((c & 0xff) - ab) * keep);
+                    image.setRGB(x, y, 0xff000000 | (cr << 16) | (cg << 8) | cb);
+                }
+            }
             ImageIO.write(image, "png", out);
         }
         File mesh = new File(dir, SKY_MESH);
@@ -580,15 +602,17 @@ final class Art {
     }
 
     /**
-     * A dome the size of the game's own sky mesh (radius 1.2, y up), with the picture wrapped once round:
-     * its bottom edge on the horizon and its top edge 50 degrees up, where Doom's sky ends; above that the
-     * dome takes the picture's top row. The game's loader turns a mesh's v upside down, so v 1 is the
-     * picture's top. Faces are given both ways round, so the dome shows whichever way the game culls.
+     * A dome the size of the game's own sky mesh (radius 1.2, y up), with the picture wrapped once round.
+     * Doom draws its sky from a little under the horizon to about 40 degrees up, so the sky's rows go from
+     * 10 degrees under to 40 over; above that the dome takes the picture's band of one colour. The game's
+     * loader turns a mesh's v upside down, so v 1 is the picture's top. Faces are given both ways round,
+     * so the dome shows whichever way the game culls.
      */
     private static String skyMesh() {
         StringBuilder s = new StringBuilder("# Doom Delver: a sky dome for a picture that wraps round\n");
         int around = 32;
-        double[] up = {-8, 0, 10, 20, 30, 40, 50, 70, 90};
+        double[] up = {-10, 0, 10, 20, 30, 40, 50, 70, 90};
+        double sky = SKY_ROWS / (double) (SKY_BAND + SKY_ROWS), band = 1 - SKY_BAND / 2.0 / (SKY_BAND + SKY_ROWS);
         for (double e : up) {
             for (int i = 0; i <= around; i++) {
                 double az = 2 * Math.PI * i / around, el = Math.toRadians(e);
@@ -597,7 +621,8 @@ final class Art {
         }
         for (double e : up) {
             for (int i = 0; i <= around; i++) {
-                s.append(String.format(Locale.ROOT, "vt %.5f %.5f\n", i / (double) around, Math.max(0.01, Math.min(0.99, e / 50.0))));
+                double v = e > 40 ? band : Math.max(0.005, (e + 10) / 50.0 * sky - 0.002);
+                s.append(String.format(Locale.ROOT, "vt %.5f %.5f\n", i / (double) around, v));
             }
         }
         for (int ring = 0; ring + 1 < up.length; ring++) {
@@ -610,6 +635,57 @@ final class Art {
             }
         }
         return s.toString();
+    }
+
+    // ---------------------------------------------------------------- thin pillars
+
+    /**
+     * A thin pillar as a mesh with Doom's wall texture on it, for a column narrower than a tile: the names
+     * of its mesh and its picture, or null if these WADs don't have the texture. Sizes are in Doom units
+     * across and in tiles up. The mesh is a box standing on its origin; each side shows the picture across
+     * its own width, from the texture's top left.
+     */
+    String[] pillar(String texture, int across, int along, float tilesHigh) {
+        TextureDef d = texture == null ? null : defs.get(texture.toUpperCase(Locale.ROOT));
+        int[] full = d == null || !hasPalette ? null : compose(d);
+        if (full == null || across <= 0 || along <= 0 || tilesHigh <= 0) return null;
+        int wide = Math.min(256, Math.max(across, along)), high = Math.min(512, Math.max(8, Math.round(tilesHigh * SIZE)));
+        String picture = "doomdelver-pillar-" + texture.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "-" + wide + "x" + high + "-"
+                + Long.toHexString(crc(full)) + ".png";
+        String mesh = "meshes/doomdelver-pillar-" + across + "x" + along + "x" + Math.round(tilesHigh * 100) + ".obj";
+        try {
+            File out = new File(dir, picture);
+            if (!out.exists()) {
+                dir.mkdirs();
+                BufferedImage image = new BufferedImage(wide, high, BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++) image.setRGB(x, y, full[x % d.width + (y % d.height) * d.width]);
+                ImageIO.write(image, "png", out);
+            }
+            File m = new File(dir, mesh);
+            if (!m.exists()) {
+                m.getParentFile().mkdirs();
+                double hx = across / (double) SIZE / 2, hz = along / (double) SIZE / 2, top = tilesHigh;
+                double ux = Math.min(1.0, across / (double) wide), uz = Math.min(1.0, along / (double) wide);
+                StringBuilder s = new StringBuilder("# Doom Delver: a thin pillar\n");
+                // Four corners, bottom then top; then each side as two triangles, both ways round.
+                double[][] corner = {{-hx, -hz}, {hx, -hz}, {hx, hz}, {-hx, hz}};
+                for (double y : new double[] {0, top}) for (double[] c : corner) s.append(String.format(Locale.ROOT, "v %.5f %.5f %.5f\n", c[0], y, c[1]));
+                for (double u : new double[] {0, ux, uz}) for (double v : new double[] {0.002, 0.998}) s.append(String.format(Locale.ROOT, "vt %.5f %.5f\n", u, v));
+                for (int side = 0; side < 4; side++) {
+                    int a = side + 1, b = (side + 1) % 4 + 1, c = a + 4, e = b + 4;
+                    int far = side % 2 == 0 ? 3 : 5; // vt of the side's far edge: across for sides along x, along for the others
+                    int[][] f = {{a, 1, b, far, c, 2}, {b, far, e, far + 1, c, 2}, {a, 1, c, 2, b, far}, {b, far, c, 2, e, far + 1}};
+                    for (int[] t : f) s.append("f ").append(t[0]).append('/').append(t[1]).append(' ').append(t[2]).append('/').append(t[3]).append(' ')
+                            .append(t[4]).append('/').append(t[5]).append('\n');
+                }
+                // The top, for a pillar that stops short of the ceiling.
+                s.append("f 5/1 6/3 7/4\nf 5/1 7/4 8/2\nf 5/1 7/4 6/3\nf 5/1 8/2 7/4\n");
+                Files.write(m.toPath(), s.toString().getBytes(StandardCharsets.US_ASCII));
+            }
+        } catch (IOException ex) {
+            return null;
+        }
+        return new String[] {mesh, picture};
     }
 
     /** The sprites a My Maps mod holds: lump name to its set and its number in it. */

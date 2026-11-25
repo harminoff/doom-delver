@@ -1096,8 +1096,11 @@ final class Fixtures {
     }
 
     static void addColumns(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
-                           Converter.Result r) {
+                           Converter.Result r, Art art) {
         List<double[]> shapes = new ArrayList<>(); // {minX, maxX, minY, maxY} in Doom units
+        // The wall texture each shape shows in Doom, for drawing it with that (see Art.pillar).
+        Map<double[], String> faces = new java.util.IdentityHashMap<>();
+        Map<Integer, String> groupFace = new HashMap<>();
 
         // Closed loops of one-sided lines: group those lines by shared corners.
         Map<Long, Integer> group = new HashMap<>();
@@ -1133,11 +1136,17 @@ final class Fixtures {
                 int gr = group.get(key(map, v));
                 if (degree.get(key(map, v)) != 2) open.add(gr);
                 grow(boxes.computeIfAbsent(gr, k -> emptyBox()), map.vx[v], map.vy[v]);
+                int side = l.front != DoomMap.NO_SIDE ? l.front : l.back;
+                if (side != DoomMap.NO_SIDE && !Textures.empty(map.sides[side].middle)) groupFace.putIfAbsent(gr, map.sides[side].middle);
             }
         }
         for (Map.Entry<Integer, double[]> e : boxes.entrySet()) {
-            if (!open.contains(e.getKey())) shapes.add(e.getValue());
+            if (!open.contains(e.getKey())) {
+                shapes.add(e.getValue());
+                faces.put(e.getValue(), groupFace.get(e.getKey()));
+            }
         }
+        Map<Integer, String> sectorFace = new HashMap<>();
 
         // Small sectors with no height that aren't doors.
         Set<Integer> doors = Converter.doorSectors(map);
@@ -1148,9 +1157,18 @@ final class Fixtures {
                 double[] box = sectorBoxes.computeIfAbsent(s, k -> emptyBox());
                 grow(box, map.vx[l.v1], map.vy[l.v1]);
                 grow(box, map.vx[l.v2], map.vy[l.v2]);
+                // Seen from the room outside it: that side's lower, upper or middle texture.
+                int outside = map.sectorOf(l.front) == s ? l.back : l.front;
+                if (outside != DoomMap.NO_SIDE) {
+                    DoomMap.Side o = map.sides[outside];
+                    for (String name : new String[] {o.lower, o.upper, o.middle}) if (!Textures.empty(name)) sectorFace.putIfAbsent(s, name);
+                }
             }
         }
-        shapes.addAll(sectorBoxes.values());
+        for (Map.Entry<Integer, double[]> e : sectorBoxes.entrySet()) {
+            shapes.add(e.getValue());
+            faces.put(e.getValue(), sectorFace.get(e.getKey()));
+        }
 
         int w = g.w, h = g.h;
         Set<Long> placed = new HashSet<>();
@@ -1174,6 +1192,24 @@ final class Fixtures {
             boolean tall = t.ceilHeight - t.floorHeight >= 1.5f;
             // Wide columns need open space all round, or they would plug a one-tile corridor.
             boolean wide = size > 0.625 && Converter.roomy(ras.tiles, w, h, tx, ty);
+            // Doom's own pillar, if the player has its texture: a box of the pillar's own size with that texture on it.
+            float height = Math.min(t.ceilHeight - t.floorHeight, 4f);
+            String[] own = art == null ? null : art.pillar(faces.get(box), (int) Math.round(box[1] - box[0]), (int) Math.round(box[3] - box[2]), height);
+            if (own != null) {
+                com.interrupt.dungeoneer.entities.Model pillar = new com.interrupt.dungeoneer.entities.Model();
+                pillar.meshFile = own[0];
+                pillar.textureFile = own[1];
+                pillar.artType = com.interrupt.dungeoneer.entities.Entity.ArtType.entity;
+                pillar.isSolid = true;
+                pillar.isDynamic = false;
+                pillar.collision.set((float) ((box[1] - box[0]) / g.u / 2), (float) ((box[3] - box[2]) / g.u / 2), height);
+                pillar.x = (float) px;
+                pillar.y = (float) py;
+                pillar.z = t.getFloorHeight((float) px, (float) py) + 0.5f;
+                level.entities.add(pillar);
+                r.columns++;
+                continue;
+            }
             String name = wide ? (tall ? "Cold_Column" : "Small Wide Column") : (tall ? "Large Column" : "Small Column");
             Prefab column = new Prefab(COLUMNS, name);
             column.x = (float) px;
