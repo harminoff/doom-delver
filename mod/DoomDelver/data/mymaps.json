@@ -1,0 +1,1 @@
+{"inkVersion":20,"root":[[{"->":"page1"},null],"done",{"page1":["^This save was made with an older Doom Delver, whose map selector no longer works. Start a new game.","\n","ev","str","^Close","/str","/ev",{"*":"page1.c-0","flg":4},"done",{"c-0":["end",null]}]}],"listDefs":{}}
