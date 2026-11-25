@@ -241,7 +241,9 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - **Why blocks and not elevators:** a `TriggeredElevator` changes the level's tiles, and the game rebuilds that 17×17 chunk of the level on every tick it moves. Each rebuild leaves the chunk's collision triangles along its far edges behind (`TriangleSpatialHash.dropWorldChunk` misses them), and nothing but leaving the level clears them. The game's "what is the player looking at" check then slows down wherever a look crosses a chunk edge. A mechanism that never stops made a small level unplayable within minutes. A `Mover` moves a mesh and rebuilds nothing. Lifts and floors moved by a switch are still elevators and leak a little per use.
 - **Stopping them** (57, 74, 168, 188 for crushers; 54, 89, 162, 163 for platforms): the stop line takes the moving blocks away (`TriggeredDelete`). A crusher then jumps to the top of its trip and stays there: a second block that never moves sits inside the moving one and shows once that one is gone. A platform's floor is at the bottom of its trip. Unlike Doom's it can't be started again.
 - **Exits** (11, 51 switches; 52, 124 walk-over lines): become "EXIT TO MAP SELECT" warps.
-- **Ignored as not needed:** monster-only teleporters, door closers and light changes.
+- **Sectors that shut** (`Fixtures.addClosers`): a sector that starts open and is shut by one of Doom's "close door" lines (3, 42, 50, 75, 107, 110, 113, 116; or 16 and 76, which open it again after 30 seconds), or by sector type 10 thirty seconds into the map, gets a ceiling elevator per tile that brings the ceiling down to the floor. These are the traps that seal the way behind the player. Left open: a sector bigger than 16 tiles, one under a sky, and one that already holds a mechanism. A close line aimed at an ordinary door does nothing: a Delver door only toggles when triggered, so the same trigger would open a door that is shut, a locked one included.
+- **More floor lines from the audit of 2026-11-25:** raise to the next floor from a switch that works again or from a shot (68, 47); the crushing floor that rises to 8 units under the lowest ceiling around (55, 56, 65, 94); and the "donut" (9), where a pillar sinks and the ring round it rises, both to the floor outside the ring. Doom's turbo floor lines (36, 70, 71, 98, 129 to 132) move at four times a floor's speed.
+- **Ignored as not needed:** monster-only teleporters and light changes.
 
 **Required Workshop mods.** Doom Delver uses content from two other Workshop mods at runtime. Players need both subscribed and switched on in **Manage Mods**, and the Workshop page must list them as required items. Nothing from them is copied into this mod; it refers to their sprite sheets, animation and monsters by name. The list is in `RequiredMods.java`.
 
@@ -293,7 +295,8 @@ Other mods:
 - **Health and armour bonuses** are the mod's own small pickups (`Health Bonus` and `Armor Bonus` in `data/entities.dat`, original icons in `doomdelver-items.png`): food items that are eaten on the spot when you press Use on them, for a little health. Delver has no armour points, so the armour bonus does the same. They used to be single gold coins, which had no use in these maps.
 - **Keys** become blue, yellow and red key cards (original icons in `doomdelver-items.png`) where a locked door needs them (see **Layout**); a key with no door to open is left out. The game only tints full-bright sprites, so each colour has its own picture.
 - **Hanging things:** Doom's hanging bodies and limbs become the game's hanging chains, placed at the ceiling. They are left out under a sky or where the room is lower than 1.3 tiles.
-- **Left out:** computer maps and light amplification.
+- **Barrels** explode: the mod's `Explosive Barrel` (`data/entities.dat`) is the game's barrel with three hit points that leaves an `Explosion` (5 damage within 2 tiles) when it breaks.
+- **Computer map and light goggles:** Delver has neither a map to reveal nor darkness to see through, so the first is a Scroll of Discern Reality and the second a random scroll.
 
 **Diagnostics:** each run reports:
 - how many tiles are reachable from the start, counting lifts and teleporters
@@ -333,6 +336,7 @@ At medium skill the maps get 35 monsters (Revolver), 89 (Lakeside), none (DooMga
 - monsters waking on sight or sound, or waiting in ambush: Delver's monsters behave as Delver's do
 - game balance: monster stats, gun damage and ammo counts are a first guess that hasn't been played yet
 - floors that raise by the height of a texture (specials 30, 96), and ceilings that lower once and stay (41, 43, 44, 72)
+- found by the audit and still open: close lines aimed at ordinary doors (see above); doors that open after five minutes (sector type 14); MAP07's second floor, raised when the arachnotrons die (tag 667); lines that only block monsters; Doom's light switches (lights here are baked in); the three strengths of damaging floor (one strength here); Commander Keen; scrolling walls
 - built stairs and floor moves on ramps stay in their finished state
 - seen working in game on the test map (2026-11-23): a lift, a sliding door, the sky, a platform lowered by a walk-over line, a key and its locked door, a thin column, a window tile, barred panels, a wall switch and the door it opens, a teleport ambush and a bonus turned into gold. Not yet seen: invisible barriers (the test map has none) and a switch that moves a floor
 - doors opened by shooting a switch (they get a button)

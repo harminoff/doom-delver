@@ -425,6 +425,25 @@
                 "count": 100,
                 "pickupSound": "pu_metal.mp3",
                 "cost": 25
+            },
+            "Explosive Barrel": {
+                "class": "com.interrupt.dungeoneer.entities.Breakable",
+                "isSolid": true,
+                "collision": { "x": 0.25, "y": 0.25, "z": 0.625 },
+                "stepHeight": 0,
+                "meshFile": "meshes/Dungeon/barrel_vertical.obj",
+                "textureFile": "textures/Dungeon/meshes.png",
+                "hp": 3,
+                "lootSpawnChance": 0,
+                "surpriseSpawnChance": 0,
+                "spawns": [
+                    {
+                        "class": "com.interrupt.dungeoneer.entities.Explosion",
+                        "damage": 5,
+                        "impulseDistance": 2.0,
+                        "impulseAmount": 0.3
+                    }
+                ]
             }
         }
     }

@@ -189,6 +189,10 @@ final class Sounds {
             boolean gun = e.getString("class", "").endsWith(".Gun");
             if (e.has("pickupSound")) put(e, "pickupSound", gun ? weaponUp : itemUp);
             if (e.getString("class", "").endsWith(".Food")) put(e, "consumeSound", itemUp);
+            // The barrel's explosion is an entity it leaves behind when it breaks.
+            if (e.has("spawns")) for (JsonValue sp = e.get("spawns").child; sp != null; sp = sp.next) {
+                if (sp.getString("class", "").endsWith(".Explosion")) put(sp, "explodeSound", field("dsbarexp", library));
+            }
             if (s == null) continue;
             put(e, "fireSound", field(s[0], library));
             spellSounds(e, field(s[1], library), field(s[2], library));
@@ -260,8 +264,8 @@ final class Sounds {
                 } else if (e instanceof TriggeredElevator) {
                     // A ceiling that moves is a door here; a floor that moves is a lift.
                     boolean door = ((TriggeredElevator) e).elevatorType == TriggeredElevator.ElevatorType.CEILING;
-                    // Doom's floors move at a quarter of a lift's speed, grinding, and stop with a lift's thud.
-                    boolean slow = !door && ((TriggeredElevator) e).moveSpeed <= Fixtures.FLOOR_SPEED;
+                    // Doom's floors that rise or sink for good grind as they go, and stop with a lift's thud.
+                    boolean slow = !door && e.id != null && e.id.startsWith("floor-");
                     if (!slow) {
                         setPrivate(e, "startSound", door ? open : liftStart);
                         setPrivate(e, "returnStartSound", door ? close : liftStart);

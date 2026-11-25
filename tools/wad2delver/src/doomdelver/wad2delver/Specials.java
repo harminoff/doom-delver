@@ -31,10 +31,15 @@ final class Specials {
     static final Set<Integer> PERPETUAL_STOP = set(54, 89, 162, 163);
     /** Of the crusher and platform specials, the ones set off by using the line; the rest by walking over it. */
     static final Set<Integer> USED = set(49, 164, 165, 183, 184, 185, 168, 188, 181, 182, 162, 163);
-    // Specials that need no conversion: monster-only teleports, door closers (doors stay open),
-    // and light changes.
-    static final Set<Integer> IGNORED = set(125, 126, 3, 16, 42, 50, 75, 76, 107, 110, 113, 116,
-            12, 13, 17, 35, 79, 80, 81, 104, 138, 139);
+    // Lines that shut an open sector like a door: for good, or for 30 seconds (see Fixtures.addClosers).
+    static final Set<Integer> CLOSE = set(3, 42, 50, 75, 107, 110, 113, 116);
+    static final Set<Integer> CLOSE_30 = set(16, 76);
+    /** Of those, the ones set off by using the line, the fast ones, and the ones that work more than once. */
+    static final Set<Integer> CLOSE_USED = set(42, 50, 113, 116);
+    static final Set<Integer> CLOSE_FAST = set(107, 110, 113, 116);
+    static final Set<Integer> CLOSE_AGAIN = set(42, 75, 76, 107, 116);
+    // Specials that need no conversion: monster-only teleports and light changes.
+    static final Set<Integer> IGNORED = set(125, 126, 12, 13, 17, 35, 79, 80, 81, 104, 138, 139);
 
     // Floor moves only parameterised (Hexen-style) specials have. The numbers are ours, above any Doom
     // special; the line's amount holds the height or stair step (see HexenSpecials).
@@ -46,7 +51,11 @@ final class Specials {
         RAISE_TO_LOWEST_CEILING(false), RAISE_TO_NEXT_HIGHER(false), RAISE_24(false), RAISE_512(false),
         STAIRS_8(true), STAIRS_16(true),
         LOWER_BY(true), RAISE_BY(false), LOWER_TO_NEAREST(true), RAISE_TO_HIGHEST(false), STAIRS(true),
-        MOVE_TO(false);
+        MOVE_TO(false),
+        /** Doom's crushing floor: up to 8 units under the lowest ceiling around. */
+        RAISE_TO_8_BELOW_CEILING(false),
+        /** Doom's "donut": a pillar sinks and the ring round it rises, both to the floor outside the ring. */
+        DONUT(true);
 
         /**
          * Keep this move even when it doesn't add reachable area: lowering floors open passages and built
@@ -76,7 +85,9 @@ final class Specials {
         for (int s : new int[] {19, 45, 83, 102}) FLOOR.put(s, Kind.LOWER_TO_HIGHEST);
         for (int s : new int[] {36, 70, 71, 98}) FLOOR.put(s, Kind.LOWER_TO_8_ABOVE_HIGHEST);
         for (int s : new int[] {5, 24, 64, 91, 101}) FLOOR.put(s, Kind.RAISE_TO_LOWEST_CEILING);
-        for (int s : new int[] {18, 20, 22, 69, 95, 119, 128, 129, 130, 131, 132}) FLOOR.put(s, Kind.RAISE_TO_NEXT_HIGHER);
+        for (int s : new int[] {18, 20, 22, 47, 68, 69, 95, 119, 128, 129, 130, 131, 132}) FLOOR.put(s, Kind.RAISE_TO_NEXT_HIGHER);
+        for (int s : new int[] {55, 56, 65, 94}) FLOOR.put(s, Kind.RAISE_TO_8_BELOW_CEILING);
+        FLOOR.put(9, Kind.DONUT);
         for (int s : new int[] {58, 59, 92, 93, 15, 66}) FLOOR.put(s, Kind.RAISE_24);
         for (int s : new int[] {14, 67}) FLOOR.put(s, Kind.RAISE_BY); // by 32, see the constructor
         FLOOR.put(140, Kind.RAISE_512);
@@ -90,11 +101,15 @@ final class Specials {
         FLOOR.put(X_MOVE_TO, Kind.MOVE_TO);
     }
 
+    /** Floor lines that move at four times the usual speed: Doom's "turbo" lowering and raising. */
+    static final Set<Integer> TURBO_FLOOR = set(36, 70, 71, 98, 129, 130, 131, 132);
+
     static boolean handled(int special) {
         return TELEPORT.contains(special) || LIFT.contains(special) || EXIT_SWITCH.contains(special)
                 || EXIT_WALK.contains(special) || IGNORED.contains(special) || FLOOR.containsKey(special)
                 || CRUSHER.contains(special) || CRUSHER_STOP.contains(special)
-                || PERPETUAL.contains(special) || PERPETUAL_STOP.contains(special);
+                || PERPETUAL.contains(special) || PERPETUAL_STOP.contains(special)
+                || CLOSE.contains(special) || CLOSE_30.contains(special);
     }
 
     /** One tagged floor move (e.g. "lower tag 5 to lowest neighbour"), tried in its final state. */
@@ -249,6 +264,30 @@ final class Specials {
         int[] out = Arrays.copyOf(floor, floor.length);
         if (fc.kind == Kind.STAIRS_8 || fc.kind == Kind.STAIRS_16 || fc.kind == Kind.STAIRS) {
             buildStairs(fc.tag, fc.kind == Kind.STAIRS_8 ? 8 : fc.kind == Kind.STAIRS_16 ? 16 : fc.amount, out);
+        } else if (fc.kind == Kind.DONUT) {
+            // Vanilla EV_DoDonut: the ring is what lies across the pillar's first two-sided line, and the
+            // height comes from the first sector beyond the ring that isn't the pillar.
+            for (int pillar : sectorsWithTag(fc.tag)) {
+                int ring = -1;
+                for (int li : sectorLines[pillar]) {
+                    DoomMap.Line l = map.lines[li];
+                    int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+                    if (a < 0 || b < 0 || a == b) continue;
+                    ring = a == pillar ? b : a;
+                    break;
+                }
+                if (ring < 0) continue;
+                for (int li : sectorLines[ring]) {
+                    DoomMap.Line l = map.lines[li];
+                    int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+                    if (a < 0 || b < 0 || a == b) continue;
+                    int outer = a == ring ? b : a;
+                    if (outer == pillar) continue;
+                    out[ring] = Math.min(floor[outer], ceil[ring]);
+                    out[pillar] = Math.min(floor[outer], ceil[pillar]);
+                    break;
+                }
+            }
         } else {
             for (int s : sectorsWithTag(fc.tag)) {
                 int t;
@@ -284,6 +323,12 @@ final class Specials {
                     }
                     case RAISE_TO_HIGHEST: t = Math.max(floor[s], highestFloorAround(s, floor)); break;
                     case RAISE_512: t = floor[s] + 512; break;
+                    case RAISE_TO_8_BELOW_CEILING: {
+                        int lo = ceil[s];
+                        for (int x : neighbours[s]) lo = Math.min(lo, ceil[x]);
+                        t = Math.max(floor[s], lo - 8);
+                        break;
+                    }
                     default: t = floor[s];
                 }
                 out[s] = Math.min(t, ceil[s]); // a floor never passes its own ceiling

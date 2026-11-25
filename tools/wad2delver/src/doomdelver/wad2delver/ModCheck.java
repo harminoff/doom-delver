@@ -650,7 +650,18 @@ public final class ModCheck {
                     if (e.value instanceof com.interrupt.dungeoneer.entities.items.Gun) guns++;
                     else if (e.value instanceof com.interrupt.dungeoneer.entities.items.ItemStack) stacks++;
                     else if (e.value instanceof com.interrupt.dungeoneer.entities.items.Food) bonuses++; // the health and armour bonuses
-                    else {
+                    else if (e.value instanceof com.interrupt.dungeoneer.entities.Breakable) {
+                        // The exploding barrel: it must leave an explosion that hurts, or it is only a barrel.
+                        com.interrupt.dungeoneer.entities.Breakable b = (com.interrupt.dungeoneer.entities.Breakable) e.value;
+                        boolean explodes = false;
+                        if (b.spawns != null) for (com.interrupt.dungeoneer.entities.Entity s : b.spawns) {
+                            explodes |= s instanceof com.interrupt.dungeoneer.entities.Explosion && ((com.interrupt.dungeoneer.entities.Explosion) s).damage > 0;
+                        }
+                        if (!explodes) {
+                            System.out.println("entities.dat: " + e.key + " is a Breakable that leaves no damaging Explosion");
+                            failures++;
+                        }
+                    } else {
                         System.out.println("entities.dat: " + e.key + " is a " + e.value.getClass().getSimpleName() + ", expected a Gun, an ItemStack or a Food");
                         failures++;
                     }

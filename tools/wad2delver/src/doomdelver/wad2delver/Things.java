@@ -156,9 +156,13 @@ final class Things {
         item(2022, "invulnerability", Kind.POWERUP, ItemSpawner.ItemType.potions, null, Item.ItemCondition.normal);
         item(2024, "partial invisibility", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Invisibility", Item.ItemCondition.normal);
         item(2025, "radiation suit", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Levitate", Item.ItemCondition.normal);
+        // Delver has no map to reveal and no darkness to see through: the nearest things it has.
+        item(2026, "computer map", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Discern Reality", Item.ItemCondition.normal);
+        item(2045, "light goggles", Kind.POWERUP, ItemSpawner.ItemType.scrolls, null, Item.ItemCondition.normal);
 
         // Obstacles.
-        Mapping barrel = new Mapping(2035, "barrel", Kind.OBSTACLE, "Breakables/Barrel", () -> new Prefab("Breakables", "Barrel"));
+        // Doom's barrel explodes. The mod's own (data/entities.dat) is the game's barrel, which leaves an explosion when it breaks.
+        Mapping barrel = new Mapping(2035, "barrel", Kind.OBSTACLE, CATEGORY + "/Explosive Barrel", () -> new Prefab(CATEGORY, "Explosive Barrel"));
         barrel.solid = true;
         put(barrel);
 

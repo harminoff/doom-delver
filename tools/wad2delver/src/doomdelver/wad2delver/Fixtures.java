@@ -922,6 +922,140 @@ final class Fixtures {
     }
 
     /** Shuts the secret doors' tiles, floor to floor: the last thing before the level's surfaces are textured. */
+    /** Doom shuts a door at 2 map units a tic, half a lift's speed; and waits 30 seconds before opening one again. */
+    private static final float CLOSE_SPEED = 0.175f, CLOSE_30_WAIT = 30 * 60f;
+    /** A sector bigger than this isn't shut: a whole room's ceiling coming down is more than a door. */
+    private static final int MAX_CLOSER_TILES = 16;
+
+    /**
+     * Sectors that start open and shut like a door: Doom's "close door" lines (for good, or for 30 seconds)
+     * and its sector type 10, which shuts 30 seconds into the map. They are the traps that seal the way
+     * behind the player.
+     *
+     * Each tile of the sector gets a ceiling elevator that brings the ceiling down to the floor, as a secret
+     * door's lifts it. A walk-over line becomes touch triggers on the tiles it crosses, a switch a button,
+     * and the timer a trigger on the start tile with a delay. Left open: a sector that is a door of its own
+     * (its panels start shut anyway), one under a sky, one that holds another mechanism or the player's
+     * start, and one bigger than {@link #MAX_CLOSER_TILES} tiles.
+     */
+    static void addClosers(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
+                           Converter.Result r, int[] startTile) {
+        int w = g.w, h = g.h, u = g.u;
+        Set<Integer> doors = Converter.doorSectors(map);
+        // What shuts each sector: its lines by tag, or "timer".
+        Map<Integer, List<DoomMap.Line>> lines = new java.util.TreeMap<>();
+        for (DoomMap.Line l : map.lines) {
+            if (l.tag != 0 && (Specials.CLOSE.contains(l.special) || Specials.CLOSE_30.contains(l.special))) {
+                lines.computeIfAbsent(l.tag, k -> new ArrayList<>()).add(l);
+            }
+        }
+        int number = 0;
+        for (int s = 0; s < map.sectors.length; s++) {
+            DoomMap.Sector sec = map.sectors[s];
+            List<DoomMap.Line> by = sec.tag == 0 ? null : lines.get(sec.tag);
+            boolean timer = (sec.special & 0x1F) == 10;
+            if (by == null && !timer) continue;
+            List<Integer> tiles = new ArrayList<>();
+            boolean fits = !doors.contains(s) && sec.ceiling > sec.floor && !Textures.isSky(sec.ceilingFlat);
+            for (int i = 0; i < w * h && fits; i++) {
+                Tile t = ras.tiles[i];
+                if (t == null || ras.tileSector[i] != s || t.blockMotion) continue;
+                fits = !reserved[i] && t.tileSpaceType == Tile.TileSpaceType.EMPTY
+                        && t.slopeNE == 0 && t.slopeNW == 0 && t.slopeSE == 0 && t.slopeSW == 0
+                        && !(startTile != null && i == startTile[0] + startTile[1] * w);
+                tiles.add(i);
+            }
+            if (!fits || tiles.isEmpty() || tiles.size() > MAX_CLOSER_TILES) {
+                r.closersLeftOut++;
+                continue;
+            }
+            // It opens again only if nothing shuts it for good.
+            boolean reopens = !timer, fast = false;
+            if (by != null) for (DoomMap.Line l : by) {
+                reopens &= Specials.CLOSE_30.contains(l.special);
+                fast |= Specials.CLOSE_FAST.contains(l.special);
+            }
+            String id = "closer-" + (++number);
+            Set<Integer> shut = new HashSet<>(tiles);
+            float travel = 0f;
+            for (int i : tiles) {
+                Tile t = ras.tiles[i];
+                com.interrupt.dungeoneer.entities.triggers.TriggeredElevator e = new com.interrupt.dungeoneer.entities.triggers.TriggeredElevator();
+                e.id = id;
+                e.x = i % w + 0.5f;
+                e.y = i / w + 0.5f;
+                e.z = t.floorHeight + 0.5f;
+                e.collision.set(0.45f, 0.45f, 0.6f);
+                e.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.CEILING;
+                e.moveAmount = -(t.ceilHeight - t.floorHeight);
+                e.moveSpeed = fast ? CLOSE_SPEED * 4 : CLOSE_SPEED;
+                e.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
+                e.endWaitTime = reopens ? CLOSE_30_WAIT : 1e18f;
+                e.triggerResets = reopens;
+                level.entities.add(e);
+                reserved[i] = true;
+                travel = Math.max(travel, t.ceilHeight - t.floorHeight);
+                r.closerTiles++;
+            }
+            r.closers++;
+
+            if (timer && startTile != null) {
+                com.interrupt.dungeoneer.entities.triggers.Trigger clock = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                clock.x = startTile[0] + 0.5f;
+                clock.y = startTile[1] + 0.5f;
+                clock.z = ras.tiles[startTile[0] + startTile[1] * w].floorHeight + 0.3f;
+                clock.collision.set(0.45f, 0.45f, 1.5f);
+                clock.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                clock.triggerDelay = CLOSE_30_WAIT;
+                clock.triggersId = id;
+                clock.triggerResets = false;
+                level.entities.add(clock);
+            }
+            if (by == null) continue;
+            Set<Integer> used = new HashSet<>();
+            for (DoomMap.Line l : by) {
+                double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+                double len = Math.hypot(x2 - x1, y2 - y1);
+                if (len == 0) continue;
+                // A line that works again does so once the sector is open again; one that shuts it for good has no need to.
+                boolean again = reopens && Specials.CLOSE_AGAIN.contains(l.special);
+                float rearm = CLOSE_30_WAIT + 2 * travel / (CLOSE_SPEED * 0.1f) + 60f;
+                if (!Specials.CLOSE_USED.contains(l.special)) {
+                    int steps = Math.max(1, (int) (len / (u / 8.0)));
+                    for (int k = 0; k <= steps; k++) {
+                        int[] t = Converter.tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                        if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                        int i = t[0] + t[1] * w;
+                        // Not on a tile that shuts: the ceiling would take the trigger for something it is crushing.
+                        if (ras.tiles[i] == null || ras.tiles[i].blockMotion || shut.contains(i) || !used.add(i)) continue;
+                        com.interrupt.dungeoneer.entities.triggers.Trigger touch = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                        touch.x = i % w + 0.5f;
+                        touch.y = i / w + 0.5f;
+                        touch.z = ras.tiles[i].floorHeight + 0.3f;
+                        touch.collision.set(0.45f, 0.45f, 1.5f);
+                        touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                        touch.triggersId = id;
+                        touch.triggerResets = again;
+                        touch.triggerResetTime = rearm;
+                        level.entities.add(touch);
+                    }
+                } else {
+                    double fx = (y2 - y1) / len, fy = -(x2 - x1) / len; // unit normal toward the front (right) side
+                    int[] t = Converter.tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
+                    int[] at = Converter.nearestOpen(ras.tiles, w, h, t[0], t[1], null);
+                    if (at == null || Math.max(Math.abs(at[0] - t[0]), Math.abs(at[1] - t[1])) > 1
+                            || shut.contains(at[0] + at[1] * w) || !used.add(-1 - (at[0] + at[1] * w))) continue;
+                    com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(id);
+                    b.triggerResets = again;
+                    b.triggerResetTime = rearm;
+                    mount(b, ras.tiles, w, h, at[0], at[1], -fx, fy);
+                    level.entities.add(b);
+                    level.entities.add(glow(b, at[0] + 0.5f, at[1] + 0.5f));
+                }
+            }
+        }
+    }
+
     static void closeSecretDoors(Converter.Raster ras, Converter.Result r) {
         for (int i : r.secretDoorTiles) {
             Tile t = ras.tiles[i];
@@ -1020,7 +1154,7 @@ final class Fixtures {
     }
 
     /** Doom floor specials set off by walking over the line; the rest are switches (or are shot). */
-    private static final int[] WALK_FLOORS = {37, 38, 82, 84, 19, 83, 36, 98, 5, 91, 22, 95, 119, 128, 129, 130, 58, 59, 92, 93, 8, 100};
+    private static final int[] WALK_FLOORS = {37, 38, 82, 84, 19, 83, 36, 98, 5, 91, 22, 95, 119, 128, 129, 130, 58, 59, 92, 93, 8, 100, 56, 94};
 
     /** One floor move made to happen in play. */
     private static final class Move {
@@ -1139,7 +1273,7 @@ final class Fixtures {
                 e.z = t.floorHeight + 0.5f;
                 e.collision.set(0.45f, 0.45f, 0.6f);
                 e.moveAmount = (float) ((finalFloor[s] - baseFloor[s]) / g.v);
-                e.moveSpeed = FLOOR_SPEED;
+                e.moveSpeed = Specials.TURBO_FLOOR.contains(mv.change.special) ? FLOOR_SPEED * 4 : FLOOR_SPEED;
                 e.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
                 e.endWaitTime = 1e18f; // never long enough: a second trigger doesn't send it back
                 e.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.FLOOR;
