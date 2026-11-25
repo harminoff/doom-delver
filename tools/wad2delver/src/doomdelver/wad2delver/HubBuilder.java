@@ -247,6 +247,7 @@ public final class HubBuilder {
             warp.fogEnd = 30;
             warp.fogColor = new Color(0f, 0f, 0f, 1f);
             warp.spawnMonsters = false;
+            warp.music = Music.track(n); // there only if the player's importer made it; silent otherwise
             level.entities.add(warp);
         }
 
@@ -271,6 +272,7 @@ public final class HubBuilder {
                     warp.fogEnd = 30;
                     warp.fogColor = new Color(0f, 0f, 0f, 1f);
                     warp.spawnMonsters = false;
+                    warp.music = Music.track(n);
                     level.entities.add(warp);
                 }
                 level.entities.add(marker(row == 0 ? slotMarker(n) : slotMarker(n, row - 1), px, py, 90));

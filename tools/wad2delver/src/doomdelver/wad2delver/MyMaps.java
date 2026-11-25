@@ -53,6 +53,8 @@ public final class MyMaps {
         public String path = "";
         /** True once the player has given it a name of their own, which a new import keeps. */
         public boolean renamed;
+        /** Which music its track was made from (see {@link Music.Found#stamp}); empty if it has none. */
+        public String music = "";
 
         Slot(int number, String name, String source) {
             this(number, name, source, false);
@@ -122,6 +124,40 @@ public final class MyMaps {
         }
     }
 
+    /**
+     * Give imported maps Doom's music (see {@link Music}): a map's own WAD's if it has some, else that of
+     * {@link #musicWad}, the WAD of the Doom game it was made for. Maps converted while it is off lose theirs.
+     */
+    public boolean useMusic;
+    public Path musicWad;
+
+    /** Gives a slot its music, or takes it away. Returns the stamp of the track it now has, empty for none. */
+    private String music(Wad wad, Wad gameWad, String mapName, int slot, Slot before, Log log) throws IOException {
+        File out = new File(dir, Music.file(slot));
+        if (!useMusic) {
+            Files.deleteIfExists(out.toPath());
+            return "";
+        }
+        Music.Found found = Music.find(wad, gameWad, mapName);
+        if (found == null) {
+            Files.deleteIfExists(out.toPath());
+            log.line(mapName + ": no music found for it" + (gameWad == null ? " in its WAD, and no Doom game's WAD is set to take it from." : "."));
+            return "";
+        }
+        String stamp = found.stamp();
+        if (before != null && stamp.equals(before.music) && out.exists()) return stamp; // made already
+        try {
+            double seconds = Music.render(found.data, out);
+            log.line(String.format(Locale.ROOT, "%s: music %s%s, %d:%02d.", mapName, found.lump,
+                    found.fromGame ? " from " + musicWad.getFileName() : "", (int) seconds / 60, (int) seconds % 60));
+            return stamp;
+        } catch (IOException ex) {
+            Files.deleteIfExists(out.toPath());
+            log.line(mapName + ": its music (" + found.lump + ") was not converted: " + ex.getMessage() + ".");
+            return "";
+        }
+    }
+
     public MyMaps(File dir) {
         this.dir = dir;
         Offline.init();
@@ -184,6 +220,14 @@ public final class MyMaps {
     public int importWad(Path wadPath, List<String> mapNames, Converter.Options options, Log log) throws IOException {
         Wad wad = Wad.read(wadPath);
         prepareSounds(wad, options, log);
+        Wad gameWad = null;
+        if (useMusic && musicWad != null) {
+            try {
+                gameWad = Wad.read(musicWad);
+            } catch (IOException ex) {
+                log.line("Doom music: can't read " + musicWad.getFileName() + ", so only music in the map's own WAD is used.");
+            }
+        }
         List<String> maps = mapNames.isEmpty() ? wad.mapNames() : mapNames;
         String title = Main.titleFromTextFile(wadPath);
         String wadName = wadPath.getFileName().toString();
@@ -246,6 +290,7 @@ public final class MyMaps {
                 Slot made = new Slot(slot, before != null && before.renamed ? before.name : name, wadName + " " + mapName, true);
                 made.renamed = before != null && before.renamed;
                 made.path = wadPath.toAbsolutePath().toString();
+                made.music = music(wad, gameWad, mapName, slot, before, log);
                 slots.add(made);
                 imported++;
                 int playable = (int) Math.floor(100.0 * r.keptReachableTiles / Math.max(1, r.doomReachableTiles));
@@ -261,6 +306,7 @@ public final class MyMaps {
                     Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot, skill)).toPath());
                 }
                 if (before != null && before.skills) slots.removeIf(s -> s.number == slot); // its old levels are gone too
+                if (before == null || before.skills) Files.deleteIfExists(new File(dir, Music.file(slot)).toPath());
                 log.line(mapName + ": not imported - " + (ex instanceof IOException ? ex.getMessage() : ex.toString()));
             }
         }
@@ -313,6 +359,7 @@ public final class MyMaps {
             if (s.number != slot) continue;
             Slot renamed = new Slot(s.number, name, s.source, s.skills);
             renamed.path = s.path;
+            renamed.music = s.music;
             renamed.renamed = true;
             slots.remove(s);
             slots.add(renamed);
@@ -334,6 +381,7 @@ public final class MyMaps {
         for (int k = 0; k < HubBuilder.SKILLS.length; k++) pairs.add(new String[] {HubBuilder.slotFile(slot, k), HubBuilder.slotFile(other, k)});
         pairs.add(new String[] {Gallery.pictureFile(HubBuilder.slotFile(slot)), Gallery.pictureFile(HubBuilder.slotFile(other))});
         pairs.add(new String[] {"data/" + storyFile(slot), "data/" + storyFile(other)});
+        pairs.add(new String[] {Music.file(slot), Music.file(other)});
         for (String[] pair : pairs) {
             File a = new File(dir, pair[0]), b = new File(dir, pair[1]), tmp = new File(dir, pair[0] + ".moving");
             if (a.exists()) Files.move(a.toPath(), tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -346,6 +394,7 @@ public final class MyMaps {
             Slot t = new Slot(n, s.name, s.source, s.skills);
             t.path = s.path;
             t.renamed = s.renamed;
+            t.music = s.music;
             moved.add(t);
         }
         slots.clear();
@@ -498,6 +547,7 @@ public final class MyMaps {
         for (int k = 0; k < HubBuilder.SKILLS.length; k++) Files.deleteIfExists(new File(dir, HubBuilder.slotFile(slot, k)).toPath());
         Files.deleteIfExists(new File(dir, "data/" + storyFile(slot)).toPath());
         Files.deleteIfExists(new File(dir, Gallery.pictureFile(HubBuilder.slotFile(slot))).toPath());
+        Files.deleteIfExists(new File(dir, Music.file(slot)).toPath());
         save();
     }
 
@@ -547,6 +597,7 @@ public final class MyMaps {
             Slot slot = new Slot(v.getInt("slot"), v.getString("name"), v.getString("source", ""), v.getBoolean("skills", false));
             slot.path = v.getString("path", "");
             slot.renamed = v.getBoolean("renamed", false);
+            slot.music = v.getString("music", "");
             slots.add(slot);
         }
         slots.sort((a, b) -> Integer.compare(a.number, b.number));
@@ -560,8 +611,8 @@ public final class MyMaps {
         StringBuilder list = new StringBuilder("[\n");
         for (int i = 0; i < slots.size(); i++) {
             Slot s = slots.get(i);
-            list.append(String.format(Locale.ROOT, "  {\"slot\": %d, \"name\": %s, \"source\": %s, \"skills\": %s, \"path\": %s, \"renamed\": %s}%s%n",
-                    s.number, MenuStory.str(s.name), MenuStory.str(s.source), s.skills, MenuStory.str(s.path), s.renamed, i + 1 < slots.size() ? "," : ""));
+            list.append(String.format(Locale.ROOT, "  {\"slot\": %d, \"name\": %s, \"source\": %s, \"skills\": %s, \"path\": %s, \"renamed\": %s, \"music\": %s}%s%n",
+                    s.number, MenuStory.str(s.name), MenuStory.str(s.source), s.skills, MenuStory.str(s.path), s.renamed, MenuStory.str(s.music), i + 1 < slots.size() ? "," : ""));
         }
         write(LIST_FILE, list.append("]\n").toString());
 
@@ -611,7 +662,8 @@ public final class MyMaps {
                 + "Run the importer again to add or remove maps. Don't rename the files here: Doom Delver looks\r\n"
                 + "for its levels by name (levels/mymaps-01-easy.bin and so on).\r\n\r\n"
                 + "If you turned on Doom sounds, audio/doomdelver holds the sound effects of a WAD you own, for your\r\n"
-                + "own use. They are not part of Doom Delver: don't share them.\r\n\r\n"
+                + "own use. If you turned on Doom music, audio/music/doomdelver holds each map's music, played from a\r\n"
+                + "WAD you own. Neither is part of Doom Delver: don't share them.\r\n\r\n"
                 + "If you share maps converted from someone else's WAD, check the terms in its text file first.\r\n");
     }
 
@@ -631,13 +683,16 @@ public final class MyMaps {
      *        MyMaps --dir DIR --rename N NAME
      *        MyMaps --dir DIR --move N up|down
      *        MyMaps --dir DIR --sounds-from FILE   (take a WAD's sounds without importing its maps)
-     * With --wad or --update-all: --lighting pools|sectors|even, and --sounds to use the Doom sounds held here.
+     * With --wad or --update-all: --lighting pools|sectors|even, --sounds to use the Doom sounds held here,
+     * and --music to convert each map's music (--music-from FILE names the Doom game's WAD to take it from
+     * when the map's own WAD has none).
      * (--game DIR uses DIR/mods/DoomDelver-MyMaps instead of --dir.)
      */
     public static void main(String[] args) throws Exception {
         File dir = null;
         String wad = null, delverLevel = null, name = null, soundsFrom = null;
-        boolean sounds = false;
+        boolean sounds = false, music = false;
+        String musicFrom = null;
         List<String> maps = new ArrayList<>();
         int remove = -1;
         boolean refresh = false, updateAll = false, moveUp = false;
@@ -654,6 +709,8 @@ public final class MyMaps {
                 case "--lighting": o.lighting = args[++i].toLowerCase(Locale.ROOT); break;
                 case "--sounds": sounds = true; break;
                 case "--sounds-from": soundsFrom = args[++i]; break;
+                case "--music": music = true; break;
+                case "--music-from": music = true; musicFrom = args[++i]; break;
                 case "--delver-level": delverLevel = args[++i]; break;
                 case "--name": name = args[++i]; break;
                 case "--remove": remove = Integer.parseInt(args[++i]); break;
@@ -668,6 +725,8 @@ public final class MyMaps {
         if (dir == null) throw new IllegalArgumentException("pass --dir or --game");
         MyMaps mm = new MyMaps(dir);
         mm.useSounds = sounds;
+        mm.useMusic = music;
+        mm.musicWad = musicFrom == null ? null : Paths.get(musicFrom);
         Log log = System.out::println;
         if (soundsFrom != null) System.out.println(mm.addSounds(Paths.get(soundsFrom)) + " sound(s) taken from " + soundsFrom);
         if (wad != null) { mm.importWad(mm.wadFrom(Paths.get(wad)), maps, o, log); System.out.println(mm.lastSummary); }

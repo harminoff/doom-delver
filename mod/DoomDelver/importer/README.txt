@@ -28,15 +28,21 @@ Roguelike is the same map filled by Delver instead of Doom: its monsters are Del
 at random, and its weapons, health and armor are random Delver loot, different every new game.
 Doors, keys, switches and bosses stay as they are, and you keep your pistol and find bullets for it.
 
-Two settings sit under the Import button. They are remembered, and shape maps imported from then
+Three settings sit under the Import button. They are remembered, and shape maps imported from then
 on; press "Update all" to convert the maps you already have again.
 - Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
   does, "Bright" lights everything fully.
-- Doom sounds from a WAD you own: monsters, guns, doors and lifts use Doom's sound effects. They
+- Doom sounds: monsters, guns, doors and lifts use Doom's sound effects. They
   are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's), not in most community maps,
   so the first time you tick the box it asks for one and copies its sounds into your My Maps
-  folder. They stay on your computer and are not part of Doom Delver. Music is not converted, and
-  the pistol you start with keeps Delver's sound.
+  folder. They stay on your computer and are not part of Doom Delver. The pistol you start with
+  keeps Delver's sound.
+- Doom music: each map plays its Doom music, looping. A map's own WAD is used when it has music
+  (MUS or MIDI); most community maps use the music of the Doom game they were made for, so the
+  first time you tick the box it asks for that game's WAD. Doom's music is a score, not a
+  recording, so the importer plays it with your computer's own MIDI instruments and saves the
+  result in your My Maps folder, about 2.5 MB per minute of music. It sounds like General MIDI, not like Doom's
+  original sound card. Delver's own music volume setting applies.
 
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.

@@ -9,7 +9,7 @@ A new game starts in a gallery. Every map hangs there as a framed picture of its
 [*]Four community-made Doom maps, converted and ready to play: Revolver, Lakeside, DooMgate Training Camp and Blinded by Fear.
 [*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom game's own. Up to 30 maps, each at easy, medium and hard, chosen in game.
 [*]A [b]roguelike[/b] version of every imported map, picked in the same menu: the map's layout, doors and keys, filled with Delver's own monsters and random loot, different every new game.
-[*]Optional Doom sound effects, copied by the importer from a Doom WAD you own (never included here).
+[*]Optional Doom sound effects and music, taken by the importer from a Doom WAD you own (never included here).
 [*]Doom's mechanisms, rebuilt from Delver's own parts: doors, coloured keys, switches, lifts, teleporters, secrets, crushers, moving platforms, damaging floors and level exits.
 [*]Doom's bestiary on Delver's monsters, with Doom's speeds and attacks: zombiemen shoot, imps throw fireballs, demons rush you.
 [*]A pistol, shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon.

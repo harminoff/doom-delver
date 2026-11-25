@@ -71,7 +71,8 @@ public final class Importer {
             {"Doom: each room as bright as in Doom", "sectors"},
             {"Bright: everything fully lit", "even"}};
     private final javax.swing.JComboBox<String> lighting = new javax.swing.JComboBox<>();
-    private final JCheckBox sounds = new JCheckBox("Doom sounds from a WAD you own");
+    private final JCheckBox sounds = new JCheckBox("Doom sounds");
+    private final JCheckBox music = new JCheckBox("Doom music");
     private final JLabel soundsNote = new JLabel(" ");
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
     private final JList<MyMaps.Slot> slotList = new JList<>(slotModel);
@@ -440,10 +441,19 @@ public final class Importer {
         sounds.setFocusPainted(false);
         sounds.setSelected(prefs.getBoolean("sounds", false) && myMaps.soundCount() > 0);
         sounds.addActionListener(e -> soundsToggled());
+        sounds.setToolTipText("Monsters, guns, doors and lifts use Doom's sound effects, copied from a WAD you own.");
         settings.add(sounds);
+        music.setOpaque(false);
+        music.setForeground(TEXT);
+        music.setFont(font(Font.PLAIN, 12.5f));
+        music.setFocusPainted(false);
+        music.setSelected(prefs.getBoolean("music", false));
+        music.setToolTipText("Each map plays its Doom music, converted from a WAD you own.");
+        music.addActionListener(e -> musicToggled());
         soundsNote.setFont(font(Font.PLAIN, 12.5f));
         soundsNote.setForeground(DIM);
         settings.add(soundsNote);
+        settings.add(music);
         showSoundCount();
 
         // 4. What's in My Maps.
@@ -713,6 +723,8 @@ public final class Importer {
         o.things = things.isSelected();
         o.lighting = LIGHTING[Math.max(0, lighting.getSelectedIndex())][1];
         myMaps.useSounds = sounds.isSelected();
+        myMaps.useMusic = music.isSelected();
+        myMaps.musicWad = gameWad();
         return o;
     }
 
@@ -724,6 +736,36 @@ public final class Importer {
     /** A setting only shapes maps converted from now on: say how to bring the others along. */
     private void settingChanged() {
         if (!myMaps.slots().isEmpty()) say("Setting saved. It applies to maps imported from now on; press \"Update all\" to convert the ones you have again.");
+    }
+
+    /** The Doom game's WAD the player chose for music, or null if none is set or it has gone. */
+    private Path gameWad() {
+        String p = prefs.get("gameWad", "");
+        return !p.isEmpty() && new java.io.File(p).isFile() ? java.nio.file.Paths.get(p) : null;
+    }
+
+    /**
+     * A map's music comes from its own WAD when it has some; most community maps use the music of the game
+     * they were made for. The first time the box is ticked, ask for that game's WAD and remember where it is.
+     */
+    private void musicToggled() {
+        if (music.isSelected() && gameWad() == null) {
+            int ok = JOptionPane.showConfirmDialog(frame, "A map's music is converted from its own WAD when it has some. Most community maps use the music\n"
+                    + "of the Doom game they were made for: choose that game's WAD (doom.wad, doom2.wad, or Freedoom's)\n"
+                    + "and they get that. The music is played with this computer's MIDI instruments and saved in your\n"
+                    + "My Maps folder, about 2.5 MB per minute of music. Nothing is uploaded or shared.", "Doom music", JOptionPane.OK_CANCEL_OPTION);
+            if (ok == JOptionPane.OK_OPTION) {
+                JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
+                chooser.setDialogTitle("Choose a Doom game's WAD to take music from");
+                chooser.setFileFilter(new FileNameExtensionFilter("Doom WAD files", "wad"));
+                if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+                    prefs.put("gameWad", chooser.getSelectedFile().getAbsolutePath());
+                }
+            }
+            if (gameWad() == null) say("No Doom game's WAD chosen: only maps whose own WAD has music will get any.");
+        }
+        prefs.putBoolean("music", music.isSelected());
+        settingChanged();
     }
 
     /**
@@ -756,6 +798,7 @@ public final class Importer {
                 return;
             }
             say(taken + " Doom sounds copied from " + from.getFileName() + ".");
+            if (gameWad() == null) prefs.put("gameWad", from.toAbsolutePath().toString()); // its music is wanted too, if that is turned on
         }
         prefs.putBoolean("sounds", sounds.isSelected());
         showSoundCount();
