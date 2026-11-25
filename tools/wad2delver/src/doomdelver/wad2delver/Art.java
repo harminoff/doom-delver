@@ -639,48 +639,65 @@ final class Art {
 
     // ---------------------------------------------------------------- thin pillars
 
-    /**
-     * A thin pillar as a mesh with Doom's wall texture on it, for a column narrower than a tile: the names
-     * of its mesh and its picture, or null if these WADs don't have the texture. Sizes are in Doom units
-     * across and in tiles up. The mesh is a box standing on its origin; each side shows the picture across
-     * its own width, from the texture's top, starting {@code offset} units in: Doom's own offset for the
-     * pillar's wall, which is what picks the part of a wide texture a narrow pillar shows.
-     */
+    /** A box mesh with one wall texture on all four sides (see the other {@code pillar}). */
     String[] pillar(String texture, int across, int along, float tilesHigh, int offset) {
-        TextureDef d = texture == null ? null : defs.get(texture.toUpperCase(Locale.ROOT));
-        int[] full = d == null || !hasPalette ? null : compose(d);
-        if (full == null || across <= 0 || along <= 0 || tilesHigh <= 0) return null;
-        int wide = Math.min(256, Math.max(across, along)), high = Math.min(512, Math.max(8, Math.round(tilesHigh * SIZE)));
-        String picture = "doomdelver-pillar-" + texture.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "-" + wide + "x" + high + "-"
-                + Math.floorMod(offset, d.width) + "-" + Long.toHexString(crc(full)) + ".png";
-        String mesh = "meshes/doomdelver-pillar-" + across + "x" + along + "x" + Math.round(tilesHigh * 100) + ".obj";
+        return pillar(texture, texture, across, along, tilesHigh, offset);
+    }
+
+    /**
+     * A box as a mesh with Doom's wall textures on it, for a column or a piece of wall narrower than a
+     * tile: the names of its mesh and its picture, or null if these WADs don't have the textures. Sizes are
+     * in Doom units across (along x) and along (along y), and in tiles up. The mesh stands on its origin.
+     * The two sides that run along x show {@code alongX}, the two that run along y show {@code alongY}:
+     * a post between two windows has one texture on its ends and another on its sides. The picture holds
+     * the first texture's strip on the left and the second's on the right, each from its texture's top,
+     * {@code offset} units in.
+     */
+    String[] pillar(String alongX, String alongY, int across, int along, float tilesHigh, int offset) {
+        TextureDef dx = alongX == null ? null : defs.get(alongX.toUpperCase(Locale.ROOT));
+        TextureDef dy = alongY == null ? null : defs.get(alongY.toUpperCase(Locale.ROOT));
+        int[] fullX = dx == null || !hasPalette ? null : compose(dx), fullY = dy == null || !hasPalette ? null : compose(dy);
+        if (fullX == null || fullY == null || across <= 0 || along <= 0 || tilesHigh <= 0) return null;
+        across = Math.min(across, 256);
+        along = Math.min(along, 256);
+        int wide = across + along, high = Math.min(512, Math.max(8, Math.round(tilesHigh * SIZE)));
+        String picture = "doomdelver-box-" + (alongX + "-" + alongY).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]", "_") + "-" + across + "x" + along + "x" + high
+                + "-" + Math.floorMod(offset, dx.width) + "-" + Long.toHexString(crc(fullX) ^ (crc(fullY) * 31)) + ".png";
+        String mesh = "meshes/doomdelver-box-" + across + "x" + along + "x" + Math.round(tilesHigh * 100) + ".obj";
         try {
             File out = new File(dir, picture);
             if (!out.exists()) {
                 dir.mkdirs();
                 BufferedImage image = new BufferedImage(wide, high, BufferedImage.TYPE_INT_ARGB);
-                for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++) image.setRGB(x, y, full[Math.floorMod(x + offset, d.width) + (y % d.height) * d.width]);
+                for (int y = 0; y < high; y++) {
+                    for (int x = 0; x < across; x++) image.setRGB(x, y, fullX[Math.floorMod(x + offset, dx.width) + (y % dx.height) * dx.width]);
+                    for (int x = 0; x < along; x++) image.setRGB(across + x, y, fullY[Math.floorMod(x + offset, dy.width) + (y % dy.height) * dy.width]);
+                }
                 ImageIO.write(image, "png", out);
             }
             File m = new File(dir, mesh);
             if (!m.exists()) {
                 m.getParentFile().mkdirs();
-                double hx = across / (double) SIZE / 2, hz = along / (double) SIZE / 2, top = tilesHigh;
-                double ux = Math.min(1.0, across / (double) wide), uz = Math.min(1.0, along / (double) wide);
-                StringBuilder s = new StringBuilder("# Doom Delver: a thin pillar\n");
+                double hx = across / (double) SIZE / 2, hz = along / (double) SIZE / 2, top = tilesHigh, split = across / (double) wide;
+                StringBuilder s = new StringBuilder("# Doom Delver: a box of wall\n");
                 // Four corners, bottom then top; then each side as two triangles, both ways round.
                 double[][] corner = {{-hx, -hz}, {hx, -hz}, {hx, hz}, {-hx, hz}};
                 for (double y : new double[] {0, top}) for (double[] c : corner) s.append(String.format(Locale.ROOT, "v %.5f %.5f %.5f\n", c[0], y, c[1]));
-                for (double u : new double[] {0, ux, uz}) for (double v : new double[] {0.002, 0.998}) s.append(String.format(Locale.ROOT, "vt %.5f %.5f\n", u, v));
+                // vt 1,2: the left edge of the first strip; 3,4: where the strips meet; 5,6: the right edge of the second.
+                for (double u : new double[] {0.001, split - 0.001, split + 0.001, 0.999}) {
+                    for (double v : new double[] {0.002, 0.998}) s.append(String.format(Locale.ROOT, "vt %.5f %.5f\n", u, v));
+                }
                 for (int side = 0; side < 4; side++) {
                     int a = side + 1, b = (side + 1) % 4 + 1, c = a + 4, e = b + 4;
-                    int far = side % 2 == 0 ? 3 : 5; // vt of the side's far edge: across for sides along x, along for the others
-                    int[][] f = {{a, 1, b, far, c, 2}, {b, far, e, far + 1, c, 2}, {a, 1, c, 2, b, far}, {b, far, c, 2, e, far + 1}};
+                    // Sides 0 and 2 run along x (the first strip: vt 1..4), sides 1 and 3 along y (the second: vt 5..8).
+                    int near = side % 2 == 0 ? 1 : 5, far = near + 2;
+                    int[][] f = {{a, near, b, far, c, near + 1}, {b, far, e, far + 1, c, near + 1}, {a, near, c, near + 1, b, far}, {b, far, c, near + 1, e, far + 1}};
                     for (int[] t : f) s.append("f ").append(t[0]).append('/').append(t[1]).append(' ').append(t[2]).append('/').append(t[3]).append(' ')
                             .append(t[4]).append('/').append(t[5]).append('\n');
                 }
-                // The top, for a pillar that stops short of the ceiling.
+                // The top and the bottom, for a box that stops short of the ceiling or hangs from it.
                 s.append("f 5/1 6/3 7/4\nf 5/1 7/4 8/2\nf 5/1 7/4 6/3\nf 5/1 8/2 7/4\n");
+                s.append("f 1/1 2/3 3/4\nf 1/1 3/4 4/2\nf 1/1 3/4 2/3\nf 1/1 4/2 3/4\n");
                 Files.write(m.toPath(), s.toString().getBytes(StandardCharsets.US_ASCII));
             }
         } catch (IOException ex) {
