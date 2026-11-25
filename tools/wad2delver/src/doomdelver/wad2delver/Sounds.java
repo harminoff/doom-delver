@@ -236,25 +236,60 @@ final class Sounds {
         }
     }
 
-    /** Doom's door and lift sounds on a level's doors and moving floors. */
+    /**
+     * Doom's sounds on a level's mechanisms: doors, lifts, floors that rise or sink, crushers and switches.
+     *
+     * A sector that moves is many entities here, one a tile or more. The grinding of a slow floor or a
+     * crusher is a sound that loops for as long as its entity moves, so only the first entity of each
+     * mechanism gets it: one loop, not one a tile.
+     */
     static void applyToFixtures(Level level, Set<String> library) {
         String open = field("dsdoropn", library), close = field("dsdorcls", library);
         String liftStart = field("dspstart", library), liftStop = field("dspstop", library);
+        String grind = field("dsstnmov", library), press = field("dsswtchn", library), exit = field("dsswtchx", library);
+        Set<String> grinding = new java.util.HashSet<>();
+        String fastOpen = field("dsbdopn", library), fastClose = field("dsbdcls", library);
         for (com.badlogic.gdx.utils.Array<Entity> list : java.util.Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
             if (list == null) continue;
             for (Entity e : list) {
                 if (e instanceof Door) {
-                    if (open != null) ((Door) e).openSound = open;
-                    if (close != null) ((Door) e).closingSound = close;
+                    boolean fast = Fixtures.isFast((Door) e);
+                    String o = fast && fastOpen != null ? fastOpen : open, c = fast && fastClose != null ? fastClose : close;
+                    if (o != null) ((Door) e).openSound = o;
+                    if (c != null) ((Door) e).closingSound = c;
                 } else if (e instanceof TriggeredElevator) {
                     // A ceiling that moves is a door here; a floor that moves is a lift.
                     boolean door = ((TriggeredElevator) e).elevatorType == TriggeredElevator.ElevatorType.CEILING;
-                    setPrivate(e, "startSound", door ? open : liftStart);
-                    setPrivate(e, "returnStartSound", door ? close : liftStart);
+                    // Doom's floors move at a quarter of a lift's speed, grinding, and stop with a lift's thud.
+                    boolean slow = !door && ((TriggeredElevator) e).moveSpeed <= Fixtures.FLOOR_SPEED;
+                    if (!slow) {
+                        setPrivate(e, "startSound", door ? open : liftStart);
+                        setPrivate(e, "returnStartSound", door ? close : liftStart);
+                    } else if (grind != null && grinding.add("floor " + e.id)) {
+                        setPrivate(e, "movingSound", grind);
+                    }
                     if (!door) {
                         setPrivate(e, "endSound", liftStop);
                         setPrivate(e, "returnEndSound", liftStop);
                     }
+                } else if (e instanceof com.interrupt.dungeoneer.entities.Mover && e.id != null) {
+                    // The blocks of a crusher grind all the way; those of a platform that never stops are a lift.
+                    if (!grinding.add("blocks " + e.id)) continue;
+                    if (e.id.startsWith("crusher-")) {
+                        setPrivate(e, "movingSound", grind);
+                    } else {
+                        setPrivate(e, "startSound", liftStart);
+                        setPrivate(e, "returnStartSound", liftStart);
+                        setPrivate(e, "endSound", liftStop);
+                        setPrivate(e, "returnEndSound", liftStop);
+                    }
+                } else if (e instanceof com.interrupt.dungeoneer.entities.triggers.ButtonModel) {
+                    if (press != null) ((com.interrupt.dungeoneer.entities.triggers.ButtonModel) e).triggerSound = press;
+                } else if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) {
+                    // The switch that ends the map has a sound of its own. Not the portal back by the start.
+                    com.interrupt.dungeoneer.entities.triggers.TriggeredWarp warp = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
+                    if (exit != null && warp.isExit && "EXIT TO".equals(warp.useVerb)
+                            && warp.triggerType == com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.USE) warp.triggerSound = exit;
                 }
             }
         }
@@ -263,7 +298,7 @@ final class Sounds {
     private static void setPrivate(Object o, String field, String value) {
         if (value == null) return;
         try {
-            java.lang.reflect.Field f = TriggeredElevator.class.getDeclaredField(field);
+            java.lang.reflect.Field f = (o instanceof TriggeredElevator ? TriggeredElevator.class : com.interrupt.dungeoneer.entities.Mover.class).getDeclaredField(field);
             f.setAccessible(true);
             f.set(o, value);
         } catch (ReflectiveOperationException ex) {

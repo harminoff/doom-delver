@@ -32,7 +32,7 @@ Three settings sit under the Import button. They are remembered, and shape maps 
 on; press "Update all" to convert the maps you already have again.
 - Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
   does, "Bright" lights everything fully.
-- Doom sounds: monsters, guns, doors and lifts use Doom's sound effects. They
+- Doom sounds: monsters, guns, doors (fast ones too), lifts, switches and crushers use Doom's sound effects. They
   are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's), not in most community maps,
   so the first time you tick the box it asks for one and copies its sounds into your My Maps
   folder. They stay on your computer and are not part of Doom Delver. The pistol you start with

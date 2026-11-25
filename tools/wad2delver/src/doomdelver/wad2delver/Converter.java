@@ -110,6 +110,8 @@ public final class Converter {
         /** Lights placed at a source: under a ceiling light, over a liquid, under the sky. */
         public int sourceLights;
         public int teleporters, teleportTiles, lifts, liftTiles, exits;
+        /** Doors that open and shut at four times the speed, as Doom's fast doors do. */
+        public int fastDoors;
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
         public int doors, doorPanels, doorsLeftOpen;
         /** Doors Doom marks secret, built as a piece of wall that opens. */

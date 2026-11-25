@@ -49,6 +49,46 @@ final class Fixtures {
 
     // Doom door lines. Manual ones are used on the door itself; the others open the doors with their tag.
     private static final int[] MANUAL_PLAIN = {1, 31, 117, 118};
+    // Doom's fast ("blazing") doors move at four times the speed: the ones used by hand, and the ones
+    // opened from a line with their tag (walked over, switches, and every switch that needs a key).
+    private static final int[] FAST_MANUAL = {117, 118};
+    private static final int[] FAST_TAGGED = {105, 106, 108, 109, 111, 112, 114, 115, 99, 133, 134, 135, 136, 137};
+    /** How long a fast door takes to open or shut, in the game's frames; its own doors take 60. */
+    static final float FAST_DOOR_FRAMES = 15f;
+
+    /** True if any line that works this sector as a door is one of Doom's fast door lines. */
+    private static boolean fastDoor(DoomMap map, int s) {
+        int tag = map.sectors[s].tag;
+        for (DoomMap.Line l : map.lines) {
+            if (in(FAST_MANUAL, l.special) && map.sectorOf(l.back) == s) return true;
+            if (tag != 0 && l.tag == tag && in(FAST_TAGGED, l.special)) return true;
+        }
+        return false;
+    }
+
+    /** True for a door {@link #addDoors} made fast. */
+    static boolean isFast(Door door) {
+        try {
+            java.lang.reflect.Field f = Door.class.getDeclaredField("speed");
+            f.setAccessible(true);
+            return f.getFloat(door) < 60f;
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** A door's speed is the time it takes, and is private: its timers start out equal to it (a shut door). */
+    private static void makeFast(Door door) {
+        try {
+            for (String name : new String[] {"speed", "animateSpeed", "animateTime", "lastAnimateTime"}) {
+                java.lang.reflect.Field f = Door.class.getDeclaredField(name);
+                f.setAccessible(true);
+                f.setFloat(door, FAST_DOOR_FRAMES);
+            }
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
     private static final int[][] MANUAL_KEY = {{26, 32}, {27, 34}, {28, 33}};         // blue, yellow, red
     private static final int[][] SWITCH_KEY = {{99, 133}, {136, 137}, {134, 135}};    // blue, yellow, red
     private static final int[] WALK = {2, 4, 86, 90, 105, 106, 108, 109};
@@ -387,6 +427,8 @@ final class Fixtures {
     private static final float CRUSHER_HANG = 0.06f;
     /** Doom's 35 map units a second for crushers and perpetual platforms, in tiles a second. */
     static final float CRUSH_SPEED = 0.525f;
+    /** Doom floors move at a quarter of a lift's speed. */
+    static final float FLOOR_SPEED = 0.1f;
 
     /**
      * A column of blocks on one tile that goes {@code dz} tiles and back for ever once something triggers
@@ -716,6 +758,8 @@ final class Fixtures {
             set.id = "door-" + (++number);
             sets.add(set);
             String id = set.id;
+            boolean fast = fastDoor(map, s);
+            if (fast) r.fastDoors++;
             double along = Math.max(row + 0.1, Math.min(row + 0.9, mid));
             for (int[] p : panels) {
                 Tile t = ras.tiles[p[0] + p[1] * w];
@@ -733,6 +777,7 @@ final class Fixtures {
                 door.closingSound = "door_stone_close.mp3";
                 door.closedSound = "door_stone_closed.mp3";
                 door.id = id;
+                if (fast) makeFast(door);
                 // Using one panel triggers the others (Level.trigger skips the one that fired it).
                 if (panels.size() > 1) door.triggersId = id;
                 set.panels.add(door);
@@ -1094,7 +1139,7 @@ final class Fixtures {
                 e.z = t.floorHeight + 0.5f;
                 e.collision.set(0.45f, 0.45f, 0.6f);
                 e.moveAmount = (float) ((finalFloor[s] - baseFloor[s]) / g.v);
-                e.moveSpeed = 0.1f; // Doom floors move at a quarter of a lift's speed
+                e.moveSpeed = FLOOR_SPEED;
                 e.returnType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ReturnType.WAITS;
                 e.endWaitTime = 1e18f; // never long enough: a second trigger doesn't send it back
                 e.elevatorType = com.interrupt.dungeoneer.entities.triggers.TriggeredElevator.ElevatorType.FLOOR;
