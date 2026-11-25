@@ -460,7 +460,10 @@ final class Art {
 
     /**
      * data/spritesheets.dat for a My Maps mod: its sets of Doom sprites, or null if it has none. A sprite
-     * is drawn about its middle, so the set is lifted by half its height to stand on the floor.
+     * is drawn about its middle, at the height of a thing standing on the floor (half a tile up), and the game
+     * takes a set's y_offset away from that height. So a set of cells s tiles high stands on the floor with
+     * an offset of 0.5 - s / 2: none for the game's own one-tile monsters, a quarter for its half-tile items,
+     * and less than nothing for cells taller than a tile.
      */
     static String spriteSetsJson(File myMapsDir) throws IOException {
         int count = spriteCells(myMapsDir).size(), big = 0;
@@ -471,12 +474,12 @@ final class Art {
         for (int set = 0; set * CELLS < count; set++) {
             out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('S', set))
                     .append("\", \"scale\": ").append(SPRITE_SCALE).append(", \"name\": \"").append(setName('S', set))
-                    .append("\", \"y_offset\": ").append(SPRITE_SCALE / 2).append("}");
+                    .append("\", \"y_offset\": ").append(0.5f - SPRITE_SCALE / 2).append("}");
         }
         // Big cells are two tiles a side, which is Doom's own size at 64 units a tile.
         for (int set = 0; set * CELLS < big; set++) {
             out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('B', set))
-                    .append("\", \"scale\": 2.0, \"name\": \"").append(setName('B', set)).append("\", \"y_offset\": 1.0}");
+                    .append("\", \"scale\": 2.0, \"name\": \"").append(setName('B', set)).append("\", \"y_offset\": -0.5}");
         }
         return out.append("\n]\n").toString();
     }
@@ -497,6 +500,42 @@ final class Art {
             nth++;
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- doors
+
+    /**
+     * A picture for one panel of a door, to use with the game's own door mesh in place of its door.png: the
+     * file's name, or null if these WADs don't have the texture. {@code panel} picks the strip of a texture
+     * wider than a tile. The mesh shows the top left quarter of its picture on a panel's two faces and bits
+     * of the rest on its edges, so the strip, squeezed to a tile's height (a panel is a tile high whatever
+     * the Doom door's height), fills all four quarters.
+     */
+    String door(String texture, int panel) {
+        TextureDef d = texture == null ? null : defs.get(texture.toUpperCase(Locale.ROOT));
+        int[] full = d == null || !hasPalette ? null : compose(d);
+        if (full == null) return null;
+        int strips = Math.max(1, d.width / SIZE), strip = Math.floorMod(panel, strips);
+        String file = "doomdelver-door-" + texture.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "-" + strip + "-"
+                + Long.toHexString(crc(full)) + ".png";
+        File out = new File(dir, file);
+        if (!out.exists()) {
+            BufferedImage image = new BufferedImage(SIZE * 2, SIZE * 2, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < SIZE * 2; y++) {
+                for (int x = 0; x < SIZE * 2; x++) {
+                    // The mesh runs the picture right to left across a face, so the strip is drawn mirrored to read true.
+                    int sx = (strip * SIZE + (SIZE - 1 - x % SIZE)) % d.width, sy = Math.min(d.height - 1, (y % SIZE) * d.height / SIZE);
+                    image.setRGB(x, y, full[sx + sy * d.width]);
+                }
+            }
+            try {
+                dir.mkdirs();
+                ImageIO.write(image, "png", out);
+            } catch (IOException ex) {
+                return null;
+            }
+        }
+        return file;
     }
 
     // ---------------------------------------------------------------- the sky

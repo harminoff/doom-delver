@@ -407,7 +407,7 @@ public final class Converter {
         addTeleporters(level, g, ras, links, reserved, r);
         addLifts(map, level, g, ras, sp, links, reserved, r);
         addExits(map, level, g, ras, sp, reserved, r, o);
-        List<Fixtures.DoorSet> doorSets = o.doors ? Fixtures.addDoors(map, g, ras, level, reserved, r) : new ArrayList<>();
+        List<Fixtures.DoorSet> doorSets = o.doors ? Fixtures.addDoors(map, g, ras, level, reserved, r, o.art) : new ArrayList<>();
 
         if (startTile != null) {
             EditorMarker m = new EditorMarker(GenInfo.Markers.playerStart, startTile[0], startTile[1]);

@@ -661,8 +661,26 @@ final class Fixtures {
         return t;
     }
 
+    /**
+     * The texture Doom shows on a door: the upper texture of the lines round the door's sector, on the side
+     * that faces out (the door is the neighbour's ceiling come down). The commonest one, or null.
+     */
+    private static String doorFace(DoomMap map, int s) {
+        Map<String, Integer> count = new java.util.TreeMap<>();
+        for (DoomMap.Line l : map.lines) {
+            if (l.front == DoomMap.NO_SIDE || l.back == DoomMap.NO_SIDE) continue;
+            int a = map.sectorOf(l.front), b = map.sectorOf(l.back);
+            if (a == b || (a != s && b != s)) continue;
+            String upper = map.sides[a == s ? l.back : l.front].upper;
+            if (!Textures.empty(upper)) count.merge(upper, 1, Integer::sum);
+        }
+        String best = null;
+        for (Map.Entry<String, Integer> e : count.entrySet()) if (best == null || e.getValue() > count.get(best)) best = e.getKey();
+        return best;
+    }
+
     static List<DoorSet> addDoors(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
-                                  Converter.Result r) {
+                                  Converter.Result r, Art art) {
         List<DoorSet> sets = new ArrayList<>();
         int w = g.w, h = g.h;
         int number = 0;
@@ -767,6 +785,8 @@ final class Fixtures {
             String id = set.id;
             boolean fast = fastDoor(map, s);
             if (fast) r.fastDoors++;
+            String face = art == null ? null : doorFace(map, s);
+            int panelNumber = 0;
             double along = Math.max(row + 0.1, Math.min(row + 0.9, mid));
             for (int[] p : panels) {
                 Tile t = ras.tiles[p[0] + p[1] * w];
@@ -785,6 +805,10 @@ final class Fixtures {
                 door.closedSound = "door_stone_closed.mp3";
                 door.id = id;
                 if (fast) makeFast(door);
+                // Doom's own door, if the player has its texture: a panel is a tile wide, so a wide door's
+                // texture goes across its panels strip by strip.
+                String picture = face == null ? null : art.door(face, panelNumber++);
+                if (picture != null) door.doorTexture = picture;
                 // Using one panel triggers the others (Level.trigger skips the one that fired it).
                 if (panels.size() > 1) door.triggersId = id;
                 set.panels.add(door);
