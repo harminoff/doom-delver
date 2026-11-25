@@ -1101,6 +1101,8 @@ final class Fixtures {
         // The wall texture each shape shows in Doom, for drawing it with that (see Art.pillar).
         Map<double[], String> faces = new java.util.IdentityHashMap<>();
         Map<Integer, String> groupFace = new HashMap<>();
+        Map<Integer, Integer> groupOffset = new HashMap<>();
+        Map<double[], Integer> offsets = new java.util.IdentityHashMap<>();
 
         // Closed loops of one-sided lines: group those lines by shared corners.
         Map<Long, Integer> group = new HashMap<>();
@@ -1137,13 +1139,17 @@ final class Fixtures {
                 if (degree.get(key(map, v)) != 2) open.add(gr);
                 grow(boxes.computeIfAbsent(gr, k -> emptyBox()), map.vx[v], map.vy[v]);
                 int side = l.front != DoomMap.NO_SIDE ? l.front : l.back;
-                if (side != DoomMap.NO_SIDE && !Textures.empty(map.sides[side].middle)) groupFace.putIfAbsent(gr, map.sides[side].middle);
+                if (side != DoomMap.NO_SIDE && !Textures.empty(map.sides[side].middle) && !groupFace.containsKey(gr)) {
+                    groupFace.put(gr, map.sides[side].middle);
+                    groupOffset.put(gr, map.sides[side].xOffset);
+                }
             }
         }
         for (Map.Entry<Integer, double[]> e : boxes.entrySet()) {
             if (!open.contains(e.getKey())) {
                 shapes.add(e.getValue());
                 faces.put(e.getValue(), groupFace.get(e.getKey()));
+                offsets.put(e.getValue(), groupOffset.getOrDefault(e.getKey(), 0));
             }
         }
         Map<Integer, String> sectorFace = new HashMap<>();
@@ -1194,7 +1200,8 @@ final class Fixtures {
             boolean wide = size > 0.625 && Converter.roomy(ras.tiles, w, h, tx, ty);
             // Doom's own pillar, if the player has its texture: a box of the pillar's own size with that texture on it.
             float height = Math.min(t.ceilHeight - t.floorHeight, 4f);
-            String[] own = art == null ? null : art.pillar(faces.get(box), (int) Math.round(box[1] - box[0]), (int) Math.round(box[3] - box[2]), height);
+            String[] own = art == null ? null : art.pillar(faces.get(box), (int) Math.round(box[1] - box[0]), (int) Math.round(box[3] - box[2]), height,
+                    offsets.getOrDefault(box, 0));
             if (own != null) {
                 com.interrupt.dungeoneer.entities.Model pillar = new com.interrupt.dungeoneer.entities.Model();
                 pillar.meshFile = own[0];

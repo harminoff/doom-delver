@@ -643,22 +643,23 @@ final class Art {
      * A thin pillar as a mesh with Doom's wall texture on it, for a column narrower than a tile: the names
      * of its mesh and its picture, or null if these WADs don't have the texture. Sizes are in Doom units
      * across and in tiles up. The mesh is a box standing on its origin; each side shows the picture across
-     * its own width, from the texture's top left.
+     * its own width, from the texture's top, starting {@code offset} units in: Doom's own offset for the
+     * pillar's wall, which is what picks the part of a wide texture a narrow pillar shows.
      */
-    String[] pillar(String texture, int across, int along, float tilesHigh) {
+    String[] pillar(String texture, int across, int along, float tilesHigh, int offset) {
         TextureDef d = texture == null ? null : defs.get(texture.toUpperCase(Locale.ROOT));
         int[] full = d == null || !hasPalette ? null : compose(d);
         if (full == null || across <= 0 || along <= 0 || tilesHigh <= 0) return null;
         int wide = Math.min(256, Math.max(across, along)), high = Math.min(512, Math.max(8, Math.round(tilesHigh * SIZE)));
         String picture = "doomdelver-pillar-" + texture.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "-" + wide + "x" + high + "-"
-                + Long.toHexString(crc(full)) + ".png";
+                + Math.floorMod(offset, d.width) + "-" + Long.toHexString(crc(full)) + ".png";
         String mesh = "meshes/doomdelver-pillar-" + across + "x" + along + "x" + Math.round(tilesHigh * 100) + ".obj";
         try {
             File out = new File(dir, picture);
             if (!out.exists()) {
                 dir.mkdirs();
                 BufferedImage image = new BufferedImage(wide, high, BufferedImage.TYPE_INT_ARGB);
-                for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++) image.setRGB(x, y, full[x % d.width + (y % d.height) * d.width]);
+                for (int y = 0; y < high; y++) for (int x = 0; x < wide; x++) image.setRGB(x, y, full[Math.floorMod(x + offset, d.width) + (y % d.height) * d.width]);
                 ImageIO.write(image, "png", out);
             }
             File m = new File(dir, mesh);

@@ -28,7 +28,7 @@ Roguelike is the same map filled by Delver instead of Doom: its monsters are Del
 at random, and its weapons, health and armor are random Delver loot, different every new game.
 Doors, keys, switches and bosses stay as they are, and you keep your pistol and find bullets for it.
 
-Seven settings sit under the Import button. They are remembered, and shape maps imported from then
+Eight settings sit under the Import button. They are remembered, and shape maps imported from then
 on; press "Update all" to convert the maps you already have again.
 - Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
   does, "Bright" lights everything fully.
@@ -47,6 +47,9 @@ on; press "Update all" to convert the maps you already have again.
   They come from the map's own WAD when it has some, otherwise from the Doom game's WAD, and the ones
   your maps use are copied into your My Maps folder. Outdoor areas get Doom's sky. Liquids stay
   Delver's. A texture is placed by the tile, so it won't line up exactly as in Doom.
+- Thin walls (experimental, needs Doom textures): a wall or window frame thinner than a tile is drawn
+  at its own thickness, not as a whole tile. Supports between windows become posts and windows stop
+  being tunnels. It is new: expect odd spots, and turn it off if a map looks wrong.
 - Doom item sprites: ammo, the small health and armor bonuses, keys, barrels and the decorations
   that stand on the floor (lamps, torches, pillars, trees, corpses) are drawn with Doom's own
   sprites, copied from the Doom game's WAD. Guns keep their look (a gun's picture is also how it

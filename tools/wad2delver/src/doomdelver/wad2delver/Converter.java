@@ -52,6 +52,8 @@ public final class Converter {
         public Art sprites;
         /** True if the player's second set of the mod's monsters is drawn with Doom's sprites, so monsters must name that set. */
         public boolean monsterSprites;
+        /** Draw walls and window frames thinner than a tile at their own thickness, as meshes (see {@link ThinWalls}). Needs {@link #art}. */
+        public boolean thinMeshes;
         /** Put a "BACK TO MAP SELECT" exit portal next to the player start. */
         public boolean returnPortal = true;
         /** Which Doom skill's things to place: 1 = easy (skills 1-2), 2 = medium (3), 3 = hard (4-5). */
@@ -120,6 +122,8 @@ public final class Converter {
         public int teleporters, teleportTiles, lifts, liftTiles, exits;
         /** Doors that open and shut at four times the speed, as Doom's fast doors do. */
         public int fastDoors;
+        /** Tiles whose thin wall or window frame is drawn as meshes of its own thickness. */
+        public int thinMeshTiles;
         /** Open sectors that a line, a switch or a timer shuts like a door, and ones left open because they wouldn't fit. */
         public int closers, closerTiles, closersLeftOut;
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
@@ -217,7 +221,7 @@ public final class Converter {
     private static final float STEP_UP = 0.35f;
     private static final float PLAYER_HEIGHT = 0.65f;
     /** Tallest step a Doom player can climb, in map units. */
-    private static final int DOOM_STEP = 24;
+    static final int DOOM_STEP = 24;
 
     /** Grid placement: which Doom area each tile covers. */
     static final class Grid {
@@ -480,6 +484,7 @@ public final class Converter {
         }
         // Last, because it adds solid tiles (which other steps would take for open ones) and raises sky ceilings.
         Fixtures.closeSecretDoors(ras, r);
+        if (o.thinMeshes && o.art != null) r.thinMeshTiles = ThinWalls.apply(map, g, tiles, ras.tileSector, floor, ceil, level, reserved, o.art);
         if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r, o.art);
         if (o.sounds != null && !o.sounds.isEmpty()) Sounds.applyToFixtures(level, o.sounds);
         r.level = level;

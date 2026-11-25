@@ -149,6 +149,8 @@ public final class MyMaps {
      * it counts for every map that uses this mod's second set of monsters.
      */
     public boolean useMonsterSprites;
+    /** Draw thin walls and window frames at their own thickness (see {@link ThinWalls}). An experiment; needs {@link #useTextures}. */
+    public boolean useThinWalls;
 
     /** Takes Doom's sprites from a WAD (a Doom game's own) without importing its maps. Returns how many it now holds. */
     public int addSprites(Path wadPath) throws IOException {
@@ -266,6 +268,7 @@ public final class MyMaps {
         Art art = useTextures && pictures.usable() ? pictures : null;
         options.heights = pictures;
         options.art = art;
+        options.thinMeshes = useThinWalls && art != null;
         options.sprites = useSprites && pictures.usable() ? pictures : null;
         if (options.sprites != null) {
             for (String lump : Sounds.SPRITES.values()) pictures.sprite(lump);
@@ -763,7 +766,7 @@ public final class MyMaps {
     public static void main(String[] args) throws Exception {
         File dir = null;
         String wad = null, delverLevel = null, name = null, soundsFrom = null;
-        boolean sounds = false, music = false, textures = false, names = true, sprites = false, monsterSprites = false;
+        boolean sounds = false, music = false, textures = false, names = true, sprites = false, monsterSprites = false, thinWalls = false;
         String musicFrom = null;
         List<String> maps = new ArrayList<>();
         int remove = -1;
@@ -787,6 +790,7 @@ public final class MyMaps {
                 case "--textures": textures = true; break;
                 case "--sprites": sprites = true; break;
                 case "--monster-sprites": monsterSprites = true; break;
+                case "--thin-walls": thinWalls = true; break;
                 case "--no-names": names = false; break;
                 case "--delver-level": delverLevel = args[++i]; break;
                 case "--name": name = args[++i]; break;
@@ -808,6 +812,7 @@ public final class MyMaps {
         mm.useNames = names;
         mm.useSprites = sprites;
         mm.useMonsterSprites = monsterSprites;
+        mm.useThinWalls = thinWalls;
         if ((sprites || monsterSprites) && musicFrom != null) System.out.println(mm.addSprites(Paths.get(musicFrom)) + " sprite(s) held");
         Log log = System.out::println;
         if (soundsFrom != null) System.out.println(mm.addSounds(Paths.get(soundsFrom)) + " sound(s) taken from " + soundsFrom);

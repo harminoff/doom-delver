@@ -77,6 +77,7 @@ public final class Importer {
     private final JCheckBox names = new JCheckBox("Doom map names");
     private final JCheckBox sprites = new JCheckBox("Doom item sprites");
     private final JCheckBox monsters = new JCheckBox("Doom monster sprites");
+    private final JCheckBox thinWalls = new JCheckBox("Thin walls (experimental)");
     private final JLabel soundsNote = new JLabel(" ");
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
     private final JList<MyMaps.Slot> slotList = new JList<>(slotModel);
@@ -468,7 +469,7 @@ public final class Importer {
         looksLabel.setFont(font(Font.PLAIN, 12.5f));
         looksLabel.setForeground(TEXT);
         looks.add(looksLabel);
-        for (JCheckBox box : new JCheckBox[] {textures, sprites, monsters, names}) {
+        for (JCheckBox box : new JCheckBox[] {textures, thinWalls, sprites, monsters, names}) {
             box.setOpaque(false);
             box.setForeground(TEXT);
             box.setFont(font(Font.PLAIN, 12.5f));
@@ -486,6 +487,12 @@ public final class Importer {
         monsters.setToolTipText("Doom's monsters are drawn with Doom's own sprites, copied from a WAD you own. They behave as before.");
         monsters.addActionListener(e -> spritesToggled());
         myMaps.useMonsterSprites = monsters.isSelected();
+        thinWalls.setSelected(prefs.getBoolean("thinWalls", false));
+        thinWalls.setToolTipText("With Doom textures: walls and window frames thinner than a tile are drawn at their own thickness. New, and may look odd in places.");
+        thinWalls.addActionListener(e -> {
+            prefs.putBoolean("thinWalls", thinWalls.isSelected());
+            settingChanged();
+        });
         names.setSelected(prefs.getBoolean("names", true));
         names.setToolTipText("A map is called by its own name where that is known (\"Hangar\"), not by its number (\"E1M1\").");
         names.addActionListener(e -> {
@@ -768,6 +775,7 @@ public final class Importer {
         myMaps.musicWad = gameWad();
         myMaps.useTextures = textures.isSelected();
         myMaps.useNames = names.isSelected();
+        myMaps.useThinWalls = thinWalls.isSelected();
         myMaps.useSprites = sprites.isSelected();
         myMaps.useMonsterSprites = monsters.isSelected();
         return o;
