@@ -85,18 +85,35 @@ final class ModSetup {
         File[] local = new File(gameDir, "mods").listFiles(File::isDirectory);
         if (local != null) {
             Arrays.sort(local);
-            for (File f : local) all.add(new Mod("mods/" + f.getName(), f, f.getName()));
+            for (File f : local) all.add(new Mod("mods/" + f.getName(), f, nameOf(f)));
         }
         File shared = workshop();
         File[] items = shared == null ? null : shared.listFiles(File::isDirectory);
         if (items != null) {
             Arrays.sort(items);
             for (File f : items) {
-                String title = isDoomDelver(f) ? "Doom Delver (Workshop)" : isDelverHd(f) ? "Delver HD (Workshop)" : "Workshop item " + f.getName();
-                all.add(new Mod(keyOf(f.getAbsolutePath()), f, title));
+                String name = nameOf(f);
+                all.add(new Mod(keyOf(f.getAbsolutePath()), f, name.equals(f.getName()) ? "Workshop item " + name : name));
             }
         }
         return all;
+    }
+
+    /** The title in a mod's modInfo.json, or its folder's name. */
+    static String nameOf(File folder) {
+        File info = new File(folder, "modInfo.json");
+        if (info.isFile()) {
+            try {
+                Matcher title = Pattern.compile("title\\s*:\\s*(?:\"([^\"]*)\"|([^,}\\r\\n]*))").matcher(read(info));
+                if (title.find()) {
+                    String name = (title.group(1) != null ? title.group(1) : title.group(2)).trim();
+                    if (!name.isEmpty()) return name;
+                }
+            } catch (IOException unreadable) {
+                // its folder's name will do
+            }
+        }
+        return folder.getName();
     }
 
     /** A Workshop folder's key as the list already spells it, or as Delver writes it. */
@@ -171,46 +188,101 @@ final class ModSetup {
         }
     }
 
-    Plan plan(boolean keepHd) {
-        Plan p = new Plan();
+    /**
+     * One mod as the importer's list shows it: whether it will be on, whether the player may change that
+     * (locked: always on, or always off, for Doom Delver), and a word on what it is.
+     */
+    static final class Entry {
+        final Mod mod;
+        final boolean on;
+        /** Null: the player chooses. TRUE: kept on, Doom Delver needs it. FALSE: kept off, it would get in the way. */
+        final Boolean locked;
+        final String note;
+
+        Entry(Mod mod, boolean on, Boolean locked, String note) {
+            this.mod = mod;
+            this.on = on;
+            this.locked = locked;
+            this.note = note;
+        }
+    }
+
+    /**
+     * Every mod, as it will be for Doom Delver: the ones it needs on, other copies of Doom Delver off, and the
+     * rest as the player has chosen here ({@code wanted}: key -> on) or else as the game's list has them. Delver
+     * HD's own extras (made by its app) follow Delver HD: off without it, since nothing else uses them.
+     */
+    List<Entry> entries(Map<String, Boolean> wanted) {
         List<Mod> mods = mods();
         Map<String, Boolean> now = switches();
         Mod own = ownCopy(mods);
-        p.doomDelver = own;
-        if (own == null) p.missing.add("Doom Delver itself (subscribe to it on the Steam Workshop)");
-        else want(p, now, own, true, "this importer's Doom Delver");
-        for (Mod m : mods) {
-            if (own != null && m != own && isDoomDelver(m.folder)) want(p, now, m, false, "another copy of Doom Delver, which would replace this one");
-        }
-        Mod myMaps = null;
-        for (Mod m : mods) if (m.key.equals("mods/" + MyMaps.FOLDER)) myMaps = m;
-        if (myMaps != null) want(p, now, myMaps, true, "your imported maps");
+        Map<String, String> needed = new LinkedHashMap<>();
+        if (own != null) needed.put(own.key, "This importer's Doom Delver");
+        for (Mod m : mods) if (m.key.equals("mods/" + MyMaps.FOLDER)) needed.put(m.key, "Your imported maps");
         for (RequiredMods.Mod r : RequiredMods.ALL) {
-            Mod found = null;
-            for (Mod m : mods) if (m.folder.getName().equals(r.workshopId) && !m.key.startsWith("mods/")) found = m;
-            if (found == null) {
-                p.missing.add(r.title + " (Steam Workshop item " + r.workshopId + ": subscribe to it)");
-                continue;
+            for (Mod m : mods) {
+                if (m.folder.getName().equals(r.workshopId) && !m.key.startsWith("mods/")) needed.put(m.key, "Doom Delver needs it for " + r.usedFor);
             }
-            want(p, now, new Mod(found.key, found.folder, r.title), true, "Doom Delver needs it for " + r.usedFor);
         }
+        Mod hd = hdIn(mods);
+        boolean hdOn = hd != null && choice(wanted, now, hd.key);
+        List<Entry> out = new ArrayList<>();
+        for (Mod m : mods) {
+            String why = needed.get(m.key);
+            if (why != null) out.add(new Entry(m, true, Boolean.TRUE, why));
+            else if (isDoomDelver(m.folder)) out.add(new Entry(m, false, Boolean.FALSE, "Another copy of Doom Delver: it would replace this one"));
+            else if (isDelverHd(m.folder)) {
+                boolean used = hd == m;
+                out.add(new Entry(m, used ? hdOn : false, used ? null : Boolean.FALSE,
+                        used ? "Delver HD: its look and screen filter" : "Another copy of Delver HD, which the game doesn't use"));
+            } else if (madeForHd(m.folder)) {
+                out.add(new Entry(m, hdOn && choice(wanted, now, m.key), hdOn ? null : Boolean.FALSE,
+                        hdOn ? "Made by the Delver HD app; only Delver HD uses it" : "Only Delver HD uses it: off while Delver HD is off"));
+            } else {
+                out.add(new Entry(m, choice(wanted, now, m.key), null, null));
+            }
+        }
+        return out;
+    }
+
+    /** The Delver HD the game uses: a Workshop copy if there is one (the game loads it after its own folder). */
+    private static Mod hdIn(List<Mod> mods) {
+        Mod hd = null;
         for (Mod m : mods) {
             if (!isDelverHd(m.folder)) continue;
-            if (p.hd == null || !m.key.startsWith("mods/")) p.hd = m; // the Workshop copy is the one the game uses
+            if (hd == null || !m.key.startsWith("mods/")) hd = m;
         }
-        if (p.hd != null) {
-            p.hdOn = on(now, p.hd.key);
-            if (keepHd) {
-                want(p, now, new Mod(p.hd.key, p.hd.folder, "Delver HD"), true, "you chose to play with it");
-                for (Mod m : mods) if (madeForHd(m.folder)) want(p, now, m, true, "Delver HD's maps for Delver's own textures");
-            } else {
-                want(p, now, new Mod(p.hd.key, p.hd.folder, "Delver HD"), false, "you chose to play without it");
-                // What the Delver HD app made for it, which only Delver HD uses (HD-Maps: normal and shine maps).
-                for (Mod m : mods) if (madeForHd(m.folder)) want(p, now, m, false, "only Delver HD uses it");
-                // Its screen filter: without Delver HD the game can't find it and draws the screen magenta.
-                p.hdFilterOff = hdFilterChosen();
-            }
+        return hd;
+    }
+
+    private static boolean choice(Map<String, Boolean> wanted, Map<String, Boolean> now, String key) {
+        Boolean w = wanted == null ? null : wanted.get(key);
+        return w != null ? w : on(now, key);
+    }
+
+    /** What getting Delver ready for Doom Delver changes, with the player's choices ({@code wanted}, may be null). */
+    Plan plan(Map<String, Boolean> wanted) {
+        Plan p = new Plan();
+        List<Mod> mods = mods();
+        Map<String, Boolean> now = switches();
+        p.doomDelver = ownCopy(mods);
+        if (p.doomDelver == null) p.missing.add("Doom Delver itself (subscribe to it on the Steam Workshop)");
+        for (RequiredMods.Mod r : RequiredMods.ALL) {
+            boolean found = false;
+            for (Mod m : mods) found |= m.folder.getName().equals(r.workshopId) && !m.key.startsWith("mods/");
+            if (!found) p.missing.add(r.title + " (Steam Workshop item " + r.workshopId + ": subscribe to it)");
         }
+        p.hd = hdIn(mods);
+        p.hdOn = p.hd != null && on(now, p.hd.key);
+        for (Entry e : entries(wanted)) {
+            if (on(now, e.mod.key) == e.on) continue;
+            String why = e.note != null ? e.note : "you chose it";
+            p.changes.add(new Change(e.mod, e.on, why));
+        }
+        // Delver HD's screen filter: without Delver HD the game can't find it and draws the screen magenta.
+        boolean hdWillBeOn = false;
+        for (Entry e : entries(wanted)) if (e.mod == p.hd || (p.hd != null && e.mod.key.equals(p.hd.key))) hdWillBeOn = e.on;
+        p.hdFilterOff = !hdWillBeOn && hdFilterChosen();
         return p;
     }
 
@@ -242,10 +314,6 @@ final class ModSetup {
         } catch (IOException ex) {
             return false;
         }
-    }
-
-    private void want(Plan p, Map<String, Boolean> now, Mod m, boolean on, String why) {
-        if (on(now, m.key) != on) p.changes.add(new Change(m, on, why));
     }
 
     // ---------------------------------------------------------------- the list itself
@@ -384,18 +452,25 @@ final class ModSetup {
     public static void main(String[] args) throws Exception {
         File game = new File(args[0]);
         File listFile = args.length > 1 && !args[1].startsWith("--") ? new File(args[1]) : new File(game, "save/modslist.dat");
-        boolean keepHd = Arrays.asList(args).contains("--keep-hd"), apply = Arrays.asList(args).contains("--apply");
+        boolean apply = Arrays.asList(args).contains("--apply");
         File mod = new File(game, "mods/DoomDelver-BACKUP");
         ModSetup setup = new ModSetup(game, mod.isDirectory() ? mod : null, listFile);
-        Plan p = setup.plan(keepHd);
-        System.out.println("Doom Delver: " + (p.doomDelver == null ? "none" : p.doomDelver.key));
-        System.out.println("Delver HD: " + (p.hd == null ? "none" : p.hd.key + (p.hdOn ? " (on)" : " (off)")));
+        Map<String, Boolean> wanted = new LinkedHashMap<>();
+        Mod hd = hdIn(setup.mods());
+        if (hd != null && Arrays.asList(args).contains("--hd-on")) wanted.put(hd.key, true);
+        if (hd != null && Arrays.asList(args).contains("--hd-off")) wanted.put(hd.key, false);
+        for (Entry e : setup.entries(wanted)) {
+            System.out.printf("  [%s]%s %s%s%n", e.on ? "x" : " ", e.locked == null ? "  " : e.locked ? " +" : " -", e.mod.title,
+                    e.note == null ? "" : "  -- " + e.note);
+        }
+        Plan p = setup.plan(wanted);
+        System.out.println("Doom Delver: " + (p.doomDelver == null ? "none" : p.doomDelver.key) + "; filter off: " + p.hdFilterOff);
         for (Change c : p.changes) System.out.println("  " + c);
         for (String m : p.missing) System.out.println("  missing: " + m);
         System.out.println("running: " + setup.running());
         if (apply) {
             setup.apply(p);
-            System.out.println("applied; ready now: " + setup.plan(keepHd).ready());
+            System.out.println("applied; ready now: " + setup.plan(wanted).ready());
         }
     }
 }

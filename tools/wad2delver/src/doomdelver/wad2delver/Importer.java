@@ -84,7 +84,8 @@ public final class Importer {
     private final JLabel slotLabel = new JLabel();
     private final JLabel status = new JLabel(" ");
     private final JLabel running = new JLabel(" ");
-    private final JCheckBox keepHd = new JCheckBox("With Delver HD");
+    /** Mods switched in "Mods..." (key -> on), made in Delver's list when Play is pressed. */
+    private final java.util.Map<String, Boolean> wantedMods = new java.util.LinkedHashMap<>();
     private ModSetup modSetup;
     private final JProgressBar progress = new JProgressBar();
     private final JTextArea logText = new JTextArea(3, 60);
@@ -548,20 +549,11 @@ public final class Importer {
         JPanel next = clear(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         next.add(running);
         next.add(button("Add a shortcut", () -> makeShortcuts(true)));
-        keepHd.setOpaque(false);
-        keepHd.setForeground(TEXT);
-        keepHd.setFont(font(Font.PLAIN, 12.5f));
-        keepHd.setFocusPainted(false);
-        keepHd.setSelected(prefs.getBoolean("keepHd", true));
-        keepHd.setToolTipText("Ticked: Delver HD (and its maps for Delver's own textures) is switched on too. Unticked: it is switched off, with its screen filter.");
-        keepHd.addActionListener(e -> {
-            prefs.putBoolean("keepHd", keepHd.isSelected());
-            checkRunning();
-        });
-        keepHd.setVisible(false);
-        next.add(keepHd);
+        JButton modsButton = button("Mods...", this::showMods);
+        modsButton.setToolTipText("Delver's mods: switch the others on or off for Doom Delver. The ones it needs stay on.");
+        next.add(modsButton);
         JButton playButton = button("Play Doom Delver", this::play);
-        playButton.setToolTipText("Switches on the mods Doom Delver needs in Delver's list of mods (closing Delver first if it is running), then starts it.");
+        playButton.setToolTipText("Sets Delver's mods as in Mods... (closing Delver first if it is running), then starts it.");
         next.add(playButton);
         JPanel bottomBar = clear(new BorderLayout(8, 0));
         bottomBar.add(statusBar, BorderLayout.CENTER);
@@ -1101,7 +1093,7 @@ public final class Importer {
         new SwingWorker<Object[], Void>() {
             @Override
             protected Object[] doInBackground() {
-                return new Object[] {!modSetup().running().isEmpty(), modSetup().plan(keepHd.isSelected())};
+                return new Object[] {!modSetup().running().isEmpty(), modSetup().plan(wantedMods)};
             }
 
             @Override
@@ -1110,7 +1102,6 @@ public final class Importer {
                     Object[] got = get();
                     boolean on = (Boolean) got[0];
                     ModSetup.Plan p = (ModSetup.Plan) got[1];
-                    keepHd.setVisible(p.hd != null);
                     List<String> turnOn = new ArrayList<>(), turnOff = new ArrayList<>();
                     for (ModSetup.Change c : p.changes) (c.on ? turnOn : turnOff).add(c.mod.title);
                     String line;
@@ -1133,6 +1124,89 @@ public final class Importer {
         }.execute();
     }
 
+    /**
+     * Delver's mods, as Doom Delver will have them: the ones it needs ticked and locked on, other copies of
+     * Doom Delver locked off, the rest the player's to switch. Changes wait for Play, which makes them in
+     * Delver's list (closing Delver first if it is running).
+     */
+    private void showMods() {
+        javax.swing.JDialog dialog = new javax.swing.JDialog(frame, "Delver's mods for Doom Delver", true);
+        JPanel rows = clear(null);
+        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            rows.removeAll();
+            for (ModSetup.Entry e : modSetup().entries(wantedMods)) {
+                JCheckBox box = new JCheckBox(e.mod.title, e.on);
+                box.setOpaque(false);
+                box.setForeground(e.locked == null ? TEXT : DIM);
+                box.setFont(font(Font.PLAIN, 13f));
+                box.setFocusPainted(false);
+                box.setEnabled(e.locked == null);
+                box.setToolTipText(e.mod.folder.getPath());
+                box.addActionListener(a -> {
+                    wantedMods.put(e.mod.key, box.isSelected());
+                    fill[0].run();
+                    checkRunning();
+                });
+                box.setAlignmentX(0f);
+                rows.add(box);
+                String where = e.mod.key.startsWith("mods/") ? "mods\\" + e.mod.folder.getName() : "Workshop";
+                String note = e.locked == Boolean.TRUE ? "Needed: " + e.note : e.note;
+                JLabel small = new JLabel("<html>" + esc(where) + (note == null ? "" : "&nbsp;&nbsp;&middot;&nbsp;&nbsp;" + esc(note)) + "</html>");
+                small.setFont(font(Font.PLAIN, 11.5f));
+                small.setForeground(e.locked == Boolean.TRUE ? ACCENT_HOT : DIM);
+                small.setBorder(BorderFactory.createEmptyBorder(0, 26, 8, 0));
+                small.setAlignmentX(0f);
+                rows.add(small);
+            }
+            for (String m : modSetup().plan(wantedMods).missing) {
+                JLabel gone = new JLabel("Missing: " + m);
+                gone.setFont(font(Font.PLAIN, 12f));
+                gone.setForeground(ACCENT_HOT);
+                gone.setAlignmentX(0f);
+                rows.add(gone);
+            }
+            rows.revalidate();
+            rows.repaint();
+        };
+        fill[0].run();
+        JPanel holder = clear(new BorderLayout());
+        holder.add(rows, BorderLayout.NORTH);
+        JScrollPane sp = scroll(holder);
+        sp.getViewport().setBackground(CARD);
+        sp.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        sp.setPreferredSize(new Dimension(560, 420));
+        JLabel foot = new JLabel("<html><body style='width: 520px'>The mods Doom Delver needs stay on, and other copies of it stay off. "
+                + "Your changes are made in Delver's list of mods when you press Play Doom Delver; Delver reads the list only as it starts. "
+                + "Switching Delver HD off also switches off what its app made for it, and its screen filter.</body></html>");
+        foot.setFont(font(Font.PLAIN, 12f));
+        foot.setForeground(DIM);
+        JPanel buttons = clear(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JButton reset = new Flat("As Delver has them", false);
+        reset.addActionListener(a -> {
+            wantedMods.clear();
+            fill[0].run();
+            checkRunning();
+        });
+        JButton close = new Flat("Close", true);
+        close.addActionListener(a -> dialog.dispose());
+        buttons.add(reset);
+        buttons.add(close);
+        JPanel south = clear(new BorderLayout(0, 10));
+        south.add(foot, BorderLayout.CENTER);
+        south.add(buttons, BorderLayout.SOUTH);
+        JPanel root = new JPanel(new BorderLayout(0, 12));
+        root.setBackground(BACK);
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        root.add(titled("Delver's mods, top to bottom as it loads them", sp), BorderLayout.CENTER);
+        root.add(south, BorderLayout.SOUTH);
+        dialog.setContentPane(root);
+        dialog.pack();
+        dialog.setLocationRelativeTo(frame);
+        dialog.setVisible(true);
+    }
+
     private static List<String> shortNames(List<String> missing) {
         List<String> out = new ArrayList<>();
         for (String m : missing) out.add(m.contains(" (") ? m.substring(0, m.indexOf(" (")) : m);
@@ -1151,7 +1225,7 @@ public final class Importer {
      * on the mods Doom Delver needs in its list of mods, and starts it through Steam.
      */
     private void play() {
-        boolean withHd = keepHd.isSelected();
+        java.util.Map<String, Boolean> chosen = new java.util.LinkedHashMap<>(wantedMods);
         setBusy(true);
         new SwingWorker<String, String>() {
             @Override
@@ -1178,9 +1252,10 @@ public final class Importer {
                         if (!setup.running().isEmpty()) return "Delver couldn't be closed; close it, then press Play again.";
                     }
                 }
-                ModSetup.Plan p = setup.plan(withHd);
+                ModSetup.Plan p = setup.plan(chosen);
                 if (p.doomDelver == null) return "Doom Delver isn't among Delver's mods: subscribe to it on the Steam Workshop.";
                 setup.apply(p);
+                SwingUtilities.invokeLater(wantedMods::clear); // Delver's list now says the same
                 for (ModSetup.Change c : p.changes) publish("Delver's mods: " + c);
                 if (p.hdFilterOff) publish("Delver's options: post processing off (it was set to Delver HD's filter, which only Delver HD has)");
                 for (String m : p.missing) publish("Missing: " + m);

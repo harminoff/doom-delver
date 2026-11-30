@@ -24,10 +24,12 @@ Using it
 4. Click "Play Doom Delver". It switches on, in Delver's list of mods, Doom Delver, your My Maps
    and the two Workshop mods Doom Delver needs (Guns! and the Enemy Pack), and switches off any
    other copy of Doom Delver. Then it starts Delver through Steam. If Delver is running it asks to
-   close it first: Delver only reads its list of mods as it starts. "With Delver HD" ticked
-   switches Delver HD on too; unticked switches it off, with HD-Maps and its screen filter (left
-   on, the screen would come up magenta). The line beside the button says what it will switch,
-   or what is missing.
+   close it first: Delver only reads its list of mods as it starts. "Mods..." lists all of
+   Delver's mods: the ones Doom Delver needs are ticked and can't be unticked, other copies of
+   Doom Delver can't be ticked, and the rest you switch as you like; your choices are made when
+   you press Play. Switching Delver HD off also switches off HD-Maps and its screen filter (left
+   on, the screen would come up magenta). The line beside the buttons says what Play will
+   switch, or what is missing.
 5. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
    of where you start. Walk into a picture and pick easy, medium, hard or roguelike to play its map.
 
