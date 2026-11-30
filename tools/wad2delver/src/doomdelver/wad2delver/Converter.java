@@ -500,10 +500,12 @@ public final class Converter {
                 boolean[] more = doomReachableSectors(map, sp, f, ceil, sp.liftLowFloors(f), start);
                 for (int s = 0; s < more.length; s++) doomSectors[s] |= more[s];
             }
-            r.doomReachableMask = new boolean[w * h];
+            // A sector can have parts the player never gets to: a monster closet whose floor is the arena's own
+            // sector (Scythe MAP26's cells, whose monsters teleport out). Only the parts that join the start in
+            // Doom's own space count (see doomTiles).
+            r.doomReachableMask = doomTiles(map, g, tiles, ras.tileSector, doomSectors, sp, start);
             for (int i = 0; i < w * h; i++) {
-                if (tiles[i] == null || ras.tileSector[i] < 0 || !doomSectors[ras.tileSector[i]]) continue;
-                r.doomReachableMask[i] = true;
+                if (!r.doomReachableMask[i]) continue;
                 r.doomReachableTiles++;
                 if (r.reachableMask[i]) r.keptReachableTiles++;
             }
@@ -1690,6 +1692,91 @@ public final class Converter {
     }
 
     /** Flood fill from the start: walking (drops allowed), riding lifts both ways, and teleporting. */
+    /**
+     * The tiles a Doom player can reach: tiles of Doom-reachable sectors whose own part of the sector joins the
+     * start in Doom. Doom's space is walked on a grid of points a quarter of a tile apart, from the start and on
+     * from each teleporter whose line has a reached point in front of it, through points inside Doom-reachable
+     * sectors at any height (doomReachableSectors has decided the heights). So a part of a sector walled off
+     * from the rest (a monster closet whose floor is the arena's sector) doesn't count, but a way the tile grid
+     * loses still does.
+     */
+    static boolean[] doomTiles(DoomMap map, Grid g, Tile[] tiles, int[] tileSector, boolean[] doomSectors, Specials sp,
+                               DoomMap.Thing start) {
+        int k = 4, w = g.w, h = g.h, sw = w * k, sh = h * k;
+        double step = g.u / (double) k;
+        int[] at = new int[sw * sh];
+        double[][] cross = new double[1][];
+        int[][] ids = new int[1][];
+        for (int sy = 0; sy < sh; sy++) {
+            double py = g.maxY - ((sy + 0.5) / k - 1) * g.u - 0.0173;
+            scanline(map, py, 0, cross, ids);
+            for (int sx = 0; sx < sw; sx++) {
+                double px = g.minX + ((sx + 0.5) / k - 1) * g.u + 0.0131;
+                int s = sectorAt(map, px, 0, cross[0], ids[0], py);
+                at[sx + sy * sw] = s >= 0 && doomSectors[s] ? s : -1;
+            }
+        }
+        boolean[] seen = new boolean[sw * sh];
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        java.util.function.BiConsumer<Double, Double> seed = (x, y) -> {
+            int sx = (int) Math.floor((x - g.minX) / step) + k, sy = (int) Math.floor((g.maxY - y) / step) + k;
+            if (sx < 0 || sy < 0 || sx >= sw || sy >= sh) return;
+            int i = sx + sy * sw;
+            if (at[i] < 0 || seen[i]) return;
+            seen[i] = true;
+            queue.add(i);
+        };
+        seed.accept((double) start.x, (double) start.y);
+        Set<Integer> usedTags = new HashSet<>();
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            while (!queue.isEmpty()) {
+                int i = queue.poll();
+                int x = i % sw, y = i / sw;
+                for (int[] d : dirs) {
+                    int nx = x + d[0], ny = y + d[1];
+                    if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+                    int j = nx + ny * sw;
+                    if (seen[j] || at[j] < 0) continue;
+                    seen[j] = true;
+                    queue.add(j);
+                }
+            }
+            // Teleporters whose line has a reached point just in front of it send the player on.
+            for (Map.Entry<Integer, List<Integer>> e : sp.teleports.entrySet()) {
+                if (usedTags.contains(e.getKey())) continue;
+                DoomMap.Thing dest = teleportDest(map, e.getKey());
+                if (dest == null) continue;
+                for (int li : e.getValue()) {
+                    DoomMap.Line l = map.lines[li];
+                    double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+                    double len = Math.hypot(x2 - x1, y2 - y1);
+                    if (len == 0) continue;
+                    double fx = (y2 - y1) / len, fy = -(x2 - x1) / len; // toward the front (right) side
+                    boolean hit = false;
+                    for (int t = 0; t <= 8 && !hit; t++) {
+                        double px = x1 + (x2 - x1) * t / 8 + fx * step, py = y1 + (y2 - y1) * t / 8 + fy * step;
+                        int sx = (int) Math.floor((px - g.minX) / step) + k, sy = (int) Math.floor((g.maxY - py) / step) + k;
+                        hit = sx >= 0 && sy >= 0 && sx < sw && sy < sh && seen[sx + sy * sw];
+                    }
+                    if (!hit) continue;
+                    usedTags.add(e.getKey());
+                    seed.accept((double) dest.x, (double) dest.y);
+                    break;
+                }
+            }
+        }
+        boolean[] mask = new boolean[w * h];
+        for (int sy = 0; sy < sh; sy++) {
+            for (int sx = 0; sx < sw; sx++) {
+                if (!seen[sx + sy * sw]) continue;
+                int i = sx / k + (sy / k) * w;
+                if (tiles[i] != null && tileSector[i] >= 0 && doomSectors[tileSector[i]]) mask[i] = true;
+            }
+        }
+        return mask;
+    }
+
     static boolean[] reachable(Tile[] tiles, int w, int h, int sx, int sy, Links L) {
         boolean[] seen = new boolean[w * h];
         ArrayDeque<Integer> queue = new ArrayDeque<>();

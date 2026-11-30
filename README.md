@@ -308,7 +308,7 @@ Other mods:
 
 **Diagnostics:** each run reports:
 - how many tiles are reachable from the start, counting lifts and teleporters
-- **"playable vs Doom":** of the tiles a Doom player could reach, the share that's reachable in the conversion. The Doom side uses Doom's rules (24-unit steps, 56-unit player height, impassable lines, lifts, teleporters), taking the map as built, with the floor moves applied, and with every floor move triggered.
+- **"playable vs Doom":** of the tiles a Doom player could reach, the share that's reachable in the conversion. The Doom side uses Doom's rules (24-unit steps, 56-unit player height, impassable lines, lifts, teleporters), taking the map as built, with the floor moves applied, and with every floor move triggered. A sector is only counted where its part joins the start in Doom's own space (walked on a grid a quarter of a tile apart, and through teleporters): a monster closet whose floor is the arena's own sector, or that only monster teleport lines leave, doesn't count against the conversion. Before this, Scythe MAP26 and MAP32 read 77% and 51%, all of it closets.
 - what stops the reachable area, such as "step up 96 units"
 - areas (sectors) too small to get a tile
 - line specials not handled yet
