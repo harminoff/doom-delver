@@ -32,6 +32,44 @@ final class Things {
     static final String CATEGORY = "Doom Delver";
     /** Monster theme of the mod's monsters in data/monsters.dat. */
     static final String MONSTER_THEME = "DOOMDELVER";
+    /**
+     * Monster theme, in a My Maps mod's data/monsters.dat, of numbered copies of the boss monsters ("BARON 1",
+     * "BARON 2", ...): each leaves a marker of its own as it dies, which is how a map knows they are all dead
+     * (see {@link BossCopies}).
+     */
+    static final String BOSS_THEME = "DOOMDELVER BOSS";
+    static final String MANCUBUS = "MANCUBUS";
+    /** How many numbered copies of each boss there are: a map with more of one kind counts them as before. */
+    static final int MAX_BOSS_COPIES = 24;
+
+    /** The monster a Doom boss type is, by the name its copies are made from; null if it isn't one. */
+    static String bossBase(int type) {
+        switch (type) {
+            case 3003: return "BARON";
+            case 16: return "CYBERDEMON";
+            case 7: return "SPIDER MASTERMIND";
+            case 68: return "ARACHNOTRON";
+            case 67: return MANCUBUS;
+            default: return null;
+        }
+    }
+
+    static String bossCopy(String base, int n) {
+        return base + " " + n;
+    }
+
+    /** The n-th boss of a type in its map, as the n-th copy of its monster (see {@link #BOSS_THEME}). */
+    static Entity boss(int type, int n, float x, float y, float z) {
+        MonsterSpawner s = new MonsterSpawner();
+        s.monsterTheme = BOSS_THEME;
+        s.monsterName = bossCopy(bossBase(type), n);
+        s.placeOnFloor = true;
+        s.spawnRadius = 0.2f;
+        s.x = x;
+        s.y = y;
+        s.z = z;
+        return s;
+    }
 
     enum Kind { MONSTER, WEAPON, AMMO, HEALTH, ARMOR, POWERUP, OBSTACLE, DECORATION }
 

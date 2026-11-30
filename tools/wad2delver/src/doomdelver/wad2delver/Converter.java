@@ -17,6 +17,7 @@ import com.interrupt.dungeoneer.tiles.TileMaterials;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,6 +55,13 @@ public final class Converter {
         public boolean monsterSprites;
         /** Draw walls and window frames thinner than a tile at their own thickness, as meshes (see {@link ThinWalls}). Needs {@link #art}. */
         public boolean thinMeshes;
+        /**
+         * The bosses (by {@link Things#bossBase} name) that the My Maps mod has numbered copies of, theme
+         * {@value Things#BOSS_THEME}: each leaves a marker as it dies, so their deaths are told apart (two
+         * dying at once both count). Without them the mod's own bosses are counted by a trigger, which
+         * misses deaths that come together, and the mancubus (the Enemy Pack's) can't act at all.
+         */
+        public Set<String> bossCopies = new HashSet<>();
         /** Put a "BACK TO MAP SELECT" exit portal next to the player start. */
         public boolean returnPortal = true;
         /** Which Doom skill's things to place: 1 = easy (skills 1-2), 2 = medium (3), 3 = hard (4-5). */
@@ -130,9 +138,14 @@ public final class Converter {
         public int doors, doorPanels, doorsLeftOpen;
         /** Doors Doom marks secret, built as a piece of wall that opens. */
         public int secretDoors, diagonalDoors;
-        /** The boss whose last death acts in this map (a Doom thing type, or 0), and the id it fires. */
-        public int bossType;
-        public String bossTarget;
+        /** The Doom thing types whose last death acts in this map, and the ids of the floor moves they set off (by special). */
+        public Set<Integer> bossTypes = new HashSet<>();
+        public Map<Integer, String> bossTargets = new HashMap<>();
+        /** The specials of boss floor moves that a death sets off here (Specials.BOSS, BOSS_667). */
+        Set<Integer> bossFloorSpecials = new HashSet<>();
+        /** Boss types placed as numbered copies that leave markers as they die (see Options.bossCopies). */
+        Set<Integer> bossMarkers = new HashSet<>();
+        /** What each boss's death does here, or why it does nothing; a line each. */
         public String bossNote = "";
         /** Why doors were left open: no faces, diagonal, no free tile, too wide, no wall at an end. */
         public int[] doorsWhy = new int[5];
@@ -279,7 +292,26 @@ public final class Converter {
         Grid g = grid(map, o, r);
         Specials sp = new Specials(map);
         sp.heights = o.heights;
-        r.bossType = sp.bossType;
+        // A boss's death can only act where the boss is placed, and fires a trigger: the mancubus only does
+        // as a copy the importer makes (Options.mancubusCopy). One that can't act leaves its floors as they
+        // end up in Doom, from the start.
+        for (java.util.Iterator<Specials.BossAction> it = sp.bossActions.iterator(); it.hasNext();) {
+            Specials.BossAction a = it.next();
+            String why = null;
+            if (!o.things) why = "things aren't placed";
+            else if (countThings(map, a.type, o) == 0) why = "no " + a.doomName + " is placed at this skill";
+            else if (a.type == 67 && (!o.bossCopies.contains(Things.MANCUBUS) || countThings(map, a.type, o) > Things.MAX_BOSS_COPIES)) {
+                why = "the mancubus is the Enemy Pack's, and only the numbered copies the importer makes (" + Things.MAX_BOSS_COPIES + " at most) can say they have died";
+            }
+            if (why == null) {
+                if (o.bossCopies.contains(Things.bossBase(a.type)) && countThings(map, a.type, o) <= Things.MAX_BOSS_COPIES) r.bossMarkers.add(a.type);
+                continue;
+            }
+            r.bossNote += "the " + a.doomName + "'s death can't act (" + why + ")" + (a.floor != null ? ", so the floors tagged " + a.floor.tag + " start as it would leave them" : "") + "\n";
+            it.remove();
+        }
+        r.bossTypes = sp.bossTypes();
+        for (Specials.BossAction a : sp.bossActions) if (a.floor != null) r.bossFloorSpecials.add(a.floor.special);
         // A line that raises a ceiling to let the player through (special 40): ceilings don't move here, so
         // it is raised from the start. Left low it could shut the way for good.
         for (DoomMap.Line l : map.lines) {
@@ -321,7 +353,8 @@ public final class Converter {
                 if (tryFloor == null) continue;
                 Raster tryRas = rasterize(map, g, tryFloor, ceil, o, sp.liftLowFloors(tryFloor), thinWalls);
                 int count = reachCount(map, g, tryRas, sp, tryFloor, start);
-                if (count > best || (count == best && fc.kind.keepOnTie)) {
+                // A boss's floor always moves: in play when the boss dies, or from the start if it can't.
+                if (count > best || (count == best && fc.kind.keepOnTie) || Specials.isBoss(fc.special)) {
                     for (int s = 0; s < floor.length; s++) if (tryFloor[s] != floor[s]) movedBy.putIfAbsent(s, fc);
                     floor = tryFloor;
                     ras = tryRas;
@@ -454,28 +487,7 @@ public final class Converter {
         Fixtures.addCrushersAndPlatforms(map, g, ras, level, sp, floor, ceil, reserved, r);
         Fixtures.addClosers(map, g, ras, level, reserved, r, startTile);
         if (o.things) addThings(map, g, ras, level, o, r, reserved, startTile == null ? null : links);
-        if (sp.bossType != 0 && startTile != null) {
-            String doomName = sp.bossType == 3003 ? "baron of hell" : sp.bossType == 16 ? "cyberdemon" : "spider mastermind";
-            String monsterTrigger = sp.bossType == 3003 ? "doom-boss-baron" : sp.bossType == 16 ? "doom-boss-cyberdemon" : "doom-boss-spider";
-            Integer count = r.thingCounts.get(doomName);
-            float sx = startTile[0] + 0.5f, sy = startTile[1] + 0.5f, sz = tiles[startTile[0] + startTile[1] * w].floorHeight + 0.5f;
-            String target = r.bossTarget;
-            if (sp.bossExit) {
-                // The level ends: a way out that nothing but the counter can use.
-                TriggeredWarp out = exitWarp(startTile[0], startTile[1], tiles[startTile[0] + startTile[1] * w].floorHeight,
-                        Trigger.TriggerType.USE, 11, o, r);
-                out.id = "boss-exit";
-                out.isSolid = false;
-                level.entities.add(out);
-                target = out.id;
-            }
-            if (count == null || count == 0) r.bossNote = "no " + doomName + " was placed, so its death can't act";
-            else if (target == null) r.bossNote = "the floors tagged 666 start lowered: they can't move here (diagonal or sloped tiles), so the " + doomName + "'s death has nothing to do";
-            else {
-                Fixtures.addBossDeath(level, monsterTrigger, count, target, sx, sy, sz);
-                r.bossNote = "when all " + count + " " + doomName + "(s) are dead: " + (sp.bossExit ? "the level ends" : "the floors tagged 666 lower");
-            }
-        }
+        if (!sp.bossActions.isEmpty() && startTile != null) addBossDeaths(map, sp, g, ras, level, reserved, startTile, doorSets, o, r);
 
         for (DoomMap.Line l : map.lines) {
             if (l.special != 0 && !MANUAL_DOORS.contains(l.special) && !REMOTE_DOORS.contains(l.special) && !Specials.handled(l.special)) {
@@ -1698,6 +1710,69 @@ public final class Converter {
         }
     }
 
+    /**
+     * Doom's boss deaths ({@link Specials.BossAction}): a counter per kind of boss sets off its floors, the
+     * level's end or its doors once as many of them have died as were placed. Floors that couldn't be made
+     * to move already stand where the death would leave them; doors that couldn't be built leave the way open.
+     */
+    private static void addBossDeaths(DoomMap map, Specials sp, Grid g, Raster ras, Level level, boolean[] reserved, int[] startTile,
+                                      List<Fixtures.DoorSet> doorSets, Options o, Result r) {
+        Tile[] tiles = ras.tiles;
+        int w = g.w;
+        float floorZ = tiles[startTile[0] + startTile[1] * w].floorHeight;
+        float sx = startTile[0] + 0.5f, sy = startTile[1] + 0.5f, sz = floorZ + 0.5f;
+        TriggeredWarp exit = null;
+        for (Specials.BossAction a : sp.bossActions) {
+            Integer placed = r.thingCounts.get(a.doomName);
+            int count = placed == null ? 0 : placed;
+            String target = null, why = null;
+            if (a.floor != null) {
+                target = r.bossTargets.get(a.floor.special);
+                if (target == null) {
+                    why = !r.floorChangesApplied.contains(a.floor.toString())
+                            ? "its floors wouldn't move (a rise by texture needs the WAD with the textures' sizes)"
+                            : "its floors can't move here (diagonal or sloped tiles, or another mechanism), so they start as it would leave them";
+                }
+            }
+            if (count == 0) {
+                why = "no " + a.doomName + " could be placed";
+            } else if (a.exit) {
+                if (exit == null) {
+                    // The level ends: a way out that nothing but the counter can use.
+                    exit = exitWarp(startTile[0], startTile[1], floorZ, Trigger.TriggerType.USE, 11, o, r);
+                    exit.id = "boss-exit";
+                    exit.isSolid = false;
+                    level.entities.add(exit);
+                }
+                target = exit.id;
+            } else if (a.doorTag != 0) {
+                target = Fixtures.lockBossDoors(map, doorSets, a.doorTag);
+                if (target == null) target = Fixtures.bossWall(map, g, ras, level, reserved, r, a.doorTag);
+                if (target == null) why = "the doors tagged " + a.doorTag + " couldn't be built here, so the way is open";
+            }
+            if (why != null) {
+                // A floor move made to wait for this death would never happen: it happens as the level starts.
+                if (target != null && a.floor != null) Fixtures.fireAtStart(level, target, sx, sy, sz);
+                r.bossNote += "the " + a.doomName + "'s death can't act: " + why + "\n";
+                continue;
+            }
+            if (r.bossMarkers.contains(a.type)) {
+                Fixtures.addBossMarkers(level, a.trigger, count, target, sx, sy, sz);
+            } else {
+                Fixtures.addBossDeath(level, a.trigger, count, target, sx, sy, sz);
+            }
+            r.bossNote += "when all " + count + " " + a.doomName + "(s) are dead: " + a.does()
+                    + (r.bossMarkers.contains(a.type) ? "" : " (counted by a trigger: deaths that come together count once)") + "\n";
+        }
+    }
+
+    /** The things of a Doom type that a conversion at this skill places (before any are lost to walls). */
+    static int countThings(DoomMap map, int type, Options o) {
+        int skillBit = o.skill <= 1 ? 1 : o.skill >= 3 ? 4 : 2, n = 0;
+        for (DoomMap.Thing t : map.things) if (t.type == type && (t.flags & 16) == 0 && (t.flags & skillBit) != 0) n++;
+        return n;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     static Set<Integer> doorSectors(DoomMap map) {
@@ -1707,6 +1782,8 @@ public final class Converter {
             if (MANUAL_DOORS.contains(l.special) && map.sectorOf(l.back) >= 0) doors.add(map.sectorOf(l.back));
             if (REMOTE_DOORS.contains(l.special) && l.tag != 0) tags.add(l.tag);
         }
+        int bossDoor = Specials.bossDoorTag(map);
+        if (bossDoor != 0) tags.add(bossDoor);
         for (int s = 0; s < map.sectors.length; s++) {
             if (tags.contains(map.sectors[s].tag)) doors.add(s);
         }
@@ -1728,6 +1805,7 @@ public final class Converter {
         int skillBit = o.skill <= 1 ? 1 : o.skill >= 3 ? 4 : 2;
         // The same map always gets the same kinds of loot; what each spot holds is rolled in game.
         java.util.Random roll = new java.util.Random(w * 7919L + h * 31L + map.sectors.length);
+        Map<Integer, Integer> bossNumbers = new HashMap<>();
         for (DoomMap.Thing t : map.things) {
             if (Things.MARKERS.contains(t.type) || Things.editorOnly(t.type)) continue;
             if (Things.KEYS.contains(t.type)) { // placed with the locked doors (see Fixtures), or not needed
@@ -1805,7 +1883,8 @@ public final class Converter {
             }
             com.interrupt.dungeoneer.entities.Entity made = null;
             // A boss whose death acts in this map stays itself, or the map could not be finished.
-            if (o.roguelike && t.type != r.bossType) made = Things.roguelike(m, roll, (float) px, (float) py, z);
+            if (o.roguelike && !r.bossTypes.contains(t.type)) made = Things.roguelike(m, roll, (float) px, (float) py, z);
+            if (r.bossMarkers.contains(t.type)) made = Things.boss(t.type, bossNumbers.merge(t.type, 1, Integer::sum), (float) px, (float) py, z);
             if (made == null && decor != null) {
                 made = Things.sprite(decor, t.type, m.solid, (float) px, (float) py, z);
                 com.interrupt.dungeoneer.entities.Entity light = Things.lampLight(t.type, (float) px, (float) py, z);

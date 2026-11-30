@@ -21,3 +21,6 @@
 
 # The Workshop upload folder (tools/package-workshop.ps1)
 dist/
+
+# The dev game's build output (tools/devgame.ps1)
+/tools/devgame/build/

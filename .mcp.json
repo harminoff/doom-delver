@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "doomdelver-dev": {
+      "command": "python",
+      "args": ["tools/delver-mcp/server.py"]
+    }
+  }
+}

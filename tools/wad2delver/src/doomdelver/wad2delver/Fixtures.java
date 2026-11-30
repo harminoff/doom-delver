@@ -830,6 +830,51 @@ final class Fixtures {
      */
     private static void wallDoor(Level level, Converter.Raster ras, int w, List<int[]> tiles, String id, boolean[] reserved,
                                  Converter.Result r) {
+        wallDoor(level, ras, w, tiles, id, reserved, r, true);
+    }
+
+    /**
+     * Bars or a door too small or odd for {@link #addDoors} that only a boss's death opens (E4M6's four bars,
+     * tag 666): the tiles they stand in are shut as a piece of wall that rises when triggered, as a secret
+     * door's does, but with nothing to press. Returns its id, or null if no tile could be used.
+     */
+    static String bossWall(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved, Converter.Result r, int tag) {
+        int w = g.w, h = g.h;
+        List<int[]> tiles = new ArrayList<>();
+        Set<Integer> seen = new HashSet<>();
+        for (int s = 0; s < map.sectors.length; s++) {
+            if (map.sectors[s].tag != tag) continue;
+            double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+            for (DoomMap.Line l : map.lines) {
+                if (map.sectorOf(l.front) != s && map.sectorOf(l.back) != s) continue;
+                for (int v : new int[] {l.v1, l.v2}) {
+                    minX = Math.min(minX, map.vx[v]);
+                    maxX = Math.max(maxX, map.vx[v]);
+                    minY = Math.min(minY, map.vy[v]);
+                    maxY = Math.max(maxY, map.vy[v]);
+                }
+            }
+            if (minX > maxX) continue;
+            int[] a = Converter.tileOf(g, minX + 1, maxY - 1), b = Converter.tileOf(g, maxX - 1, minY + 1);
+            for (int ty = Math.min(a[1], b[1]); ty <= Math.max(a[1], b[1]); ty++) {
+                for (int tx = Math.min(a[0], b[0]); tx <= Math.max(a[0], b[0]); tx++) {
+                    if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+                    int i = tx + ty * w;
+                    Tile t = ras.tiles[i];
+                    if (t == null || t.blockMotion || reserved[i] || !seen.add(i)) continue;
+                    if (t.tileSpaceType != Tile.TileSpaceType.EMPTY || t.slopeNE != 0 || t.slopeNW != 0 || t.slopeSE != 0 || t.slopeSW != 0) continue;
+                    tiles.add(new int[] {tx, ty});
+                }
+            }
+        }
+        if (tiles.isEmpty()) return null;
+        String id = "boss-wall-" + tag;
+        wallDoor(level, ras, w, tiles, id, reserved, r, false);
+        return id;
+    }
+
+    private static void wallDoor(Level level, Converter.Raster ras, int w, List<int[]> tiles, String id, boolean[] reserved,
+                                 Converter.Result r, boolean usable) {
         for (int[] p : tiles) {
             int i = p[0] + p[1] * w;
             Tile t = ras.tiles[i];
@@ -855,7 +900,7 @@ final class Fixtures {
             // crushing and undoes its move, so a trigger in there would hold the wall shut for ever.
             int h = ras.tiles.length / w;
             int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-            for (int[] d : sides) {
+            for (int[] d : usable ? sides : new int[0][]) {
                 int nx = p[0] + d[0], ny = p[1] + d[1];
                 if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                 Tile n = ras.tiles[nx + ny * w];
@@ -950,6 +995,59 @@ final class Fixtures {
         counter.triggerResets = true;
         counter.triggerResetTime = 0f;
         level.entities.add(hidden(counter, x, y, z));
+    }
+
+    /**
+     * A boss death told apart from every other: each of the map's {@code count} bosses is a numbered copy of
+     * its monster that leaves a marker as it dies (a trigger with id {@code trigger-n}, firing
+     * {@code trigger-(n+1)}; see BossCopies). Twice a second a poller fires marker 1; the markers pass it on
+     * down the line, and only when all are there does it reach the last link, {@code trigger-(count+1)},
+     * which sets off the target once and stops the poller. Nothing is counted, so deaths that come together
+     * can't be missed.
+     */
+    static void addBossMarkers(Level level, String trigger, int count, String target, float x, float y, float z) {
+        com.interrupt.dungeoneer.entities.triggers.RepeatingTrigger poll = new com.interrupt.dungeoneer.entities.triggers.RepeatingTrigger();
+        poll.id = trigger + "-poll";
+        poll.triggersId = trigger + "-1";
+        poll.triggerDelay = 30f; // the game's ticks: half a second
+        poll.triggerResetTime = 0f;
+        level.entities.add(hidden(poll, x, y, z));
+        com.interrupt.dungeoneer.entities.triggers.Trigger done = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+        done.id = trigger + "-" + (count + 1);
+        done.triggersId = target + "," + poll.id;
+        done.triggerResets = false;
+        level.entities.add(hidden(done, x, y, z));
+    }
+
+    /**
+     * The doors of the sectors with this tag (E4M6's, which only the cyberdemon's death opens): locked, so
+     * nothing but a trigger opens them, fast as Doom's, and open for good once opened. Their ids, joined
+     * with commas as a trigger names several, or null if none was built.
+     */
+    static String lockBossDoors(DoomMap map, List<DoorSet> sets, int tag) {
+        StringBuilder ids = new StringBuilder();
+        for (DoorSet set : sets) {
+            if (map.sectors[set.sector].tag != tag || set.panels.isEmpty()) continue;
+            for (Door door : set.panels) {
+                door.isLocked = true;
+                door.takesKey = false;
+                door.getsStuckOpen = true;
+                makeFast(door);
+            }
+            if (ids.length() > 0) ids.append(',');
+            ids.append(set.id);
+        }
+        return ids.length() == 0 ? null : ids.toString();
+    }
+
+    /** Sets off what has this id as the player first moves at the start: for a move that has nothing else to wait for. */
+    static void fireAtStart(Level level, String id, float x, float y, float z) {
+        com.interrupt.dungeoneer.entities.triggers.Trigger start = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+        start.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+        start.triggersId = id;
+        start.triggerResets = false;
+        start.collision.set(0.5f, 0.5f, 1.5f);
+        level.entities.add(hidden(start, x, y, z));
     }
 
     /** Shuts the secret doors' tiles, floor to floor: the last thing before the level's surfaces are textured. */
@@ -1300,7 +1398,9 @@ final class Fixtures {
                     }
                 }
             }
-            if (mv.triggers.isEmpty()) it.remove();
+            // A boss's death needs no line or switch: its move stays if its tiles can move.
+            boolean boss = Specials.isBoss(fc.special) && r.bossFloorSpecials.contains(fc.special) && !unfit.contains(fc);
+            if (mv.triggers.isEmpty() && !boss) it.remove();
         }
 
         // Play it through from the map's own floor heights.
@@ -1312,7 +1412,7 @@ final class Fixtures {
             for (Move mv : moves.values()) {
                 if (mv.fired) continue;
                 // A boss's death needs no line or switch: it happens wherever the boss dies.
-                if (mv.change.special == Specials.BOSS && r.bossType != 0) {
+                if (r.bossFloorSpecials.contains(mv.change.special)) {
                     mv.fired = true;
                     setFloors(mv, ras, g, finalFloor);
                     changed = true;
@@ -1336,7 +1436,7 @@ final class Fixtures {
             }
             setFloors(mv, ras, g, baseFloor);
             String id = "floor-" + (++number);
-            if (mv.change.special == Specials.BOSS) r.bossTarget = id;
+            if (Specials.isBoss(mv.change.special)) r.bossTargets.put(mv.change.special, id);
             for (int i : mv.tiles) {
                 Tile t = ras.tiles[i];
                 int s = ras.tileSector[i];

@@ -1094,6 +1094,7 @@
                 "class": "com.interrupt.dungeoneer.entities.Monster",
                 "tex": 32,
                 "name": "ARACHNOTRON",
+                "triggersOnDeath": "doom-boss-arachnotron",
                 "wanders": false,
                 "speed": 0.0045,
                 "maxHp": 21,

@@ -231,6 +231,11 @@ final class Sounds {
     }
 
     static String monstersJson(File modDir, Set<String> library, Map<String, Textures.Tex> runs) {
+        return "{\n\"monsters\": {\n" + JsonWriter.OutputType.json.quoteName(THEME) + ": " + monsterTheme(modDir, library, runs) + "\n}\n}\n";
+    }
+
+    /** The list of monsters of the {@value #THEME} theme, as JSON (see {@link #monstersJson}). */
+    static String monsterTheme(File modDir, Set<String> library, Map<String, Textures.Tex> runs) {
         JsonValue root = new JsonReader().parse(new FileHandle(new File(modDir, "data/monsters.dat")));
         JsonValue ours = root.get("monsters").get(Things.MONSTER_THEME);
         for (JsonValue m = ours.child; m != null; m = m.next) {
@@ -250,7 +255,7 @@ final class Sounds {
             for (int i = 0; i < MONSTER_FIELDS.length; i++) put(m, MONSTER_FIELDS[i], field(s[i], library));
             spellSounds(m, field(s[5], library), field(s[6], library));
         }
-        return "{\n\"monsters\": {\n" + JsonWriter.OutputType.json.quoteName(THEME) + ": " + ours.prettyPrint(JsonWriter.OutputType.json, 120) + "\n}\n}\n";
+        return ours.prettyPrint(JsonWriter.OutputType.json, 120);
     }
 
     /**

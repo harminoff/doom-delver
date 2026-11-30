@@ -1,0 +1,648 @@
+package doomdelver.devgame;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
+import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.interrupt.dungeoneer.GameApplication;
+import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.entities.Entity;
+import com.interrupt.dungeoneer.entities.Monster;
+import com.interrupt.dungeoneer.entities.Player;
+import com.interrupt.dungeoneer.entities.triggers.TriggeredWarp;
+import com.interrupt.dungeoneer.game.Game;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.game.Options;
+import com.interrupt.dungeoneer.gfx.drawables.DrawableMesh;
+import com.interrupt.dungeoneer.gfx.drawables.DrawableSprite;
+import com.interrupt.dungeoneer.overlays.Overlay;
+import com.interrupt.dungeoneer.overlays.OverlayManager;
+import com.interrupt.dungeoneer.screens.GameScreen;
+import com.interrupt.dungeoneer.screens.LoadingScreen;
+import com.interrupt.dungeoneer.tiles.Tile;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.lang.reflect.Field;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Lets a helper look at and drive the dev copy of the game over HTTP on 127.0.0.1 (tools\delver-mcp
+ * wraps it as MCP tools). Each request becomes a job done on the game's own thread at the start of a
+ * frame, over as many frames as it needs, so it never races the game. Pictures are of the last frame
+ * shown. Modelled on Delver HD's dev tools.
+ *
+ * Paths: /status /log /shot /look /tiles /entities /maps /newgame /warp /god /kill /trigger /use
+ * /resume /hud /quit. Query parameters are listed with each one below and in tools\delver-mcp\server.py.
+ */
+final class DevServer {
+    private static final ArrayDeque<String> messages = new ArrayDeque<String>();
+    private static final ConcurrentLinkedQueue<Job> jobs = new ConcurrentLinkedQueue<Job>();
+    private static Job current;
+
+    private DevServer() {
+    }
+
+    // ---- The game's messages ----------------------------------------------------------------------
+
+    /** Keeps the last few hundred lines the game prints, and writes them all to devgame-log.txt. */
+    static void keepMessages() {
+        OutputStream file;
+        try {
+            file = new FileOutputStream("devgame-log.txt", false);
+        } catch (Exception problem) {
+            file = null;
+        }
+        final OutputStream log = file;
+        System.setOut(new PrintStream(new Kept(System.out, log), true));
+        System.setErr(new PrintStream(new Kept(System.err, log), true));
+    }
+
+    private static final class Kept extends OutputStream {
+        private final OutputStream on, log;
+        private final StringBuilder line = new StringBuilder();
+
+        Kept(OutputStream on, OutputStream log) {
+            this.on = on;
+            this.log = log;
+        }
+
+        @Override
+        public void write(int b) throws java.io.IOException {
+            on.write(b);
+            synchronized (messages) {
+                if (log != null) log.write(b);
+                if (b == '\n') {
+                    messages.addLast(line.toString());
+                    line.setLength(0);
+                    while (messages.size() > 500) messages.removeFirst();
+                } else if (b != '\r') {
+                    line.append((char) b);
+                }
+            }
+        }
+
+        @Override
+        public void flush() throws java.io.IOException {
+            on.flush();
+            synchronized (messages) {
+                if (log != null) log.flush();
+            }
+        }
+    }
+
+    // ---- Server and frame loop ----------------------------------------------------------------------
+
+    static void start(int port) {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+            server.createContext("/", DevServer::answer);
+            server.start();
+            System.out.println("[devgame] dev tools listening on 127.0.0.1:" + port);
+        } catch (Throwable problem) {
+            System.out.println("[devgame] dev tools could not start: " + problem);
+            return;
+        }
+        Thread waiter = new Thread(() -> {
+            try {
+                while (Gdx.app == null) Thread.sleep(50);
+                Gdx.app.postRunnable(DevServer::everyFrame);
+            } catch (InterruptedException closing) {
+                // The game is closing.
+            }
+        }, "devgame");
+        waiter.setDaemon(true);
+        waiter.start();
+    }
+
+    /** God mode as /god last set it: kept on the player through level changes and new games. */
+    private static volatile Boolean god;
+
+    /** At the start of every frame, before the game runs and draws it. */
+    private static void everyFrame() {
+        try {
+            Player p = god == null ? null : player();
+            if (p != null) p.godMode = god;
+            if (current == null) current = jobs.poll();
+            if (current != null) {
+                Job job = current;
+                boolean finished;
+                try {
+                    finished = job.step();
+                    job.frame++;
+                } catch (Throwable problem) {
+                    job.fail(String.valueOf(problem));
+                    problem.printStackTrace(System.out);
+                    finished = true;
+                }
+                if (finished) {
+                    current = null;
+                    job.done.countDown();
+                }
+            }
+        } finally {
+            Gdx.app.postRunnable(DevServer::everyFrame);
+        }
+    }
+
+    private static void answer(HttpExchange exchange) {
+        try {
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals("/log")) {
+                StringBuilder out = new StringBuilder();
+                synchronized (messages) {
+                    int skip = Math.max(0, messages.size() - 200);
+                    for (String m : messages) if (skip-- <= 0) out.append(m).append('\n');
+                }
+                send(exchange, 200, "text/plain; charset=utf-8", out.toString().getBytes("UTF-8"));
+                return;
+            }
+            Job job = jobFor(path, query(exchange.getRequestURI().getRawQuery()));
+            if (job == null) {
+                send(exchange, 404, "application/json", ("{\"error\":\"unknown: " + path + "\"}").getBytes("UTF-8"));
+                return;
+            }
+            jobs.add(job);
+            if (!job.done.await(60, TimeUnit.SECONDS)) {
+                send(exchange, 504, "application/json", "{\"error\":\"the game did not answer in time (loading, or stuck?)\"}".getBytes("UTF-8"));
+                return;
+            }
+            send(exchange, job.status, job.type, job.body == null ? "{}".getBytes("UTF-8") : job.body);
+        } catch (Throwable problem) {
+            try {
+                send(exchange, 500, "application/json", ("{\"error\":" + quote(String.valueOf(problem)) + "}").getBytes("UTF-8"));
+            } catch (Throwable ignored) {
+                // The asker went away.
+            }
+        }
+    }
+
+    private static void send(HttpExchange exchange, int status, String type, byte[] body) throws Exception {
+        exchange.getResponseHeaders().set("Content-Type", type);
+        exchange.sendResponseHeaders(status, body.length);
+        OutputStream out = exchange.getResponseBody();
+        out.write(body);
+        out.close();
+    }
+
+    private static Map<String, String> query(String raw) throws Exception {
+        Map<String, String> ask = new HashMap<String, String>();
+        if (raw == null) return ask;
+        for (String part : raw.split("&")) {
+            int eq = part.indexOf('=');
+            if (eq < 0) ask.put(URLDecoder.decode(part, "UTF-8"), "");
+            else ask.put(URLDecoder.decode(part.substring(0, eq), "UTF-8"), URLDecoder.decode(part.substring(eq + 1), "UTF-8"));
+        }
+        return ask;
+    }
+
+    // ---- Jobs -------------------------------------------------------------------------------------
+
+    private abstract static class Job {
+        final Map<String, String> ask;
+        final CountDownLatch done = new CountDownLatch(1);
+        int frame;
+        float lift = Float.NaN;
+        byte[] body;
+        String type = "application/json";
+        int status = 200;
+
+        Job(Map<String, String> ask) {
+            this.ask = ask;
+        }
+
+        /** Called once a frame until it returns true. */
+        abstract boolean step() throws Exception;
+
+        boolean json(String text) {
+            body = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return true;
+        }
+
+        boolean fail(String why) {
+            status = 400;
+            return json("{\"error\":" + quote(why) + "}");
+        }
+
+        float f(String name, float otherwise) {
+            String v = ask.get(name);
+            return v == null || v.isEmpty() ? otherwise : Float.parseFloat(v);
+        }
+
+        boolean has(String name) {
+            return ask.get(name) != null && !ask.get(name).isEmpty();
+        }
+
+        String s(String name) {
+            return ask.get(name);
+        }
+    }
+
+    private interface Step {
+        boolean step(Job job) throws Exception;
+    }
+
+    private static Job job(Map<String, String> ask, Step step) {
+        return new Job(ask) {
+            boolean step() throws Exception {
+                return step.step(this);
+            }
+        };
+    }
+
+    private static Job jobFor(String path, Map<String, String> ask) {
+        switch (path) {
+            case "/status":
+                return job(ask, j -> j.json(status()));
+            case "/shot":
+                // x y z lx ly lh rot yrot: where to stand and look (all optional); scale (0.1..1, default 0.5);
+                // frames to wait before the picture (default 4 if moved, else 2); hud=0 hides the game's HUD.
+                return job(ask, j -> {
+                    if (j.frame == 0 && j.has("hud")) Options.instance.hideUI = "0".equals(j.s("hud"));
+                    boolean moved = place(j);
+                    if (j.frame < (int) j.f("frames", moved ? 4 : 2)) return false;
+                    j.body = picture(j.f("scale", 0.5f));
+                    j.type = "image/png";
+                    return true;
+                });
+            case "/look":
+                return job(ask, j -> {
+                    place(j);
+                    return j.frame >= (int) j.f("frames", 3) && j.json(status());
+                });
+            case "/tiles":
+                return job(ask, j -> j.json(tiles((int) j.f("x", -1), (int) j.f("y", -1), (int) j.f("r", 10))));
+            case "/entities":
+                return job(ask, j -> j.json(entities(j.f("radius", 6f), j.s("class"))));
+            case "/maps":
+                return job(ask, j -> j.json(maps()));
+            case "/newgame":
+                // slot (0..2, default 2): starts a new game there, from the title screen only. The dev copy's
+                // own save in that slot is deleted first.
+                return job(ask, j -> j.json(newGame((int) j.f("slot", 2))));
+            case "/warp":
+                // level: part of a level file or name from /maps. Uses the warp in this level that goes there.
+                return job(ask, j -> j.json(warp(j.s("level"))));
+            case "/god":
+                // on=1 (default) or 0. Kept through level changes and new games, so it can be set before one.
+                return job(ask, j -> {
+                    god = !"0".equals(j.s("on"));
+                    Player p = player();
+                    if (p != null) {
+                        p.godMode = god;
+                        p.hp = p.getMaxHp();
+                    }
+                    return j.json("{\"god\":" + god + "}");
+                });
+            case "/kill":
+                // name: part of a monster's name (or "all"); radius: only within this many tiles of the player.
+                return job(ask, j -> j.json(kill(j.s("name"), j.f("radius", 9999f))));
+            case "/trigger":
+                return job(ask, j -> {
+                    Level level = Game.GetLevel();
+                    if (level == null) return j.fail("no level");
+                    level.trigger(player(), j.s("id"), j.has("value") ? j.s("value") : "");
+                    return j.json("{\"triggered\":" + quote(j.s("id")) + "}");
+                });
+            case "/use":
+                // Presses use, as the use key does, at what the player faces (after placing them, if asked).
+                return job(ask, j -> {
+                    boolean moved = place(j);
+                    if (j.frame < (moved ? 3 : 0)) return false;
+                    Player p = player();
+                    if (p == null) return j.fail("no player");
+                    p.Use(Game.GetLevel());
+                    return j.json("{\"used\":true}");
+                });
+            case "/wait":
+                return job(ask, j -> j.frame >= (int) j.f("frames", 60) && j.json(status()));
+            case "/resume":
+                return job(ask, j -> {
+                    OverlayManager overlays = OverlayManager.instance;
+                    Overlay over = overlays != null ? overlays.current() : null;
+                    if (over == null) return j.json("{\"closed\":null}");
+                    overlays.remove(over);
+                    return j.json("{\"closed\":" + quote(over.getClass().getSimpleName()) + "}");
+                });
+            case "/quit":
+                return job(ask, j -> {
+                    Gdx.app.exit();
+                    return j.json("{\"quitting\":true}");
+                });
+            default:
+                return null;
+        }
+    }
+
+    // ---- What the jobs do -------------------------------------------------------------------------
+
+    private static Player player() {
+        return Game.instance != null ? Game.instance.player : null;
+    }
+
+    private static Level level() {
+        return GameManager.renderer != null ? GameManager.renderer.loadedLevel : null;
+    }
+
+    private static boolean playing() {
+        return GameApplication.instance != null && GameApplication.instance.getScreen() instanceof GameScreen;
+    }
+
+    /** Puts the player where asked and keeps them there, each frame of the job. */
+    private static boolean place(Job job) {
+        Player player = player();
+        if (player == null) return false;
+        if (!(job.has("x") || job.has("y") || job.has("rot") || job.has("lx"))) return false;
+        if (Float.isNaN(job.lift)) job.lift = player.z - floorAt(player.x, player.y, player.z);
+        if (job.has("x")) player.x = job.f("x", player.x);
+        if (job.has("y")) player.y = job.f("y", player.y);
+        if (job.has("z")) player.z = job.f("z", player.z);
+        else if (job.has("x") || job.has("y")) player.z = floorAt(player.x, player.y, player.z - job.lift) + job.lift;
+        player.xa = 0f;
+        player.ya = 0f;
+        player.za = 0f;
+        if (job.has("rot")) player.rot = job.f("rot", player.rot);
+        if (job.has("yrot")) player.yrot = job.f("yrot", player.yrot);
+        if (job.has("lx")) {
+            PerspectiveCamera camera = GameManager.renderer != null ? GameManager.renderer.camera : null;
+            float eye = camera != null ? camera.position.y : player.z + 0.5f;
+            float dx = job.f("lx", player.x) - player.x, dy = job.f("ly", player.y) - player.y;
+            float dh = job.f("lh", eye) - eye;
+            player.rot = (float) Math.atan2(-dx, -dy) - 3.14f;
+            player.yrot = (float) Math.atan2(dh, Math.sqrt(dx * dx + dy * dy));
+        }
+        return true;
+    }
+
+    private static float floorAt(float x, float y, float otherwise) {
+        Level level = level();
+        if (level == null) return otherwise;
+        Tile tile = level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
+        return tile != null ? tile.getFloorHeight(x, y) : otherwise;
+    }
+
+    private static byte[] picture(float scale) throws Exception {
+        int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        org.lwjgl.opengl.GL11.glReadBuffer(org.lwjgl.opengl.GL11.GL_FRONT);
+        Pixmap shot = ScreenUtils.getFrameBufferPixmap(0, 0, w, h);
+        org.lwjgl.opengl.GL11.glReadBuffer(org.lwjgl.opengl.GL11.GL_BACK);
+        scale = Math.max(0.1f, Math.min(scale, 1f));
+        int ow = Math.max(1, Math.round(w * scale)), oh = Math.max(1, Math.round(h * scale));
+        Pixmap upright = new Pixmap(w, h, Pixmap.Format.RGB888);
+        for (int y = 0; y < h; y++) upright.drawPixmap(shot, 0, y, 0, h - 1 - y, w, 1);
+        Pixmap out = new Pixmap(ow, oh, Pixmap.Format.RGB888);
+        out.setFilter(Pixmap.Filter.BiLinear);
+        out.drawPixmap(upright, 0, 0, w, h, 0, 0, ow, oh);
+        File file = File.createTempFile("devgame-shot", ".png");
+        PixmapIO.writePNG(new FileHandle(file), out);
+        shot.dispose();
+        upright.dispose();
+        out.dispose();
+        byte[] bytes = Files.readAllBytes(file.toPath());
+        file.delete();
+        return bytes;
+    }
+
+    private static String status() {
+        StringBuilder out = new StringBuilder("{");
+        out.append("\"fps\":").append(Gdx.graphics.getFramesPerSecond());
+        Object screen = GameApplication.instance != null ? GameApplication.instance.getScreen() : null;
+        out.append(",\"screen\":").append(quote(screen == null ? null : screen.getClass().getSimpleName()));
+        OverlayManager overlays = OverlayManager.instance;
+        Overlay over = overlays != null ? overlays.current() : null;
+        out.append(",\"overlay\":").append(quote(over == null ? null : over.getClass().getSimpleName()));
+        Level level = level();
+        if (level != null) {
+            out.append(",\"level\":{\"name\":").append(quote(level.levelName)).append(",\"file\":").append(quote(level.levelFileName))
+                    .append(",\"size\":[").append(level.width).append(',').append(level.height).append("]}");
+        }
+        Player player = player();
+        if (player != null && playing()) {
+            out.append(",\"player\":{\"x\":").append(num(player.x)).append(",\"y\":").append(num(player.y)).append(",\"z\":").append(num(player.z))
+                    .append(",\"rot\":").append(num(player.rot)).append(",\"yrot\":").append(num(player.yrot))
+                    .append(",\"hp\":").append(player.hp).append(",\"god\":").append(player.godMode)
+                    .append(",\"floor\":").append(num(floorAt(player.x, player.y, Float.NaN))).append('}');
+        }
+        return out.append('}').toString();
+    }
+
+    /** The level round a place, a row a line: '#' solid, '~' water, '^' lava, '.' open, '@' the player; and heights. */
+    private static String tiles(int cx, int cy, int r) {
+        Level level = level();
+        if (level == null) return "{\"error\":\"no level\"}";
+        Player player = player();
+        if (cx < 0) cx = player != null ? (int) player.x : level.width / 2;
+        if (cy < 0) cy = player != null ? (int) player.y : level.height / 2;
+        StringBuilder rows = new StringBuilder(), heights = new StringBuilder();
+        for (int y = cy - r; y <= cy + r; y++) {
+            if (rows.length() > 0) {
+                rows.append(',');
+                heights.append(',');
+            }
+            rows.append('"');
+            heights.append('[');
+            for (int x = cx - r; x <= cx + r; x++) {
+                Tile t = level.getTileOrNull(x, y);
+                char c = t == null || t.renderSolid ? '#' : t.data != null && t.data.isLava ? '^' : t.data != null && t.data.isWater ? '~' : '.';
+                if (c != '#' && player != null && (int) player.x == x && (int) player.y == y) c = '@';
+                rows.append(c);
+                if (x > cx - r) heights.append(',');
+                heights.append(c == '#' ? "null" : "[" + num(t.floorHeight) + "," + num(t.ceilHeight) + "]");
+            }
+            rows.append('"');
+            heights.append(']');
+        }
+        return "{\"x0\":" + (cx - r) + ",\"y0\":" + (cy - r) + ",\"rows\":[" + rows + "],\"heights\":[" + heights + "]}";
+    }
+
+    private static String entities(float radius, String only) {
+        Level level = level();
+        if (level == null) return "[]";
+        Player player = player();
+        float px = player != null ? player.x : 0f, py = player != null ? player.y : 0f;
+        StringBuilder out = new StringBuilder("[");
+        Array<?>[] lists = {level.entities, level.non_collidable_entities, level.static_entities};
+        for (Array<?> list : lists) {
+            if (list == null) continue;
+            for (int i = 0; i < list.size; i++) {
+                Entity e = (Entity) list.get(i);
+                if (e == null || e == player) continue;
+                float d = (float) Math.hypot(e.x - px, e.y - py);
+                if (d > radius) continue;
+                String kind = e.getClass().getSimpleName();
+                if (only != null && !only.isEmpty() && !kind.toLowerCase(Locale.ROOT).contains(only.toLowerCase(Locale.ROOT))) continue;
+                if (out.length() > 1) out.append(',');
+                out.append("{\"class\":").append(quote(kind)).append(",\"id\":").append(quote(e.id))
+                        .append(",\"name\":").append(quote(nameOf(e)))
+                        .append(",\"x\":").append(num(e.x)).append(",\"y\":").append(num(e.y)).append(",\"z\":").append(num(e.z))
+                        .append(",\"distance\":").append(num(d)).append(",\"active\":").append(e.isActive).append(",\"solid\":").append(e.isSolid);
+                if (e instanceof Monster) out.append(",\"hp\":").append(((Monster) e).hp).append(",\"onDeath\":").append(quote(field(e, "triggersOnDeath")));
+                if (e instanceof com.interrupt.dungeoneer.entities.triggers.Trigger) {
+                    com.interrupt.dungeoneer.entities.triggers.Trigger t = (com.interrupt.dungeoneer.entities.triggers.Trigger) e;
+                    out.append(",\"triggers\":").append(quote(t.triggersId)).append(",\"value\":").append(quote(t.triggerValue))
+                            .append(",\"status\":").append(quote(field(t, "triggerStatus")));
+                }
+                if (e.drawable instanceof DrawableSprite) {
+                    DrawableSprite s = (DrawableSprite) e.drawable;
+                    out.append(",\"tex\":").append(s.tex).append(",\"sheet\":").append(quote(s.atlas != null ? s.atlas.name : e.spriteAtlas));
+                } else if (e.drawable instanceof DrawableMesh) {
+                    out.append(",\"mesh\":").append(quote(((DrawableMesh) e.drawable).meshFile));
+                }
+                out.append('}');
+            }
+        }
+        return out.append(']').toString();
+    }
+
+    private static String nameOf(Entity e) {
+        try {
+            Field f = findField(e.getClass(), "name");
+            Object v = f == null ? null : f.get(e);
+            return v == null ? null : String.valueOf(v);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String field(Object o, String name) {
+        try {
+            Field f = findField(o.getClass(), name);
+            Object v = f == null ? null : f.get(o);
+            return v == null ? null : String.valueOf(v);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static Field findField(Class<?> c, String name) {
+        for (; c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException further) {
+                // up
+            }
+        }
+        return null;
+    }
+
+    /** The warps in this level (in the map selector: one a map), with where they go. */
+    private static String maps() {
+        Level level = level();
+        if (level == null) return "{\"error\":\"no level\"}";
+        StringBuilder out = new StringBuilder("[");
+        for (TriggeredWarp w : warps(level)) {
+            if (out.length() > 1) out.append(',');
+            out.append("{\"level\":").append(quote(w.levelToLoad)).append(",\"name\":").append(quote(w.levelName))
+                    .append(",\"id\":").append(quote(w.id)).append(",\"x\":").append(num(w.x)).append(",\"y\":").append(num(w.y)).append('}');
+        }
+        return out.append(']').toString();
+    }
+
+    private static Array<TriggeredWarp> warps(Level level) {
+        Array<TriggeredWarp> found = new Array<TriggeredWarp>();
+        Array<?>[] lists = {level.entities, level.non_collidable_entities, level.static_entities};
+        for (Array<?> list : lists) {
+            if (list == null) continue;
+            for (int i = 0; i < list.size; i++) if (list.get(i) instanceof TriggeredWarp) found.add((TriggeredWarp) list.get(i));
+        }
+        return found;
+    }
+
+    private static String warp(String which) {
+        Level level = level();
+        if (level == null || !playing()) return "{\"error\":\"not in a game\"}";
+        if (which == null || which.isEmpty()) return "{\"error\":\"warp needs level=\"}";
+        String want = which.toLowerCase(Locale.ROOT);
+        for (TriggeredWarp w : warps(level)) {
+            String file = w.levelToLoad == null ? "" : w.levelToLoad.toLowerCase(Locale.ROOT);
+            String name = w.levelName == null ? "" : w.levelName.toLowerCase(Locale.ROOT);
+            if (file.contains(want) || name.contains(want)) {
+                Game.instance.warpToLevel(w.travelPath, w);
+                return "{\"warping\":" + quote(w.levelToLoad) + ",\"name\":" + quote(w.levelName) + "}";
+            }
+        }
+        // Not from here: straight to the level file, if one of that name is in the mods.
+        String file = which.startsWith("levels/") ? which : "levels/" + which;
+        if (!file.endsWith(".bin")) file += ".bin";
+        if (Game.findInternalFileInMods(file).exists()) {
+            TriggeredWarp w = new TriggeredWarp();
+            w.levelToLoad = file;
+            w.levelName = which.toUpperCase(Locale.ROOT);
+            // A path of its own, as the hub's warps have: with none the game takes it for the way back to level 0.
+            w.travelPath = java.util.UUID.randomUUID().toString();
+            Game.instance.warpToLevel(w.travelPath, w);
+            return "{\"warping\":" + quote(file) + ",\"direct\":true}";
+        }
+        return "{\"error\":" + quote("no warp here goes to " + which + ", and there is no " + file + "; /maps lists the warps") + "}";
+    }
+
+    private static String newGame(int slot) {
+        if (playing()) return "{\"error\":\"a game is being played: quit to the title first (or /quit and start again)\"}";
+        if (slot < 0 || slot > 2) return "{\"error\":\"slot is 0, 1 or 2\"}";
+        // Only ever this dev copy's own folder: the working folder tools\devgame.ps1 made.
+        if (!new File("devgame-folder.txt").isFile()) return "{\"error\":\"not running in the dev game's own folder\"}";
+        new FileHandle(new File("save/" + slot)).deleteDirectory();
+        new File("save/game_" + slot + ".dat").delete();
+        GameApplication.SetScreen(new LoadingScreen("NEW GAME", slot));
+        return "{\"starting\":" + slot + "}";
+    }
+
+    private static String kill(String which, float radius) {
+        Level level = Game.GetLevel();
+        Player player = player();
+        if (level == null || player == null) return "{\"error\":\"no level\"}";
+        if (which == null || which.isEmpty()) return "{\"error\":\"kill needs name= (part of a monster's name, or all)\"}";
+        String want = which.toLowerCase(Locale.ROOT);
+        Array<Monster> chosen = new Array<Monster>();
+        for (int i = 0; i < level.entities.size; i++) {
+            Entity e = level.entities.get(i);
+            if (!(e instanceof Monster) || !e.isActive) continue;
+            String name = String.valueOf(((Monster) e).name).toLowerCase(Locale.ROOT);
+            if (!want.equals("all") && !name.contains(want)) continue;
+            if (Math.hypot(e.x - player.x, e.y - player.y) > radius) continue;
+            chosen.add((Monster) e);
+        }
+        StringBuilder names = new StringBuilder();
+        for (Monster m : chosen) {
+            m.hp = 0;
+            m.die(level);
+            if (names.length() > 0) names.append(',');
+            names.append(quote(m.name));
+        }
+        return "{\"killed\":" + chosen.size + ",\"names\":[" + names + "]}";
+    }
+
+    static String num(float v) {
+        return Float.isNaN(v) ? "null" : String.format(Locale.ROOT, "%.3f", v);
+    }
+
+    static String quote(String s) {
+        if (s == null) return "null";
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            if (c == '"' || c == '\\') out.append('\\').append(c);
+            else if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
+            else out.append(c);
+        }
+        return out.append('"').toString();
+    }
+}

@@ -1,0 +1,235 @@
+"""MCP server for checking Doom Delver in 3D: drives the dev copy of the game started by tools/devgame.ps1.
+
+The dev game (tools/devgame/src) answers only on this computer (127.0.0.1, port DOOMDELVER_DEV_PORT,
+default 47812) and runs in a folder of its own, so nothing here touches the player's saves or mods.
+This script speaks MCP over stdin/stdout and needs nothing beyond Python's own library.
+"""
+import base64
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PORT = int(os.environ.get("DOOMDELVER_DEV_PORT", "47812"))
+BASE = "http://127.0.0.1:%d" % PORT
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+PLACE = {
+    "x": {"type": "number", "description": "Where to stand, across, in tiles"},
+    "y": {"type": "number", "description": "Where to stand, along, in tiles"},
+    "z": {"type": "number", "description": "The player's height (if left out, kept as high above the floor as now)"},
+    "lx": {"type": "number", "description": "Look at this point: across"},
+    "ly": {"type": "number", "description": "Look at this point: along"},
+    "lh": {"type": "number", "description": "Look at this point: height (eye height if left out)"},
+    "rot": {"type": "number", "description": "Turn, as the game keeps it (radians); instead of lx/ly"},
+    "yrot": {"type": "number", "description": "Tilt up/down, as the game keeps it (radians)"},
+}
+PICTURE = {
+    "scale": {"type": "number", "description": "Picture size as a part of the window, 0.1 to 1 (default 0.5)"},
+    "frames": {"type": "integer", "description": "Frames to wait before the picture (default 4 if moved, else 2)"},
+    "hud": {"type": "boolean", "description": "Show the game's HUD (default: as it is)"},
+}
+
+
+def obj(props=None, required=None):
+    schema = {"type": "object", "properties": props or {}}
+    if required:
+        schema["required"] = required
+    return schema
+
+
+TOOLS = [
+    {"name": "start", "description": "Build and start the dev game (tools/devgame.ps1) and wait until it answers. "
+                                     "Its own folder, saves and mods list; this checkout's mod/DoomDelver.",
+     "inputSchema": obj({"with_my_maps": {"type": "boolean", "description": "Also the player's imported My Maps"},
+                         "my_maps_dir": {"type": "string", "description": "A My Maps folder of your own instead"},
+                         "with_hd": {"type": "boolean", "description": "Also Delver HD (shaders and its code)"}})},
+    {"name": "stop", "description": "Close the dev game.", "inputSchema": obj()},
+    {"name": "status", "description": "Screen, level, player place/turn/hp, frame rate.", "inputSchema": obj()},
+    {"name": "new_game", "description": "From the title screen: a new game in a dev save slot (deleted first). "
+                                        "Doom Delver starts it in the map selector.",
+     "inputSchema": obj({"slot": {"type": "integer", "description": "0, 1 or 2 (default 2)"}})},
+    {"name": "maps", "description": "The warps in this level (in the map selector, one per map).", "inputSchema": obj()},
+    {"name": "warp", "description": "Go to a map: through the warp in this level that leads there, or else straight "
+                                    "to the level file of that name (e.g. mymaps-04-medium).",
+     "inputSchema": obj({"level": {"type": "string", "description": "Part of a level file or name from maps, or a level file"}}, ["level"])},
+    {"name": "screenshot", "description": "A picture of the game, optionally after moving the view first.",
+     "inputSchema": obj({**PLACE, **PICTURE})},
+    {"name": "look", "description": "Move the player/view and hold it a few frames (no picture). Returns status.",
+     "inputSchema": obj(PLACE)},
+    {"name": "walk", "description": "Pictures at evenly spaced steps from one place to another, looking at a fixed point.",
+     "inputSchema": obj({"x0": {"type": "number"}, "y0": {"type": "number"}, "x1": {"type": "number"}, "y1": {"type": "number"},
+                         "steps": {"type": "integer", "description": "How many pictures (default 4)"},
+                         "lx": PLACE["lx"], "ly": PLACE["ly"], "lh": PLACE["lh"], **PICTURE}, ["x0", "y0", "x1", "y1", "lx", "ly"])},
+    {"name": "tiles", "description": "The level round a place: '#' solid, '~' water, '^' lava, '.' open, '@' you; floor and ceiling heights.",
+     "inputSchema": obj({"x": {"type": "integer"}, "y": {"type": "integer"}, "r": {"type": "integer", "description": "Radius (default 10)"}})},
+    {"name": "entities", "description": "Things near the player: class, id, name, place, hp and on-death trigger of monsters, how drawn.",
+     "inputSchema": obj({"radius": {"type": "number", "description": "Tiles (default 6)"},
+                         "class": {"type": "string", "description": "Only classes whose name contains this (Monster, Door, Mover...)"}})},
+    {"name": "god", "description": "God mode on or off (and full health).",
+     "inputSchema": obj({"on": {"type": "boolean"}})},
+    {"name": "kill", "description": "Kill monsters as the game does (their on-death triggers fire). The experience can "
+                                    "bring up the level-up screen, which pauses the game: use resume after.",
+     "inputSchema": obj({"name": {"type": "string", "description": "Part of a monster's name, or 'all'"},
+                         "radius": {"type": "number", "description": "Only this near the player"}}, ["name"])},
+    {"name": "trigger", "description": "Fire the entities with this id, as a trigger would.",
+     "inputSchema": obj({"id": {"type": "string"}, "value": {"type": "string"}}, ["id"])},
+    {"name": "use", "description": "Press use at what the player faces (after placing them, if asked).",
+     "inputSchema": obj(PLACE)},
+    {"name": "wait", "description": "Let the game run some frames, then return status.",
+     "inputSchema": obj({"frames": {"type": "integer", "description": "Default 60 (a second)"}})},
+    {"name": "resume", "description": "Close the menu or message over the game.", "inputSchema": obj()},
+    {"name": "log", "description": "The game's recent messages.",
+     "inputSchema": obj({"lines": {"type": "integer", "description": "How many (default 40)"},
+                         "contains": {"type": "string", "description": "Only lines containing this"}})},
+]
+
+
+def ask(path, params=None, timeout=70):
+    query = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v is not None})
+    url = BASE + path + ("?" + query if query else "")
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as answer:
+            return answer.headers.get("Content-Type", ""), answer.read()
+    except urllib.error.HTTPError as problem:
+        raise RuntimeError(problem.read().decode("utf-8", "replace"))
+    except (urllib.error.URLError, ConnectionError, TimeoutError) as problem:
+        raise RuntimeError("The dev game is not reachable (%s). Start it with the start tool "
+                           "(or .\\tools\\devgame.ps1)." % problem)
+
+
+def asked(path, params=None):
+    return json.loads(ask(path, params)[1])
+
+
+def text(value):
+    return {"type": "text", "text": value if isinstance(value, str) else json.dumps(value, indent=1)}
+
+
+def image(png):
+    return {"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"}
+
+
+def picked(args, keys):
+    out = {k: args[k] for k in keys if args.get(k) is not None}
+    if isinstance(out.get("hud"), bool):
+        out["hud"] = "1" if out["hud"] else "0"
+    return out
+
+
+def shot(params):
+    kind, body = ask("/shot", params)
+    if not kind.startswith("image/"):
+        raise RuntimeError(body.decode("utf-8", "replace"))
+    return body
+
+
+def start(args):
+    command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(REPO, "tools", "devgame.ps1"),
+               "-Port", str(PORT)]
+    if args.get("my_maps_dir"):
+        command += ["-MyMapsDir", args["my_maps_dir"]]
+    elif args.get("with_my_maps"):
+        command.append("-WithMyMaps")
+    if args.get("with_hd"):
+        command.append("-WithHD")
+    done = subprocess.run(command, capture_output=True, text=True, timeout=240)
+    out = (done.stdout + done.stderr).strip()
+    if done.returncode != 0:
+        raise RuntimeError(out)
+    return out
+
+
+def call(name, args):
+    if name == "start":
+        return [text(start(args))]
+    if name == "stop":
+        return [text(asked("/quit"))]
+    if name in ("status", "maps", "resume"):
+        return [text(asked("/" + name))]
+    if name == "new_game":
+        return [text(asked("/newgame", picked(args, ["slot"])))]
+    if name == "warp":
+        return [text(asked("/warp", {"level": args["level"]}))]
+    if name == "screenshot":
+        return [image(shot(picked(args, list(PLACE) + list(PICTURE))))]
+    if name == "look":
+        return [text(asked("/look", picked(args, list(PLACE))))]
+    if name == "walk":
+        steps = max(2, int(args.get("steps", 4)))
+        out = []
+        for i in range(steps):
+            t = i / (steps - 1)
+            p = picked(args, ["lx", "ly", "lh"] + list(PICTURE))
+            p["x"] = args["x0"] + (args["x1"] - args["x0"]) * t
+            p["y"] = args["y0"] + (args["y1"] - args["y0"]) * t
+            out.append(text("step %d: x=%.2f y=%.2f" % (i + 1, p["x"], p["y"])))
+            out.append(image(shot(p)))
+        return out
+    if name == "tiles":
+        return [text(asked("/tiles", picked(args, ["x", "y", "r"])))]
+    if name == "entities":
+        return [text(asked("/entities", picked(args, ["radius", "class"])))]
+    if name == "god":
+        return [text(asked("/god", {"on": "0" if args.get("on") is False else "1"}))]
+    if name == "kill":
+        return [text(asked("/kill", picked(args, ["name", "radius"])))]
+    if name == "trigger":
+        return [text(asked("/trigger", picked(args, ["id", "value"])))]
+    if name == "use":
+        return [text(asked("/use", picked(args, list(PLACE))))]
+    if name == "wait":
+        return [text(asked("/wait", picked(args, ["frames"])))]
+    if name == "log":
+        lines = ask("/log")[1].decode("utf-8", "replace").splitlines()
+        if args.get("contains"):
+            lines = [l for l in lines if args["contains"] in l]
+        return [text("\n".join(lines[-int(args.get("lines", 40)):]))]
+    raise RuntimeError("Unknown tool " + name)
+
+
+def reply(id_, result=None, error=None):
+    message = {"jsonrpc": "2.0", "id": id_}
+    if error is not None:
+        message["error"] = error
+    else:
+        message["result"] = result
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        method, id_ = message.get("method"), message.get("id")
+        if id_ is None:
+            continue   # a notification
+        if method == "initialize":
+            version = message.get("params", {}).get("protocolVersion", "2024-11-05")
+            reply(id_, {"protocolVersion": version, "capabilities": {"tools": {}},
+                        "serverInfo": {"name": "doomdelver-dev", "version": "1.0"}})
+        elif method == "tools/list":
+            reply(id_, {"tools": TOOLS})
+        elif method == "tools/call":
+            params = message.get("params", {})
+            try:
+                reply(id_, {"content": call(params.get("name"), params.get("arguments") or {})})
+            except Exception as problem:
+                reply(id_, {"content": [text(str(problem))], "isError": True})
+        elif method == "ping":
+            reply(id_, {})
+        else:
+            reply(id_, error={"code": -32601, "message": "Unknown method " + str(method)})
+
+
+if __name__ == "__main__":
+    main()

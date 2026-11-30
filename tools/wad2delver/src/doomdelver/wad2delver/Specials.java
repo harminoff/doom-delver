@@ -207,31 +207,82 @@ final class Specials {
             }
         }
 
-        // What Doom does when the last boss of a map slot dies: lower the floors tagged 666, or end the
-        // level. The rule goes by the map's name, as in Doom's own code. The mod's baron, cyberdemon and
-        // spider mastermind fire a trigger as they die (data/monsters.dat); a mancubus is another mod's
-        // monster and can't, so MAP07's floor is lowered from the start.
+        // What Doom does when the last of a map's bosses dies (its A_BossDeath). The rule goes by the map's
+        // name, as in Doom's own code. The monsters fire a trigger as they die (data/monsters.dat; the
+        // mancubus is the Enemy Pack's, so a copy of it that does is made where the converter can).
         String name = map.name == null ? "" : map.name.toUpperCase(java.util.Locale.ROOT);
-        boolean lower666 = false;
         switch (name) {
-            case "E1M8": bossType = 3003; lower666 = true; break;
-            case "E4M8": bossType = 7; lower666 = true; break;
-            case "E2M8": bossType = 16; bossExit = true; break;
-            case "E3M8": bossType = 7; bossExit = true; break;
-            case "MAP07": lower666 = true; break;
+            case "E1M8": bossFloor(3003, "baron of hell", "doom-boss-baron", Kind.LOWER_TO_LOWEST, 666, BOSS); break;
+            case "E4M8": bossFloor(7, "spider mastermind", "doom-boss-spider", Kind.LOWER_TO_LOWEST, 666, BOSS); break;
+            case "E2M8": bossActions.add(new BossAction(16, "cyberdemon", "doom-boss-cyberdemon", null, true, 0)); break;
+            case "E3M8": bossActions.add(new BossAction(7, "spider mastermind", "doom-boss-spider", null, true, 0)); break;
+            case "E4M6":
+                if (!sectorsWithTag(666).isEmpty()) bossActions.add(new BossAction(16, "cyberdemon", "doom-boss-cyberdemon", null, false, 666));
+                break;
+            case "MAP07":
+                bossFloor(67, "mancubus", "doom-boss-mancubus", Kind.LOWER_TO_LOWEST, 666, BOSS);
+                bossFloor(68, "arachnotron", "doom-boss-arachnotron", Kind.RAISE_BY_TEXTURE, 667, BOSS_667);
+                break;
             default: break;
         }
-        boolean tagged = false;
-        for (DoomMap.Sector sec : map.sectors) tagged |= sec.tag == 666;
-        if (lower666 && tagged) floorChanges.add(new FloorChange(Kind.LOWER_TO_LOWEST, 666, BOSS, 0, "when the last boss dies"));
-        else if (!bossExit) bossType = 0;
     }
 
-    /** The "special" of the floor move a boss's death sets off (see the constructor). */
-    static final int BOSS = 90666;
-    /** The Doom thing type whose last death acts in this map, or 0; and whether that ends the level. */
-    int bossType;
-    boolean bossExit;
+    private void bossFloor(int type, String doomName, String trigger, Kind kind, int tag, int special) {
+        if (sectorsWithTag(tag).isEmpty()) return;
+        FloorChange fc = new FloorChange(kind, tag, special, 0, "when the last " + doomName + " dies");
+        floorChanges.add(fc);
+        bossActions.add(new BossAction(type, doomName, trigger, fc, false, 0));
+    }
+
+    /** The "specials" of the floor moves a boss's death sets off (see the constructor): tags 666 and 667. */
+    static final int BOSS = 90666, BOSS_667 = 90667;
+
+    static boolean isBoss(int special) {
+        return special == BOSS || special == BOSS_667;
+    }
+
+    /** What happens in a map when the last monster of one Doom type dies there. */
+    static final class BossAction {
+        final int type;
+        final String doomName;
+        /** The id the monster's death fires (its triggersOnDeath in monsters.dat). */
+        final String trigger;
+        /** The floor move it sets off, or null. */
+        final FloorChange floor;
+        /** It ends the level. */
+        final boolean exit;
+        /** The tag of the doors it opens (fast, for good), or 0. */
+        final int doorTag;
+
+        BossAction(int type, String doomName, String trigger, FloorChange floor, boolean exit, int doorTag) {
+            this.type = type;
+            this.doomName = doomName;
+            this.trigger = trigger;
+            this.floor = floor;
+            this.exit = exit;
+            this.doorTag = doorTag;
+        }
+
+        String does() {
+            return floor != null ? "the floors tagged " + floor.tag + (floor.kind == Kind.RAISE_BY_TEXTURE ? " rise" : " lower")
+                    : exit ? "the level ends" : "the doors tagged " + doorTag + " open";
+        }
+    }
+
+    /** What the deaths of this map's bosses do, in Doom's order. */
+    final List<BossAction> bossActions = new ArrayList<>();
+
+    /** The Doom thing types whose deaths act in this map. */
+    Set<Integer> bossTypes() {
+        Set<Integer> out = new HashSet<>();
+        for (BossAction a : bossActions) out.add(a.type);
+        return out;
+    }
+
+    /** The tag of sectors that are doors only because a boss's death opens them (E4M6), or 0. */
+    static int bossDoorTag(DoomMap map) {
+        return map.name != null && map.name.equalsIgnoreCase("E4M6") ? 666 : 0;
+    }
 
     /** Per sector: the floor a lift lowers to, or Integer.MAX_VALUE for sectors that aren't lifts. */
     int[] liftLowFloors(int[] floor) {

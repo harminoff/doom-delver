@@ -269,6 +269,8 @@ public final class MyMaps {
         options.heights = pictures;
         options.art = art;
         options.thinMeshes = useThinWalls && art != null;
+        // The data files carry numbered copies of these bosses (see BossCopies).
+        options.bossCopies = BossCopies.available(dir);
         options.sprites = useSprites && pictures.usable() ? pictures : null;
         if (options.sprites != null) {
             for (String lump : Sounds.SPRITES.values()) pictures.sprite(lump);
@@ -716,9 +718,20 @@ public final class MyMaps {
         Map<String, Textures.Tex> runs = Art.runs(dir);
         boolean monsterRuns = false;
         for (String monster : Sounds.FRAMES.keySet()) monsterRuns |= runs.containsKey(Sounds.owner(monster));
+        StringBuilder themes = new StringBuilder();
+        com.badlogic.gdx.utils.JsonValue own = BossCopies.modMonsters();
         if ((!library.isEmpty() || monsterRuns) && mod != null) {
-            write("data/monsters.dat", Sounds.monstersJson(mod, library, useMonsterSprites ? runs : null));
+            String sfx = Sounds.monsterTheme(mod, library, useMonsterSprites ? runs : null);
+            themes.append(com.badlogic.gdx.utils.JsonWriter.OutputType.json.quoteName(Sounds.THEME)).append(": ").append(sfx);
+            own = new com.badlogic.gdx.utils.JsonReader().parse(sfx);
         }
+        // Numbered copies of the bosses, whose deaths Doom's boss maps wait for (see BossCopies).
+        String bosses = BossCopies.theme(dir, own);
+        if (bosses != null) {
+            if (themes.length() > 0) themes.append(",\n");
+            themes.append(com.badlogic.gdx.utils.JsonWriter.OutputType.json.quoteName(Things.BOSS_THEME)).append(": ").append(bosses);
+        }
+        if (themes.length() > 0) write("data/monsters.dat", "{\n\"monsters\": {\n" + themes + "\n}\n}\n");
         String spriteSets = Art.spriteSetsJson(dir);
         if (spriteSets != null) write("data/spritesheets.dat", spriteSets);
         write("data/entities.dat", frames.append("\n  }\n}\n").toString());
