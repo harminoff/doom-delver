@@ -95,6 +95,7 @@ final class ThinWalls {
             }
         }
         int done = 0;
+        Set<Integer> changed = new HashSet<>();
         for (Plan p : plans) {
             boolean whole = true;
             for (int f : p.frames) whole &= !failed.contains(f);
@@ -103,9 +104,94 @@ final class ThinWalls {
                 continue;
             }
             p.change.run();
+            changed.add(p.tile);
             done++;
         }
+        // The ends of those walls: an open tile beside one, holding a sliver of Doom's wall (the post where a window
+        // meets the corner of a building, E1M2's south hall), gets that sliver as boxes, or the wall stops short
+        // of the corner and the sky shows through the gap.
+        for (int i : new java.util.ArrayList<>(changed)) {
+            int x = i % w, y = i / w;
+            for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int nx = x + d[0], ny = y + d[1];
+                if (nx < 1 || ny < 1 || nx >= w - 1 || ny >= h - 1) continue;
+                int j = nx + ny * w;
+                Tile t = tiles[j];
+                if (t == null || t.blockMotion || reserved[j] || changed.contains(j) || t.tileSpaceType != Tile.TileSpaceType.EMPTY) continue;
+                if (t.slopeNE != 0 || t.slopeNW != 0 || t.slopeSE != 0 || t.slopeSW != 0) continue;
+                if (sliver(map, g, tiles, tileSector, level, art, nx, ny)) {
+                    changed.add(j);
+                    done++;
+                }
+            }
+        }
         return done;
+    }
+
+    /**
+     * Boxes for the bits of Doom's wall in an open tile, when there are a few and they make no more than two
+     * rectangles along x and y: from the tile's floor to its ceiling. The tile stays as it is.
+     */
+    private static boolean sliver(DoomMap map, Converter.Grid g, Tile[] tiles, int[] tileSector, Level level, Art art, int tx, int ty) {
+        boolean[][] solid = new boolean[K][K];
+        int count = 0;
+        for (int sx = 0; sx < K; sx++) {
+            for (int sy = 0; sy < K; sy++) {
+                double px = g.minX + (tx - 1 + (sx + 0.5) / K) * g.u + 0.013, py = g.maxY - (ty - 1 + (sy + 0.5) / K) * g.u - 0.017;
+                if (Converter.sectorAtPoint(map, px, py) < 0) {
+                    solid[sx][sy] = true;
+                    count++;
+                }
+            }
+        }
+        if (count < K * K / 16 || count > K * K / 2) return false;
+        List<double[]> rects = new ArrayList<>();
+        boolean[][] used = new boolean[K][K];
+        for (int y = 0; y < K; y++) {
+            for (int x = 0; x < K; x++) {
+                if (!solid[x][y] || used[x][y]) continue;
+                int x1 = x;
+                while (x1 + 1 < K && solid[x1 + 1][y] && !used[x1 + 1][y]) x1++;
+                int y1 = y;
+                grow:
+                while (y1 + 1 < K) {
+                    for (int k = x; k <= x1; k++) if (!solid[k][y1 + 1] || used[k][y1 + 1]) break grow;
+                    y1++;
+                }
+                for (int a = x; a <= x1; a++) for (int b = y; b <= y1; b++) used[a][b] = true;
+                rects.add(new double[] {x / (double) K, (x1 + 1) / (double) K, y / (double) K, (y1 + 1) / (double) K});
+                if (rects.size() > 2) return false;
+            }
+        }
+        Tile t = tiles[tx + ty * g.w];
+        float low = t.floorHeight, height = Math.min(t.ceilHeight - t.floorHeight, 6f);
+        List<Entity> models = new ArrayList<>();
+        for (double[] b : rects) {
+            double cx = g.minX + (tx - 1 + (b[0] + b[1]) / 2) * g.u, cy = g.maxY - (ty - 1 + (b[2] + b[3]) / 2) * g.u;
+            double hx = (b[1] - b[0]) / 2 * g.u, hy = (b[3] - b[2]) / 2 * g.u;
+            String alongX = first(texture(map, cx, cy + hy, 0, 6), texture(map, cx, cy - hy, 0, 6));
+            String alongY = first(texture(map, cx + hx, cy, 0, 6), texture(map, cx - hx, cy, 0, 6));
+            String any = texture(map, cx, cy, 0, 64);
+            if (alongX == null) alongX = alongY != null ? alongY : any;
+            if (alongY == null) alongY = alongX;
+            if (alongX == null) return false;
+            String[] files = art.pillar(alongX, alongY, (int) Math.round((b[1] - b[0]) * Art.SIZE), (int) Math.round((b[3] - b[2]) * Art.SIZE), height, 0);
+            if (files == null) return false;
+            Model m = new Model();
+            m.meshFile = files[0];
+            m.textureFile = files[1];
+            m.artType = Entity.ArtType.entity;
+            m.isSolid = true;
+            m.isDynamic = false;
+            m.collision.set((float) ((b[1] - b[0]) / 2), (float) ((b[3] - b[2]) / 2), height);
+            m.x = (float) (tx + (b[0] + b[1]) / 2);
+            m.y = (float) (ty + (b[2] + b[3]) / 2);
+            m.z = low + 0.5f;
+            models.add(m);
+        }
+        for (Entity m : models) level.entities.add(m);
+        if (trace != null) trace.append(String.format(java.util.Locale.ROOT, "tile %d,%d sliver: %d box(es)%n", tx, ty, models.size()));
+        return true;
     }
 
     /** The change for one tile, or null if its wall can't be drawn as boxes. */
