@@ -819,9 +819,40 @@ final class Fixtures {
                 reserved[p[0] + p[1] * w] = true;
                 r.doorPanels++;
             }
+            for (int[] p : panels) r.doorFrontTiles += clearDoorFront(ras, w, h, acrossX, p, s, reserved);
             r.doors++;
         }
         return sets;
+    }
+
+    /**
+     * A Doom door deeper than a tile also covers the tiles in front of its panels. Those would keep the door's
+     * low ceiling (and its floor), so a closed door looks like a slab jutting out of the wall with a step
+     * under it, where Doom's closed door is flush with the wall. Each such tile next to a panel, along the
+     * passage, takes the heights and sector of the tile beyond it instead. Returns how many tiles changed.
+     */
+    private static int clearDoorFront(Converter.Raster ras, int w, int h, boolean acrossX, int[] p, int s, boolean[] reserved) {
+        int changed = 0;
+        for (int dir = -1; dir <= 1; dir += 2) {
+            int nx = p[0] + (acrossX ? 0 : dir), ny = p[1] + (acrossX ? dir : 0);
+            int bx = p[0] + (acrossX ? 0 : 2 * dir), by = p[1] + (acrossX ? 2 * dir : 0);
+            if (bx < 0 || by < 0 || bx >= w || by >= h) continue;
+            int n = nx + ny * w, b = bx + by * w;
+            Tile front = ras.tiles[n], beyond = ras.tiles[b];
+            if (front == null || beyond == null || reserved[n] || ras.tileSector[n] != s) continue;
+            if (ras.tileSector[b] < 0 || ras.tileSector[b] == s || beyond.blockMotion || !flat(front) || !flat(beyond)) continue;
+            front.floorHeight = beyond.floorHeight;
+            front.ceilHeight = beyond.ceilHeight;
+            ras.sectorTiles[s]--;
+            ras.sectorTiles[ras.tileSector[b]]++;
+            ras.tileSector[n] = ras.tileSector[b];
+            changed++;
+        }
+        return changed;
+    }
+
+    private static boolean flat(Tile t) {
+        return t.tileSpaceType == Tile.TileSpaceType.EMPTY && t.slopeNE == 0 && t.slopeNW == 0 && t.slopeSE == 0 && t.slopeSW == 0;
     }
 
     /**

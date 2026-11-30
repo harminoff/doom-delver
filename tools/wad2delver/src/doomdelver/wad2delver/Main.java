@@ -166,8 +166,8 @@ public final class Main {
                 r.slopedTiles, r.doorSectorsOpened, r.lights, r.animatedLights, r.sourceLights);
         System.out.printf("  mechanisms: %d teleporter(s) on %d tile(s), %d lift(s) on %d tile(s), %d exit(s)%n",
                 r.teleporters, r.teleportTiles, r.lifts, r.liftTiles, r.exits);
-        System.out.printf("  fixtures: %d door(s) as %d sliding panel(s), %d of them secret (a wall that opens), %d diagonal (a wall that opens), %d door(s) left open %s, %d column(s), %d column(s) in the way%n",
-                r.doors, r.doorPanels, r.secretDoors, r.diagonalDoors, r.doorsLeftOpen, java.util.Arrays.toString(r.doorsWhy), r.columns, r.columnsInTheWay);
+        System.out.printf("  fixtures: %d door(s) as %d sliding panel(s) (%d tile(s) in front of one given the room's heights), %d of them secret (a wall that opens), %d diagonal (a wall that opens), %d door(s) left open %s, %d column(s), %d column(s) in the way%n",
+                r.doors, r.doorPanels, r.doorFrontTiles, r.secretDoors, r.diagonalDoors, r.doorsLeftOpen, java.util.Arrays.toString(r.doorsWhy), r.columns, r.columnsInTheWay);
         System.out.printf("  locks: %d key door(s) with %d key(s) placed, %d left unlocked (no reachable key); %d switch or walk-over door(s) with %d trigger(s), %d left openable by hand; %d door(s) shut again%n",
                 r.lockedDoors, r.keysPlaced, r.doorsUnlockedNoKey, r.remoteDoors, r.doorTriggers, r.remoteDoorsByHand, r.closingDoors);
         System.out.printf("  sectors: %d secret(s) on %d tile(s), %d tile(s) that end the level; %d thing(s) hung from the ceiling, %d left out (sky or low ceiling)%n",

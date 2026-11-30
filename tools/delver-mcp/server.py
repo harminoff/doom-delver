@@ -64,7 +64,7 @@ TOOLS = [
      "inputSchema": obj({"x0": {"type": "number"}, "y0": {"type": "number"}, "x1": {"type": "number"}, "y1": {"type": "number"},
                          "steps": {"type": "integer", "description": "How many pictures (default 4)"},
                          "lx": PLACE["lx"], "ly": PLACE["ly"], "lh": PLACE["lh"], **PICTURE}, ["x0", "y0", "x1", "y1", "lx", "ly"])},
-    {"name": "tiles", "description": "The level round a place: '#' solid, '~' water, '^' lava, '.' open, '@' you; floor and ceiling heights.",
+    {"name": "tiles", "description": "The level round a place: '#' solid, '~' water, '^' lava, '.' open, '@' you; floor and ceiling heights, and for a tile that isn't a plain box its shape and floor corner offsets (NE NW SE SW).",
      "inputSchema": obj({"x": {"type": "integer"}, "y": {"type": "integer"}, "r": {"type": "integer", "description": "Radius (default 10)"}})},
     {"name": "entities", "description": "Things near the player: class, id, name, place, hp and on-death trigger of monsters, how drawn.",
      "inputSchema": obj({"radius": {"type": "number", "description": "Tiles (default 6)"},

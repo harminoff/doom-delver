@@ -464,12 +464,19 @@ final class DevServer {
                 if (c != '#' && player != null && (int) player.x == x && (int) player.y == y) c = '@';
                 rows.append(c);
                 if (x > cx - r) heights.append(',');
-                heights.append(c == '#' ? "null" : "[" + num(t.floorHeight) + "," + num(t.ceilHeight) + "]");
+                heights.append(c == '#' ? "null" : "[" + num(t.floorHeight) + "," + num(t.ceilHeight) + shape(t) + "]");
             }
             rows.append('"');
             heights.append(']');
         }
         return "{\"x0\":" + (cx - r) + ",\"y0\":" + (cy - r) + ",\"rows\":[" + rows + "],\"heights\":[" + heights + "]}";
+    }
+
+    /** A tile that isn't a plain box: its shape and the floor's corner offsets (NE, NW, SE, SW), as a third item. */
+    private static String shape(Tile t) {
+        boolean sloped = t.slopeNE != 0 || t.slopeNW != 0 || t.slopeSE != 0 || t.slopeSW != 0;
+        if (t.tileSpaceType == Tile.TileSpaceType.EMPTY && !sloped) return "";
+        return ",\"" + t.tileSpaceType + (sloped ? " " + num(t.slopeNE) + " " + num(t.slopeNW) + " " + num(t.slopeSE) + " " + num(t.slopeSW) : "") + "\"";
     }
 
     private static String entities(float radius, String only) {

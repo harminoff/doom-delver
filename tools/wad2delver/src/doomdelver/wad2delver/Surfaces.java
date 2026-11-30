@@ -325,9 +325,31 @@ final class Surfaces {
         return g.maxY - (ty - 1) * g.u;
     }
 
-    /** Ray from this tile's centre two tiles towards its neighbour at offset d. */
+    /** Per tile: 0 not yet known, 1 its centre is in its own sector, 2 it isn't. */
+    private byte[] centreInSector;
+
+    /**
+     * Ray from this tile's centre two tiles towards its neighbour at offset d. A tile whose centre lies in
+     * another sector than its own (a deep door's sector reaching into the room's tile in front of it) starts
+     * its ray further back, inside its own sector where it can, so the ray finds that sector's wall and not
+     * one beyond the other sector.
+     */
     private String cast(int x, int y, int[] d, int kind) {
         double x0 = cx(x + 0.5), y0 = cy(y + 0.5);
+        int i = x + y * g.w, own = tileSector[i];
+        if (own >= 0) {
+            if (centreInSector == null) centreInSector = new byte[tiles.length];
+            if (centreInSector[i] == 0) centreInSector[i] = (byte) (Converter.sectorAtPoint(map, x0, y0) == own ? 1 : 2);
+            if (centreInSector[i] == 2) {
+                for (int k = 1; k <= 3; k++) {
+                    double bx = cx(x + 0.5 - 0.15 * k * d[0]), by = cy(y + 0.5 - 0.15 * k * d[1]);
+                    if (Converter.sectorAtPoint(map, bx, by) != own) continue;
+                    x0 = bx;
+                    y0 = by;
+                    break;
+                }
+            }
+        }
         double x1 = cx(x + 0.5 + 2 * d[0]), y1 = cy(y + 0.5 + 2 * d[1]);
         return trace(x0, y0, x1, y1, kind, new int[] {x, y, x + d[0], y + d[1], x + 2 * d[0], y + 2 * d[1]});
     }

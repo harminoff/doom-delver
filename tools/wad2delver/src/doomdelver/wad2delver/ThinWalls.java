@@ -89,6 +89,7 @@ final class ThinWalls {
                     if (!any && t == null) continue; // solid rock
                     plan = plan(map, g, tiles, tileSector, floor, ceil, level, art, frame, s, tx, ty, t, own);
                 }
+                if (!fits && t != null && trace != null) trace.append(String.format(java.util.Locale.ROOT, "tile %d,%d left: %s%n", tx, ty, reserved[i] ? "reserved" : "not a plain open tile"));
                 if (plan != null) plans.add(plan);
                 else if (t != null) failed.add(own);
             }
@@ -97,7 +98,10 @@ final class ThinWalls {
         for (Plan p : plans) {
             boolean whole = true;
             for (int f : p.frames) whole &= !failed.contains(f);
-            if (!whole) continue;
+            if (!whole) {
+                if (trace != null) trace.append(String.format(java.util.Locale.ROOT, "tile %d,%d left: its window has a tile that can't be done%n", p.tile % w, p.tile / w));
+                continue;
+            }
             p.change.run();
             done++;
         }
@@ -118,7 +122,7 @@ final class ThinWalls {
                 else if (sec != own && !frame[sec]) count.merge(sec, 1, Integer::sum);
             }
         }
-        if (solidCells > MAX_SOLID * K * K) return null;
+        if (solidCells > MAX_SOLID * K * K) return rejected(tx, ty, "mostly solid");
         int room = -1;
         for (java.util.Map.Entry<Integer, Integer> e : count.entrySet()) {
             if (e.getValue() < K) continue; // a sliver
@@ -126,9 +130,9 @@ final class ThinWalls {
             boolean roomSky = room >= 0 && Textures.isSky(map.sectors[room].ceilingFlat);
             if (room < 0 || (roomSky && !sky) || (roomSky == sky && e.getValue() > count.get(room))) room = e.getKey();
         }
-        if (room < 0) return null;
+        if (room < 0) return rejected(tx, ty, "no room");
         float roomFloor = (float) (floor[room] / g.v + Converter.BASE_HEIGHT), roomCeil = (float) (ceil[room] / g.v + Converter.BASE_HEIGHT);
-        if (roomCeil - roomFloor < 0.5f) return null;
+        if (roomCeil - roomFloor < 0.5f) return rejected(tx, ty, "room too low");
 
         // What each sample is to the room: wall, a part of the room (nothing to draw), or a sector whose floor
         // is higher or ceiling lower than the room's, which gets a sill and a lintel.
@@ -148,13 +152,13 @@ final class ThinWalls {
                     cls[x][y] = sec;
                     // A frame the player walks through (a beam over a doorway) must stay walkable: no box may stand in it.
                     boolean walkable = floor[sec] - floor[room] <= Converter.DOOM_STEP && ceil[sec] - floor[sec] >= 56;
-                    if (walkable && t != null) return null;
+                    if (walkable && t != null) return rejected(tx, ty, "walkable frame sector " + sec);
                     if (frame[sec]) plan.frames.add(sec);
                 }
                 something |= cls[x][y] != GAP;
             }
         }
-        if (!something || (t == null && !solidSeen)) return null;
+        if (!something || (t == null && !solidSeen)) return rejected(tx, ty, "nothing to draw");
 
         // Boxes: each kind of sample cut into rectangles, widest first along x, then as far down as it goes.
         List<Box> boxes = new ArrayList<>();
@@ -172,7 +176,7 @@ final class ThinWalls {
                     y1++;
                 }
                 for (int a = x; a <= x1; a++) for (int b = y; b <= y1; b++) used[a][b] = true;
-                if (++rects > MAX_BOXES) return null;
+                if (++rects > MAX_BOXES) return rejected(tx, ty, "too many boxes");
                 double bx0 = x / (double) K, bx1 = (x1 + 1) / (double) K, by0 = y / (double) K, by1 = (y1 + 1) / (double) K;
                 if (c == SOLID) {
                     boxes.add(box(bx0, bx1, by0, by1, roomFloor, roomCeil, true, 0));
@@ -208,7 +212,7 @@ final class ThinWalls {
                     b.x0, b.x1, b.y0, b.y1, alongX, alongY));
             float height = Math.min(b.high - b.low, 6f);
             String[] files = art.pillar(alongX, alongY, (int) Math.round((b.x1 - b.x0) * Art.SIZE), (int) Math.round((b.y1 - b.y0) * Art.SIZE), height, 0);
-            if (files == null) return null;
+            if (files == null) return rejected(tx, ty, "no picture");
             Model m = new Model();
             m.meshFile = files[0];
             m.textureFile = files[1];
@@ -234,6 +238,11 @@ final class ThinWalls {
             for (Entity m : models) level.entities.add(m);
         };
         return plan;
+    }
+
+    private static Plan rejected(int tx, int ty, String why) {
+        if (trace != null) trace.append(String.format(java.util.Locale.ROOT, "tile %d,%d left: %s%n", tx, ty, why));
+        return null;
     }
 
     private static String first(String a, String b) {

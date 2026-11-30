@@ -138,6 +138,8 @@ public final class Converter {
         public int doorClosers;
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
         public int doors, doorPanels, doorsLeftOpen;
+        /** Tiles of a deep door's sector in front of its panels, given the heights of the room beyond (see Fixtures). */
+        public int doorFrontTiles;
         /** Doors Doom marks secret, built as a piece of wall that opens. */
         public int secretDoors, diagonalDoors;
         /** The Doom thing types whose last death acts in this map, and the ids of the floor moves they set off (by special). */
@@ -920,8 +922,32 @@ public final class Converter {
 
         // Staircases into ramps: each grid corner takes the average floor of the four samples around it,
         // so neighbouring tiles share corner heights and ramps join without seams.
+        // A sample in a window sill (a thin sector set into a wall beside the ramp, a closed door's too) counts only where
+        // nothing else is there: else the corner is lifted towards the sill and the ramp gets a raised point,
+        // a thin wedge across its edge.
         double d = u / (2.0 * n);
         int[][] cornerFloors = new int[(w + 1) * (h + 1)][];
+        // Sills: frames no more than half a tile thick (a step at the top of a stair can be a frame too).
+        boolean[] sill = new boolean[map.sectors.length];
+        {
+            double[][] box = new double[map.sectors.length][];
+            for (DoomMap.Line l : map.lines) {
+                for (int side : new int[] {l.front, l.back}) {
+                    int s = map.sectorOf(side);
+                    if (s < 0) continue;
+                    if (box[s] == null) box[s] = new double[] {Double.MAX_VALUE, -Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE};
+                    for (int vtx : new int[] {l.v1, l.v2}) {
+                        box[s][0] = Math.min(box[s][0], map.vx[vtx]);
+                        box[s][1] = Math.max(box[s][1], map.vx[vtx]);
+                        box[s][2] = Math.min(box[s][2], map.vy[vtx]);
+                        box[s][3] = Math.max(box[s][3], map.vy[vtx]);
+                    }
+                }
+            }
+            for (int s = 0; s < sill.length; s++) {
+                sill[s] = frame[s] && box[s] != null && Math.min(box[s][1] - box[s][0], box[s][3] - box[s][2]) <= u / 2.0;
+            }
+        }
         for (int cy = 0; cy <= h; cy++) {
             double yC = maxY - (cy - 1) * (double) u;
             double[][] cross = new double[2][];
@@ -931,12 +957,14 @@ public final class Converter {
             scanline(map, yS, 1, cross, ids);
             for (int cx = 0; cx <= w; cx++) {
                 double xC = minX + (cx - 1) * (double) u;
-                int[] f = new int[4];
+                int[] f = new int[8]; // four samples, then the same four if they are in a sill
+                Arrays.fill(f, Integer.MIN_VALUE);
                 int k = 0;
                 for (int row = 0; row < 2; row++) {
                     for (double dx : new double[] {-d, d}) {
                         int s = sectorAt(map, xC + dx + 0.0131, 0, cross[row], ids[row], row == 0 ? yN : yS);
-                        f[k++] = (s >= 0 && ceil[s] > floor[s]) ? floor[s] : Integer.MIN_VALUE;
+                        if (s >= 0 && ceil[s] > floor[s]) f[(sill[s] ? 4 : 0) + k] = floor[s];
+                        k++;
                     }
                 }
                 cornerFloors[cx + cy * (w + 1)] = f;
@@ -1150,15 +1178,20 @@ public final class Converter {
         return total > 0 && open <= total * 0.15;
     }
 
+    /** The average of a corner's samples in range: those not in a sill, or failing them, those that are. */
     private static double cornerFloor(int[] samples, int lo, int hi, int fallback) {
-        double sum = 0;
-        int count = 0;
-        for (int f : samples) {
-            if (f == Integer.MIN_VALUE || f < lo || f > hi) continue;
-            sum += f;
-            count++;
+        for (int part = 0; part < samples.length; part += 4) {
+            double sum = 0;
+            int count = 0;
+            for (int i = part; i < part + 4; i++) {
+                int f = samples[i];
+                if (f == Integer.MIN_VALUE || f < lo || f > hi) continue;
+                sum += f;
+                count++;
+            }
+            if (count > 0) return sum / count;
         }
-        return count == 0 ? fallback : sum / count;
+        return fallback;
     }
 
     // ---------------------------------------------------------------- mechanisms
