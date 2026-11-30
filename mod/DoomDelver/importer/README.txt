@@ -21,7 +21,13 @@ Using it
    works too. The window lists the maps, draws the one you click from above, and shows the text
    file that came with it.
 3. Click "Import". Each map is imported at all three Doom skills, and once more as a roguelike.
-4. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
+4. Click "Play Doom Delver". It switches on, in Delver's list of mods, Doom Delver, your My Maps
+   and the two Workshop mods Doom Delver needs (Guns! and the Enemy Pack), and switches off any
+   other copy of Doom Delver. Then it starts Delver through Steam. If Delver is running it asks to
+   close it first: Delver only reads its list of mods as it starts. Untick "With Delver HD" to
+   play without Delver HD's look; ticked, Delver HD stays as it is. The line beside the button
+   says what it will switch, or what is missing.
+5. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
    of where you start. Walk into a picture and pick easy, medium, hard or roguelike to play its map.
 
 Roguelike is the same map filled by Delver instead of Doom: its monsters are Delver's own, picked

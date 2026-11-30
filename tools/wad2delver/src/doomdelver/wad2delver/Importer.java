@@ -84,6 +84,8 @@ public final class Importer {
     private final JLabel slotLabel = new JLabel();
     private final JLabel status = new JLabel(" ");
     private final JLabel running = new JLabel(" ");
+    private final JCheckBox keepHd = new JCheckBox("With Delver HD");
+    private ModSetup modSetup;
     private final JProgressBar progress = new JProgressBar();
     private final JTextArea logText = new JTextArea(3, 60);
     private final List<JButton> busyButtons = new ArrayList<>();
@@ -546,7 +548,21 @@ public final class Importer {
         JPanel next = clear(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         next.add(running);
         next.add(button("Add a shortcut", () -> makeShortcuts(true)));
-        next.add(button("Play Delver", this::play));
+        keepHd.setOpaque(false);
+        keepHd.setForeground(TEXT);
+        keepHd.setFont(font(Font.PLAIN, 12.5f));
+        keepHd.setFocusPainted(false);
+        keepHd.setSelected(prefs.getBoolean("keepHd", true));
+        keepHd.setToolTipText("Play Doom Delver with Delver HD's look switched on too. Off: Delver HD is switched off for Doom Delver.");
+        keepHd.addActionListener(e -> {
+            prefs.putBoolean("keepHd", keepHd.isSelected());
+            checkRunning();
+        });
+        keepHd.setVisible(false);
+        next.add(keepHd);
+        JButton playButton = button("Play Doom Delver", this::play);
+        playButton.setToolTipText("Switches on the mods Doom Delver needs in Delver's list of mods (closing Delver first if it is running), then starts it.");
+        next.add(playButton);
         JPanel bottomBar = clear(new BorderLayout(8, 0));
         bottomBar.add(statusBar, BorderLayout.CENTER);
         bottomBar.add(next, BorderLayout.EAST);
@@ -1069,27 +1085,55 @@ public final class Importer {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
-    /** Says so if Delver is running (Windows only): what is imported shows in a new game, not the one going. */
+    private ModSetup modSetup() {
+        if (modSetup == null) {
+            File home = home();
+            modSetup = new ModSetup(gameDir, home == null ? null : home.getParentFile());
+        }
+        return modSetup;
+    }
+
+    /**
+     * The line beside "Play Doom Delver": whether Delver is running (what is imported shows in a new game, and
+     * its mods can only be switched while it is closed), and what playing would switch on or is missing.
+     */
     private void checkRunning() {
-        if (!windows()) return;
-        new SwingWorker<Boolean, Void>() {
+        new SwingWorker<Object[], Void>() {
             @Override
-            protected Boolean doInBackground() throws Exception {
-                Process p = new ProcessBuilder("tasklist", "/V", "/FO", "CSV", "/NH", "/FI", "WINDOWTITLE eq Delver").redirectErrorStream(true).start();
-                String out = new String(readAll(p.getInputStream()), StandardCharsets.ISO_8859_1);
-                p.waitFor();
-                return out.toLowerCase(Locale.ROOT).contains("javaw.exe");
+            protected Object[] doInBackground() {
+                return new Object[] {!modSetup().running().isEmpty(), modSetup().plan(keepHd.isSelected())};
             }
 
             @Override
             protected void done() {
                 try {
-                    running.setText(get() ? "Delver is running: start a new game there to see changes." : " ");
+                    Object[] got = get();
+                    boolean on = (Boolean) got[0];
+                    ModSetup.Plan p = (ModSetup.Plan) got[1];
+                    keepHd.setVisible(p.hd != null);
+                    List<String> turnOn = new ArrayList<>(), turnOff = new ArrayList<>();
+                    for (ModSetup.Change c : p.changes) (c.on ? turnOn : turnOff).add(c.mod.title);
+                    String line;
+                    if (!p.missing.isEmpty()) line = "Missing: " + String.join(", ", shortNames(p.missing)) + ".";
+                    else if (p.ready()) line = on ? "Delver is running: start a new game there to see changes." : "Mods are ready for Doom Delver.";
+                    else line = (on ? "Delver is running. " : "") + "Play switches on " + (turnOn.isEmpty() ? "nothing" : String.join(", ", turnOn))
+                            + (turnOff.isEmpty() ? "" : "; off " + String.join(", ", turnOff)) + ".";
+                    running.setText(line);
+                    StringBuilder tip = new StringBuilder("<html>");
+                    for (ModSetup.Change c : p.changes) tip.append(esc(c.toString())).append("<br>");
+                    for (String m : p.missing) tip.append("Missing: ").append(esc(m)).append("<br>");
+                    running.setToolTipText(tip.length() > 6 ? tip.append("</html>").toString() : null);
                 } catch (Exception ex) {
                     running.setText(" ");
                 }
             }
         }.execute();
+    }
+
+    private static List<String> shortNames(List<String> missing) {
+        List<String> out = new ArrayList<>();
+        for (String m : missing) out.add(m.contains(" (") ? m.substring(0, m.indexOf(" (")) : m);
+        return out;
     }
 
     private static byte[] readAll(java.io.InputStream in) throws IOException {
@@ -1099,14 +1143,66 @@ public final class Importer {
         return out.toByteArray();
     }
 
-    /** Starts Delver through Steam. */
+    /**
+     * Gets Delver ready for Doom Delver and starts it: closes it first if it is running (after asking), switches
+     * on the mods Doom Delver needs in its list of mods, and starts it through Steam.
+     */
     private void play() {
-        try {
-            java.awt.Desktop.getDesktop().browse(new java.net.URI("steam://rungameid/249630"));
-            say("Starting Delver through Steam...");
-        } catch (Exception ex) {
-            say("Couldn't start Delver from here; start it from Steam.");
-        }
+        boolean withHd = keepHd.isSelected();
+        setBusy(true);
+        new SwingWorker<String, String>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                ModSetup setup = modSetup();
+                List<Long> game = setup.running();
+                if (!game.isEmpty()) {
+                    int[] answer = {JOptionPane.NO_OPTION};
+                    SwingUtilities.invokeAndWait(() -> answer[0] = JOptionPane.showConfirmDialog(frame,
+                            "Delver is running. Close it so its mods can be set up for Doom Delver?\n"
+                                    + "Delver reads its list of mods only as it starts. Progress in the run going on now may be lost.",
+                            "Play Doom Delver", JOptionPane.YES_NO_OPTION));
+                    if (answer[0] != JOptionPane.YES_OPTION) return "Delver was left running; nothing was changed.";
+                    publish("Closing Delver...");
+                    setup.stop(game, false);
+                    for (int i = 0; i < 40 && !setup.running().isEmpty(); i++) Thread.sleep(500);
+                    game = setup.running();
+                    if (!game.isEmpty()) {
+                        SwingUtilities.invokeAndWait(() -> answer[0] = JOptionPane.showConfirmDialog(frame,
+                                "Delver hasn't closed. End it now?", "Play Doom Delver", JOptionPane.YES_NO_OPTION));
+                        if (answer[0] != JOptionPane.YES_OPTION) return "Delver is still running; nothing was changed.";
+                        setup.stop(game, true);
+                        for (int i = 0; i < 20 && !setup.running().isEmpty(); i++) Thread.sleep(500);
+                        if (!setup.running().isEmpty()) return "Delver couldn't be closed; close it, then press Play again.";
+                    }
+                }
+                ModSetup.Plan p = setup.plan(withHd);
+                if (p.doomDelver == null) return "Doom Delver isn't among Delver's mods: subscribe to it on the Steam Workshop.";
+                setup.apply(p);
+                for (ModSetup.Change c : p.changes) publish("Delver's mods: " + c);
+                for (String m : p.missing) publish("Missing: " + m);
+                setup.launch();
+                return (p.changes.isEmpty() ? "Delver's mods were already set up." : "Switched " + p.changes.size() + " mod(s) for Doom Delver.")
+                        + " Starting Delver" + (setup.workshop() != null ? " through Steam" : "") + "... start a New Game there."
+                        + (p.missing.isEmpty() ? "" : " Some mods it needs are missing; see the details.");
+            }
+
+            @Override
+            protected void process(List<String> lines) {
+                for (String l : lines) log(l);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    say(get());
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    say("Couldn't get Delver ready: " + (cause.getMessage() != null ? cause.getMessage() : cause.toString()));
+                }
+                setBusy(false);
+                checkRunning();
+            }
+        }.execute();
     }
 
     /**
