@@ -777,8 +777,22 @@ final class Fixtures {
                 if ((a == s || b == s) && a >= 0 && b >= 0 && a != b && (l.flags & 32) != 0) secret = true;
                 if (b == s && in(MANUAL_PLAIN, l.special)) byHand = true;
             }
-            secret &= byHand && map.sectors[s].tag == 0;
+            // A tag doesn't stop it (E1M2's hall door, also named by a switch): a door opened by hand is never
+            // wired to its switches here (see addLocksAndSwitches). Boss doors keep their panels, which their
+            // boss's death unlocks.
+            int doorTag = map.sectors[s].tag;
+            secret &= byHand && doorTag != 666 && doorTag != 667;
             if (secret) {
+                // Tiles that took an outdoor sector get the door's own, or the sky's ceiling is raised over them
+                // later and the shut wall stands open.
+                for (int[] p : panels) {
+                    int at = p[0] + p[1] * w, was = ras.tileSector[at];
+                    if (was >= 0 && was != s && Textures.isSky(map.sectors[was].ceilingFlat) && !Textures.isSky(map.sectors[s].ceilingFlat)) {
+                        ras.tileSector[at] = s;
+                        ras.sectorTiles[was]--;
+                        ras.sectorTiles[s]++;
+                    }
+                }
                 wallDoor(level, ras, w, panels, "secret-door-" + (++number), reserved, r);
                 r.secretDoors++;
                 r.doors++;
