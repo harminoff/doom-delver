@@ -79,6 +79,12 @@ public final class Converter {
          */
         public boolean thinGeometry = true;
         /**
+         * Staircases as Doom draws them: a tile's stair is the run of walkable steps around its own floor, and
+         * ramps beside a much higher or lower stair don't share corners with it. On by default; a map where
+         * the older rule leaves more of it reachable is converted with that one (see convert).
+         */
+        public boolean stairRuns = true;
+        /**
          * Squeeze heights a little so Doom's tallest step (24 units) is one Delver's player can climb
          * (0.35 of a tile, which is 22 units at 64 units per tile). Off = heights use the same scale as the plan.
          */
@@ -180,6 +186,8 @@ public final class Converter {
         public int frameTiles;
         /** Thin walls were left out because keeping them cut off too much of the map. */
         public boolean thinWallsDropped;
+        /** The older stair rule was used: it left more of the map reachable (see Options.stairRuns). */
+        public boolean stairRunsDropped;
         public List<String> floorChangesApplied = new ArrayList<>();
         public List<String> floorChangesSkipped = new ArrayList<>();
         public List<Integer> lostSectors = new ArrayList<>();
@@ -269,6 +277,15 @@ public final class Converter {
     }
 
     public static Result convert(DoomMap map, Options o) {
+        boolean stairRuns = o.stairRuns;
+        try {
+            return convertOnce(map, o);
+        } finally {
+            o.stairRuns = stairRuns; // convertOnce may turn it off for this map only
+        }
+    }
+
+    private static Result convertOnce(DoomMap map, Options o) {
         Result r = new Result();
         r.unitsPerTile = o.unitsPerTile;
 
@@ -337,6 +354,20 @@ public final class Converter {
         boolean thinWalls = o.thinGeometry;
         Raster ras = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), thinWalls);
         int best = reachCount(map, g, ras, sp, floor, start);
+        // The stair rule that keeps more of the map: drawing stairs faithfully can lose a way the older rule
+        // found by accident (E4M3's spiral stair, which a tile-sized ramp bridges across its centre pillar).
+        if (o.stairRuns) {
+            o.stairRuns = false;
+            Raster older = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), thinWalls);
+            int olderCount = reachCount(map, g, older, sp, floor, start);
+            if (olderCount > best) {
+                ras = older;
+                best = olderCount;
+                r.stairRunsDropped = true;
+            } else {
+                o.stairRuns = true;
+            }
+        }
         if (thinWalls && ras.thinWallTiles > 0) {
             Raster plain = rasterize(map, g, floor, ceil, o, sp.liftLowFloors(floor), false);
             int plainCount = reachCount(map, g, plain, sp, floor, start);
@@ -782,9 +813,9 @@ public final class Converter {
                     ras.frameTiles++;
                 }
 
-                // Tiles covering a staircase can become ramps: the distinct floor heights of the tile's open
-                // samples must climb in Doom-walkable steps (narrow steps put several in one tile), at most two
-                // tiles of rise in total. Partly open tiles count too (a staircase between walls off the grid).
+                // Tiles covering a staircase can become ramps: the floor heights of the tile's open samples,
+                // from its own floor up and down, must climb in Doom-walkable steps (narrow steps put several
+                // in one tile), at most two tiles of rise in total. Partly open tiles count too (a staircase between walls off the grid).
                 if (diag == null) {
                     java.util.TreeSet<Integer> heights = new java.util.TreeSet<>();
                     boolean gentle = true;
@@ -797,13 +828,25 @@ public final class Converter {
                             if (Textures.liquid(map.sectors[grid[sx][sy]].floorFlat) != Textures.Liquid.NONE) gentle = false;
                         }
                     }
-                    Integer prev = null;
-                    for (int f : heights) {
-                        if (prev != null && f - prev > DOOM_STEP) gentle = false;
-                        prev = f;
+                    // The steps that count are the run, without a gap taller than a Doom step, that holds the
+                    // tile's own floor. A strip of a higher or lower floor beside it (the room a winding stair
+                    // climbs out of, the far side of a channel wall) is not part of the stair: it would
+                    // otherwise keep the tile flat, a step too tall in the middle of the stair.
+                    int own = floor[best], fMin = own, fMax = own;
+                    if (o.stairRuns) {
+                        for (Integer f = heights.lower(own); f != null && fMin - f <= DOOM_STEP; f = heights.lower(f)) fMin = f;
+                        for (Integer f = heights.higher(own); f != null && f - fMax <= DOOM_STEP; f = heights.higher(f)) fMax = f;
+                    } else {
+                        // The older rule: every height in the tile, which must all climb in walkable steps.
+                        Integer prev = null;
+                        for (int f : heights) {
+                            if (prev != null && f - prev > DOOM_STEP) gentle = false;
+                            prev = f;
+                        }
+                        fMin = heights.first();
+                        fMax = heights.last();
                     }
                     int idx = tx + ty * w;
-                    int fMin = heights.first(), fMax = heights.last();
                     stairLike[idx] = gentle && fMax > fMin && fMax - fMin <= 2 * u;
                     tileMinFloor[idx] = fMin;
                     tileMaxFloor[idx] = fMax;
@@ -991,16 +1034,15 @@ public final class Converter {
         }
         // Make every grid corner a single height so neighbouring tiles join without seams: ramp tiles that
         // meet at a corner share the average of their values, and a ramp corner next to flat tiles of one
-        // height snaps to it when within a Doom step.
+        // height snaps to it when within a Doom step. Ramps whose stairs are more than a Doom step apart (a
+        // stair beside a ledge or below a balcony) don't pull each other: there is a wall between them.
         int[][] cornerOffsets = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
-        Map<Integer, double[]> cornerSum = new java.util.HashMap<>(); // corner -> {sum, count}
+        Map<Integer, List<double[]>> cornerValues = new java.util.HashMap<>(); // corner -> {value, tile} per ramp
         for (Map.Entry<Integer, double[]> e : ramp.entrySet()) {
             int tx = e.getKey() % w, ty = e.getKey() / w;
             for (int k = 0; k < 4; k++) {
                 int corner = tx + cornerOffsets[k][0] + (ty + cornerOffsets[k][1]) * (w + 1);
-                double[] s = cornerSum.computeIfAbsent(corner, x -> new double[2]);
-                s[0] += e.getValue()[k];
-                s[1]++;
+                cornerValues.computeIfAbsent(corner, x -> new ArrayList<>()).add(new double[] {e.getValue()[k], e.getKey()});
             }
         }
         for (Map.Entry<Integer, double[]> e : ramp.entrySet()) {
@@ -1008,8 +1050,16 @@ public final class Converter {
             double[] c = e.getValue();
             for (int k = 0; k < 4; k++) {
                 int cx = tx + cornerOffsets[k][0], cy = ty + cornerOffsets[k][1];
-                double[] s = cornerSum.get(cx + cy * (w + 1));
-                c[k] = s[0] / s[1];
+                double sum = 0;
+                int count = 0;
+                for (double[] value : cornerValues.get(cx + cy * (w + 1))) {
+                    int j = (int) value[1];
+                    int gap = Math.max(tileMinFloor[idx], tileMinFloor[j]) - Math.min(tileMaxFloor[idx], tileMaxFloor[j]);
+                    if (o.stairRuns && gap > DOOM_STEP) continue;
+                    sum += value[0];
+                    count++;
+                }
+                c[k] = sum / count;
                 // Flat open tiles around this corner (the up-to-4 tiles that share it).
                 Double flat = null;
                 boolean agree = true;
