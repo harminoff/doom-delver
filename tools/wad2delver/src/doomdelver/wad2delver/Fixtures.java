@@ -747,7 +747,15 @@ final class Fixtures {
                 for (int k = 0; k < reach && free(ras, w, h, acrossX, last + 1, row, reserved); k++) last++;
                 if (!free(ras, w, h, acrossX, first - 1, row, reserved) && !free(ras, w, h, acrossX, last + 1, row, reserved)) break;
             }
-            if (last < first || last - first >= MAX_DOOR_TILES
+            // No wall tile at an end: the walls beside the door may be thinner than a tile (a 16-unit front wall,
+            // E1M2's hall), so the tiles past the ends are open. The door still seals if, with its own tiles shut,
+            // the player can't walk from one side of it to the other (sills and ledges too high to climb).
+            if (last >= first && last - first < MAX_DOOR_TILES
+                    && (free(ras, w, h, acrossX, first - 1, row, reserved) || free(ras, w, h, acrossX, last + 1, row, reserved))
+                    && sealsByItself(ras, w, h, acrossX, first0, last0, row, reserved)) {
+                first = first0;
+                last = last0;
+            } else if (last < first || last - first >= MAX_DOOR_TILES
                     || free(ras, w, h, acrossX, first - 1, row, reserved) || free(ras, w, h, acrossX, last + 1, row, reserved)) {
                 r.doorsLeftOpen++;
                 r.doorsWhy[last < first ? 2 : last - first >= MAX_DOOR_TILES ? 3 : 4]++;
@@ -791,6 +799,15 @@ final class Fixtures {
             for (int[] p : panels) {
                 Tile t = ras.tiles[p[0] + p[1] * w];
                 t.ceilHeight = Math.min(t.ceilHeight, t.floorHeight + DOOR_HEIGHT);
+                // A door tile that took an outdoor sector (a door sector thinner than a tile in a wall facing the
+                // sky) gets the door's own: under a sky ceiling nothing is drawn above the door, and the sky shows
+                // where Doom has the wall over the door.
+                int at = p[0] + p[1] * w, was = ras.tileSector[at];
+                if (was >= 0 && was != s && Textures.isSky(map.sectors[was].ceilingFlat) && !Textures.isSky(map.sectors[s].ceilingFlat)) {
+                    ras.tileSector[at] = s;
+                    ras.sectorTiles[was]--;
+                    ras.sectorTiles[s]++;
+                }
                 Door door = new Door();
                 door.x = acrossX ? p[0] + 0.5f : (float) along;
                 door.y = acrossX ? (float) along : p[1] + 0.5f;
@@ -1898,6 +1915,33 @@ final class Fixtures {
     }
 
     /** A flat open tile a door panel can stand in: tile {@code i} of the row across the passage. */
+    /**
+     * Whether a row of door tiles first..last cuts the passage by itself: with those tiles shut, the tile on
+     * one side of the middle of the row can't be walked to from the tile on the other side.
+     */
+    private static boolean sealsByItself(Converter.Raster ras, int w, int h, boolean acrossX, int first, int last, int row, boolean[] reserved) {
+        if (last < first) return false;
+        for (int i = first; i <= last; i++) if (!free(ras, w, h, acrossX, i, row, reserved)) return false;
+        int mid = (first + last) / 2;
+        int ax = acrossX ? mid : row - 1, ay = acrossX ? row - 1 : mid, bx = acrossX ? mid : row + 1, by = acrossX ? row + 1 : mid;
+        if (ax < 0 || ay < 0 || bx >= w || by >= h) return false;
+        Tile a = ras.tiles[ax + ay * w], b = ras.tiles[bx + by * w];
+        if (a == null || b == null || a.blockMotion || b.blockMotion) return false;
+        // Only round the ends of the door, within a few tiles of it (the far side may well be reached the long
+        // way), with the door's own tiles left out as if shut.
+        int x0 = (acrossX ? first : row) - 3, x1 = (acrossX ? last : row) + 3, y0 = (acrossX ? row : first) - 3, y1 = (acrossX ? row : last) + 3;
+        Tile[] near = new Tile[ras.tiles.length];
+        for (int y = Math.max(0, y0); y <= Math.min(h - 1, y1); y++) {
+            for (int x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) {
+                Tile t = ras.tiles[x + y * w];
+                if (t != null && !t.blockMotion) near[x + y * w] = t;
+            }
+        }
+        for (int i = first; i <= last; i++) near[acrossX ? i + row * w : row + i * w] = null;
+        boolean[] reach = Converter.reachable(near, w, h, ax, ay, null);
+        return !reach[bx + by * w];
+    }
+
     private static boolean free(Converter.Raster ras, int w, int h, boolean acrossX, int i, int row, boolean[] reserved) {
         int tx = acrossX ? i : row, ty = acrossX ? row : i;
         if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
