@@ -48,7 +48,11 @@ import java.util.List;
 public final class HubBuilder {
     public static final String HUB_FILE = "levels/map-select.bin";
     public static final String HUB_NAME = "Map Select";
-    /** The old menu's story file: no longer written, and removed when the hub is rebuilt. */
+    /**
+     * The old menu's story file: no longer used by the hub, but kept, as a one-line story telling a save from
+     * before the gallery to start a new game (a save's own copy of the old hub names it, and the game crashes
+     * on a missing story file). Never deleted here.
+     */
     private static final String OLD_MENU_FILE = "map-select.json";
     /** Warp marker at the start. Maps converted before the gallery send the player back here. */
     public static final String ARRIVAL_MARKER = "hub-arrival";
@@ -132,7 +136,6 @@ public final class HubBuilder {
         File out = new File(modDir, HUB_FILE);
         out.getAbsoluteFile().getParentFile().mkdirs();
         KryoSerializer.saveLevel(new FileHandle(out), hub);
-        Files.deleteIfExists(new File(modDir, "data/" + OLD_MENU_FILE).toPath());
 
         dungeons.ensureFirst(HUB_NAME, HUB_FILE);
         dungeons.save();

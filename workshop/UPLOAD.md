@@ -53,4 +53,6 @@ Things that have only ever been tested from a local `mods` folder, and so are wo
 
 1. Commit, then `.\tools\package-workshop.ps1`.
 2. DelvEdit > Upload Mod to Workshop > pick `dist\DoomDelver` > **Update Mod**.
-3. Tell players to press **Update all** in the importer, which converts their own maps again with the new version.
+3. On the item's Steam page, **Change Notes** tab: paste `workshop\changelog.txt` (Steam takes its BBCode) as the notes for this update.
+4. If `workshop\description.txt` changed, paste it into the description too (**Edit title & description**).
+5. Tell players to press **Update all** in the importer, which converts their own maps again with the new version. The change notes already say so.

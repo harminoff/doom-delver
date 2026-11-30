@@ -12,11 +12,16 @@ Optional:
 Don't use it with:
 - **Delver +**, which replaces the starting kit and brings back the tutorial.
 
+Works with:
+- **Delver HD**. The importer's Mods list switches it, with its extras and screen filter, on or off for Doom Delver.
+
+The importer's **Play Doom Delver** button switches on the mods Doom Delver needs (closing Delver first if it is running) and starts the game.
+
 Playing:
 - A new game starts in the map selector, a gallery with a framed picture of each map: walk into a picture to play its map.
 - Each map has a "BACK TO MAP SELECT" portal next to its start, which brings you back in front of its picture.
 - You start with a pistol and bullets as well as Delver's usual kit. Shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon, with ammo for each, are found in the maps.
-- **Your own maps:** run `importer/Import Maps.bat` to add maps from any Doom WAD you own (your own maps, community-made ones, or a Doom game's own). They hang in the gallery east of where you start. See `importer/README.txt`.
+- **Your own maps:** run `importer/Import Maps.bat` to add maps from any Doom or Doom II WAD you own (your own maps, community-made ones, or a Doom game's own). They hang in the gallery east of where you start. Optional settings give them Doom's own textures, sprites, sounds and music, copied from a Doom WAD you own. See `importer/README.txt`.
 - The maps are dressed with Delver set pieces where the original had decorations: braziers, columns, trees, rocks and bones.
 - Walls, floors and ceilings use Delver textures matched to the original's materials: metal, brick, rock, wood, grass and so on. Outdoor areas have a sky.
 - Nukage, slime and blood are wadeable liquids. Where the original map made them hurt, they hurt here too. Lava always burns, as in Delver.

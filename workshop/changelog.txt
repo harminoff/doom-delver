@@ -1,0 +1,36 @@
+[h2]Doom Delver update: Doom's own look, roguelike runs and a one-button start[/h2]
+After updating, open the importer and press [b]Update all[/b] so your own maps get these improvements, then start a [b]new game[/b].
+
+[h3]New in the importer[/h3]
+[list]
+[*][b]Roguelike[/b]: every imported map can also be played filled with Delver's own monsters and random loot, different every new game.
+[*][b]Play Doom Delver[/b]: switches on the mods Doom Delver needs (Guns!, Enemy Pack Mod, your My Maps), switches off any other copy of Doom Delver, closes Delver first if it is running, and starts the game.
+[*][b]Mods...[/b]: lists all your mods. The ones Doom Delver needs stay on; the rest are yours to switch. Switching Delver HD off also switches off its screen filter, so the screen no longer comes up magenta.
+[*][b]Lighting[/b]: moody, as bright as Doom, or fully lit.
+[*][b]Doom sounds and music[/b], taken from a Doom WAD you own.
+[*][b]Doom textures and sky[/b], [b]item sprites[/b] and [b]monster sprites[/b], taken from a Doom WAD you own. Hanging bodies, the cyberdemon and the spider mastermind use Doom's sprites too.
+[*][b]Thin walls[/b] (experimental): walls and window frames at their own thickness instead of a whole tile.
+[*][b]Doom map names[/b]: "Hangar", not "E1M1".
+[/list]
+
+[h3]Maps play more like Doom[/h3]
+[list]
+[*]Boss deaths open the way, as in Doom: the barons on E1M8, the cyberdemon on E2M8 and E4M6, the spider mastermind on E3M8 and E4M8, and MAP07's mancubi and arachnotrons.
+[*]Secret doors look like plain wall and open from the side Doom opens them from.
+[*]Doors in walls thinner than a tile are now fitted instead of being left as open gaps, about a quarter more doors in all. Deep doors sit flush with their wall.
+[*]Lines and switches that close a door now shut it.
+[*]Floors that rise by a texture's height work.
+[*]Fast doors, lifts, switches and crushers make Doom's sounds when Doom sounds are on.
+[*]Winding staircases become ramps that reach the top (Freedoom MAP15 went from a fifth playable to all of it).
+[*]Stairs narrower than their tiles no longer spread into slanting flaps beside them, and ramps beside a window sill no longer get a raised wedge.
+[*]Window posts and corners close up where walls met at a corner, instead of leaving a gap to the sky.
+[*]Doom II maps convert: tested on all 32 maps of Scythe and of Freedoom.
+[*]The bundled maps (Revolver, Lakeside, DooMgate Training Camp, Blinded by Fear) are converted again with all of the above.
+[/list]
+
+[h3]Fixes[/h3]
+[list]
+[*]A save from before the map gallery shows a message instead of crashing.
+[*]Doom sprites stand on the floor, and doors use Doom's door textures with Doom textures on.
+[*]The sky has a flat top, and thin pillars keep their textures.
+[/list]

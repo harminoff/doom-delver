@@ -1,23 +1,24 @@
 [h1]Doom Delver[/h1]
 
-Play Doom maps inside Delver, with Delver's own art, monsters and items.
+Play Doom maps inside Delver, with Delver's own art, monsters and items, or with Doom's own look from a Doom game you own.
 
 A new game starts in a gallery. Every map hangs there as a framed picture of its layout: walk into a picture to play that map, and its portal brings you back in front of it.
 
 [h2]What's in it[/h2]
 [list]
 [*]Four community-made Doom maps, converted and ready to play: Revolver, Lakeside, DooMgate Training Camp and Blinded by Fear.
-[*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom game's own. Up to 30 maps, each at easy, medium and hard, chosen in game.
+[*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom or Doom II game's own. Up to 30 maps, each at easy, medium and hard, chosen in game. Each map is called by its own name where that is known ("Hangar", not "E1M1").
 [*]A [b]roguelike[/b] version of every imported map, picked in the same menu: the map's layout, doors and keys, filled with Delver's own monsters and random loot, different every new game.
-[*]Optional Doom sound effects, music and textures, taken by the importer from a Doom WAD you own (never included here).
-[*]Doom's mechanisms, rebuilt from Delver's own parts: doors, coloured keys, switches, lifts, teleporters, secrets, crushers, moving platforms, damaging floors and level exits.
-[*]Doom's bestiary on Delver's monsters, with Doom's speeds and attacks: zombiemen shoot, imps throw fireballs, demons rush you.
+[*][b]Play Doom Delver[/b]: one button in the importer switches on the mods Doom Delver needs, closes Delver first if it is running, and starts the game. Its Mods list shows all your mods, so you can choose the rest.
+[*]Optional Doom textures, sky, item and monster sprites, sound effects and music, taken by the importer from a Doom WAD you own (never included here).
+[*]Doom's mechanisms, rebuilt from Delver's own parts: doors (secret ones too), coloured keys, switches, lifts, teleporters, rising and lowering floors, stairs, secrets, crushers, moving platforms, damaging floors, level exits, and the boss deaths that open the way on the episode ends.
+[*]Doom's bestiary on Delver's monsters, with Doom's speeds and attacks: zombiemen shoot, imps throw fireballs, demons rush you. Doom II's monsters too.
 [*]A pistol, shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon.
 [*]Lighting that follows each Doom room's brightness, with glowing slime and lava.
 [/list]
 
 [h2]Required[/h2]
-Subscribe to both and switch them on in [b]Manage Mods[/b]:
+Subscribe to both. The importer's [b]Play Doom Delver[/b] button switches them on for you, or switch them on yourself in [b]Manage Mods[/b]:
 [list]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=892124048]Guns![/url] for the gun and ammo art.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2806440139]Enemy Pack Mod[/url] for a few of the monsters.
@@ -29,18 +30,21 @@ The importer comes with this mod and needs nothing else installed; it runs on De
 [*]Open the mod's folder: [i]<Steam>\steamapps\workshop\content\249630\3845461548\importer[/i]. With Steam in its usual place you can instead press Windows+R and paste: [i]"%ProgramFiles(x86)%\Steam\steamapps\workshop\content\249630\3845461548\importer\Import Maps.bat"[/i]
 [*]Double-click [b]Import Maps.bat[/b]. The first time, say yes to the desktop shortcut and you won't need that folder again.
 [*]Drop a .wad file (or a .zip or .pk3 holding one) on the window and press [b]Import maps[/b].
-[*]Start a new game. Your maps hang east of where you start.
+[*]Press [b]Play Doom Delver[/b], then start a [b]new game[/b]. Your maps hang east of where you start.
 [/olist]
-Classic Doom format, "Doom in Hexen format" and UDMF maps all work. Scripts (ACS), 3D floors and polyobjects are not converted. After this mod updates, press [b]Update all[/b] in the importer to get the improvements in your maps.
+Classic Doom format, "Doom in Hexen format" and UDMF maps all work, for Doom and Doom II. Scripts (ACS), 3D floors and polyobjects are not converted. After this mod updates, press [b]Update all[/b] in the importer to get the improvements in your maps.
+
+The settings under the Import button choose how maps look: lighting, Doom textures, Doom item and monster sprites, Doom sounds and music, thin walls (experimental: walls and window frames at their own thickness) and Doom map names. Textures, sprites, sounds and music are copied from a Doom WAD you own into your own My Maps folder, and stay on your computer.
 
 Windows is the tested system. Launchers for Linux and macOS are included and untested.
 
 [h2]Good to know[/h2]
 [list]
-[*]Doom's own textures, sounds and music are not used or included. Surfaces get the nearest Delver texture.
-[*]Maps are rebuilt on Delver's tile grid: 64 Doom units to a tile. Thin walls become a tile thick and odd angles become steps.
-[*]Start a [b]new game[/b] after subscribing, and after importing maps.
+[*]Without the Doom settings, surfaces get the nearest Delver texture and things keep their Delver look; no Doom game data is used or included.
+[*]Maps are rebuilt on Delver's tile grid: 64 Doom units to a tile. Odd angles become steps, and walls are a tile thick unless thin walls are on.
+[*]Start a [b]new game[/b] after subscribing, after importing maps, and after switching mods: Delver reads its mod list only as it starts.
 [*]It replaces Delver's own dungeon while it is switched on. Switch it off in Manage Mods to play the normal game.
+[*]It works alongside Delver HD. Switching Delver HD off from the importer also switches off its screen filter.
 [/list]
 
 [h2]Credits[/h2]

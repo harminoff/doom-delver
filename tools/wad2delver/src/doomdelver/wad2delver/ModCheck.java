@@ -117,8 +117,13 @@ public final class ModCheck {
                 if (e instanceof com.interrupt.dungeoneer.entities.triggers.Trigger
                         && !(e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredElevator)) {
                     String target = ((com.interrupt.dungeoneer.entities.triggers.Trigger) e).triggersId;
+                    // The game splits a list on commas (Level.getEntitiesById): each part must exist.
+                    String missing = null;
                     if (target != null && !target.isEmpty() && !ids.contains(target)) {
-                        System.out.println("   trigger fires a missing id: " + target);
+                        for (String part : target.split(",")) if (!part.isEmpty() && !ids.contains(part)) missing = missing == null ? part : missing + ", " + part;
+                    }
+                    if (missing != null) {
+                        System.out.println("   trigger fires a missing id: " + missing + (missing.equals(target) ? "" : " (in " + target + ")"));
                         failures++;
                     }
                 }
