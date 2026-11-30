@@ -793,7 +793,19 @@ final class Fixtures {
                         ras.sectorTiles[s]++;
                     }
                 }
-                wallDoor(level, ras, w, panels, "secret-door-" + (++number), reserved, r);
+                // Opened only from where Doom's door lines face: the sides with a line that works the door by hand
+                // (E1M2's hall: from outside only; inside it is plain wall).
+                Set<String> from = new HashSet<>();
+                for (DoomMap.Line l : map.lines) {
+                    if (map.sectorOf(l.back) != s || !in(MANUAL_PLAIN, l.special)) continue;
+                    double lx = map.vx[l.v2] - map.vx[l.v1], ly = map.vy[l.v2] - map.vy[l.v1];
+                    // The front side's normal in Doom (+y north) is (ly, -lx); tiles count y downward.
+                    double nx = ly, ny = -lx;
+                    if (Math.abs(nx) >= Math.abs(ny)) from.add((nx > 0 ? 1 : -1) + ",0");
+                    else from.add("0," + (ny > 0 ? -1 : 1));
+                }
+                if (art != null) for (int[] p : panels) jambs(map, g, ras, level, art, p[0], p[1]);
+                wallDoor(level, ras, w, panels, "secret-door-" + (++number), reserved, r, true, from.isEmpty() ? null : from);
                 r.secretDoors++;
                 r.doors++;
                 continue;
@@ -937,6 +949,12 @@ final class Fixtures {
 
     private static void wallDoor(Level level, Converter.Raster ras, int w, List<int[]> tiles, String id, boolean[] reserved,
                                  Converter.Result r, boolean usable) {
+        wallDoor(level, ras, w, tiles, id, reserved, r, usable, null);
+    }
+
+    /** @param from the sides (tile steps) it can be opened from, as Doom's door lines face; null for any side. */
+    private static void wallDoor(Level level, Converter.Raster ras, int w, List<int[]> tiles, String id, boolean[] reserved,
+                                 Converter.Result r, boolean usable, Set<String> from) {
         for (int[] p : tiles) {
             int i = p[0] + p[1] * w;
             Tile t = ras.tiles[i];
@@ -969,6 +987,7 @@ final class Fixtures {
                 boolean doorToo = false;
                 for (int[] q : tiles) doorToo |= q[0] == nx && q[1] == ny;
                 if (n == null || n.blockMotion || doorToo) continue;
+                if (from != null && !from.contains(d[0] + "," + d[1])) continue;
                 com.interrupt.dungeoneer.entities.triggers.Trigger use = new com.interrupt.dungeoneer.entities.triggers.Trigger();
                 use.x = p[0] + 0.5f + d[0] * 0.57f;
                 use.y = p[1] + 0.5f + d[1] * 0.57f;
@@ -1929,6 +1948,74 @@ final class Fixtures {
     }
 
     /** A flat open tile a door panel can stand in: tile {@code i} of the row across the passage. */
+    /**
+     * The bits of Doom's wall inside a wall-door's tile (a door jamb at the end of the doorway, E1M2's hall), as
+     * solid boxes that stay when the tile lifts open, floor to the tile's open ceiling. Without them the jamb
+     * lifts with the door and what stands on it (a window post) hangs over a gap.
+     */
+    private static void jambs(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, Art art, int tx, int ty) {
+        int n = 8, w = g.w;
+        Tile t = ras.tiles[tx + ty * w];
+        if (t == null) return;
+        boolean[][] solid = new boolean[n][n];
+        int count = 0;
+        for (int sx = 0; sx < n; sx++) {
+            for (int sy = 0; sy < n; sy++) {
+                double px = g.minX + (tx - 1 + (sx + 0.5) / n) * g.u + 0.013, py = g.maxY - (ty - 1 + (sy + 0.5) / n) * g.u - 0.017;
+                if (Converter.sectorAtPoint(map, px, py) < 0) {
+                    solid[sx][sy] = true;
+                    count++;
+                }
+            }
+        }
+        if (count == 0 || count > n * n / 2) return;
+        // Up to the highest ceiling beside it: the jamb is seen from the rooms either side, above the door too.
+        float low = t.floorHeight, high = t.ceilHeight;
+        for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            int nx = tx + d[0], ny = ty + d[1];
+            if (nx < 0 || ny < 0 || nx >= w || ny >= g.h) continue;
+            Tile o = ras.tiles[nx + ny * w];
+            if (o != null && !o.blockMotion) high = Math.max(high, o.ceilHeight);
+        }
+        boolean[][] used = new boolean[n][n];
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                if (!solid[x][y] || used[x][y]) continue;
+                int x1 = x;
+                while (x1 + 1 < n && solid[x1 + 1][y] && !used[x1 + 1][y]) x1++;
+                int y1 = y;
+                grow:
+                while (y1 + 1 < n) {
+                    for (int k = x; k <= x1; k++) if (!solid[k][y1 + 1] || used[k][y1 + 1]) break grow;
+                    y1++;
+                }
+                for (int a = x; a <= x1; a++) for (int b = y; b <= y1; b++) used[a][b] = true;
+                double bx0 = x / (double) n, bx1 = (x1 + 1) / (double) n, by0 = y / (double) n, by1 = (y1 + 1) / (double) n;
+                double cx = g.minX + (tx - 1 + (bx0 + bx1) / 2) * g.u, cy = g.maxY - (ty - 1 + (by0 + by1) / 2) * g.u;
+                double hx = (bx1 - bx0) / 2 * g.u, hy = (by1 - by0) / 2 * g.u;
+                String any = ThinWalls.texture(map, cx, cy, 0, 64);
+                String alongX = ThinWalls.texture(map, cx, cy + hy, 0, 6), alongY = ThinWalls.texture(map, cx + hx, cy, 0, 6);
+                if (alongX == null) alongX = alongY != null ? alongY : any;
+                if (alongY == null) alongY = alongX;
+                if (alongX == null) continue;
+                float height = Math.min(high - low, 6f);
+                String[] files = art.pillar(alongX, alongY, (int) Math.round((bx1 - bx0) * Art.SIZE), (int) Math.round((by1 - by0) * Art.SIZE), height, 0);
+                if (files == null) continue;
+                com.interrupt.dungeoneer.entities.Model m = new com.interrupt.dungeoneer.entities.Model();
+                m.meshFile = files[0];
+                m.textureFile = files[1];
+                m.artType = com.interrupt.dungeoneer.entities.Entity.ArtType.entity;
+                m.isSolid = true;
+                m.isDynamic = false;
+                m.collision.set((float) ((bx1 - bx0) / 2), (float) ((by1 - by0) / 2), height);
+                m.x = (float) (tx + (bx0 + bx1) / 2);
+                m.y = (float) (ty + (by0 + by1) / 2);
+                m.z = low + 0.5f;
+                level.entities.add(m);
+            }
+        }
+    }
+
     /**
      * Whether a row of door tiles first..last cuts the passage by itself: with those tiles shut, the tile on
      * one side of the middle of the row can't be walked to from the tile on the other side.

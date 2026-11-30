@@ -267,7 +267,7 @@ final class ThinWalls {
      * kind: a wall's, a sill's (a lower texture) or a lintel's (an upper one). Failing that, any texture of
      * such a line. Null if no line is that near.
      */
-    private static String texture(DoomMap map, double x, double y, int kind, double reach) {
+    static String texture(DoomMap map, double x, double y, int kind, double reach) {
         String best = null, fallback = null;
         double bestD = reach * reach, fallbackD = reach * reach;
         for (DoomMap.Line l : map.lines) {
