@@ -553,7 +553,7 @@ public final class Importer {
         keepHd.setFont(font(Font.PLAIN, 12.5f));
         keepHd.setFocusPainted(false);
         keepHd.setSelected(prefs.getBoolean("keepHd", true));
-        keepHd.setToolTipText("Play Doom Delver with Delver HD's look switched on too. Off: Delver HD is switched off for Doom Delver.");
+        keepHd.setToolTipText("Ticked: Delver HD (and its maps for Delver's own textures) is switched on too. Unticked: it is switched off, with its screen filter.");
         keepHd.addActionListener(e -> {
             prefs.putBoolean("keepHd", keepHd.isSelected());
             checkRunning();
@@ -1116,8 +1116,11 @@ public final class Importer {
                     String line;
                     if (!p.missing.isEmpty()) line = "Missing: " + String.join(", ", shortNames(p.missing)) + ".";
                     else if (p.ready()) line = on ? "Delver is running: start a new game there to see changes." : "Mods are ready for Doom Delver.";
-                    else line = (on ? "Delver is running. " : "") + "Play switches on " + (turnOn.isEmpty() ? "nothing" : String.join(", ", turnOn))
-                            + (turnOff.isEmpty() ? "" : "; off " + String.join(", ", turnOff)) + ".";
+                    else {
+                        if (p.hdFilterOff) turnOff.add("Delver HD's screen filter");
+                        line = (on ? "Delver is running. " : "") + "Play switches on " + (turnOn.isEmpty() ? "nothing" : String.join(", ", turnOn))
+                                + (turnOff.isEmpty() ? "" : "; off " + String.join(", ", turnOff)) + ".";
+                    }
                     running.setText(line);
                     StringBuilder tip = new StringBuilder("<html>");
                     for (ModSetup.Change c : p.changes) tip.append(esc(c.toString())).append("<br>");
@@ -1179,9 +1182,10 @@ public final class Importer {
                 if (p.doomDelver == null) return "Doom Delver isn't among Delver's mods: subscribe to it on the Steam Workshop.";
                 setup.apply(p);
                 for (ModSetup.Change c : p.changes) publish("Delver's mods: " + c);
+                if (p.hdFilterOff) publish("Delver's options: post processing off (it was set to Delver HD's filter, which only Delver HD has)");
                 for (String m : p.missing) publish("Missing: " + m);
                 setup.launch();
-                return (p.changes.isEmpty() ? "Delver's mods were already set up." : "Switched " + p.changes.size() + " mod(s) for Doom Delver.")
+                return (p.changes.isEmpty() && !p.hdFilterOff ? "Delver's mods were already set up." : "Set Delver up for Doom Delver.")
                         + " Starting Delver" + (setup.workshop() != null ? " through Steam" : "") + "... start a New Game there."
                         + (p.missing.isEmpty() ? "" : " Some mods it needs are missing; see the details.");
             }

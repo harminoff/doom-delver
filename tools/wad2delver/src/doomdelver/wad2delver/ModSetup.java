@@ -163,9 +163,11 @@ final class ModSetup {
         final List<String> missing = new ArrayList<>();
         Mod doomDelver, hd;
         boolean hdOn;
+        /** Post processing is to be switched off: it is set to Delver HD's filter, and Delver HD is going off. */
+        boolean hdFilterOff;
 
         boolean ready() {
-            return changes.isEmpty() && missing.isEmpty();
+            return changes.isEmpty() && missing.isEmpty() && !hdFilterOff;
         }
     }
 
@@ -198,9 +200,48 @@ final class ModSetup {
         }
         if (p.hd != null) {
             p.hdOn = on(now, p.hd.key);
-            if (!keepHd) want(p, now, new Mod(p.hd.key, p.hd.folder, "Delver HD"), false, "you chose to play without it");
+            if (keepHd) {
+                want(p, now, new Mod(p.hd.key, p.hd.folder, "Delver HD"), true, "you chose to play with it");
+                for (Mod m : mods) if (madeForHd(m.folder)) want(p, now, m, true, "Delver HD's maps for Delver's own textures");
+            } else {
+                want(p, now, new Mod(p.hd.key, p.hd.folder, "Delver HD"), false, "you chose to play without it");
+                // What the Delver HD app made for it, which only Delver HD uses (HD-Maps: normal and shine maps).
+                for (Mod m : mods) if (madeForHd(m.folder)) want(p, now, m, false, "only Delver HD uses it");
+                // Its screen filter: without Delver HD the game can't find it and draws the screen magenta.
+                p.hdFilterOff = hdFilterChosen();
+            }
         }
         return p;
+    }
+
+    /** A mod the Delver HD app made for Delver HD: its about.txt says so. */
+    static boolean madeForHd(File mod) {
+        if (isDelverHd(mod)) return false;
+        File about = new File(mod, "about.txt");
+        try {
+            if (!about.isFile()) return false;
+            String text = new String(Files.readAllBytes(about.toPath()), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            return text.contains("delverhd app") || text.contains("hd delver uses");
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
+    /** The game's options, beside its list of mods in its save folder. */
+    private File options() {
+        return new File(list.getParentFile(), "options.txt");
+    }
+
+    /** Post processing is on with Delver HD's filter, which only Delver HD has. */
+    boolean hdFilterChosen() {
+        try {
+            if (!options().isFile()) return false;
+            String text = read(options());
+            return text.matches("(?s).*\"enablePostProcessing\"\\s*:\\s*true.*")
+                    && text.matches("(?is).*\"postProcessFilter\"\\s*:\\s*\"?post_filter_hd\"?.*");
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     private void want(Plan p, Map<String, Boolean> now, Mod m, boolean on, String why) {
@@ -230,6 +271,11 @@ final class ModSetup {
 
     void apply(Plan p) throws IOException {
         for (Change c : p.changes) setEnabled(c.mod.key, c.on);
+        if (p.hdFilterOff) {
+            // Delver HD's app sets this on again (with its filter) when Delver HD is switched back on there.
+            String text = read(options());
+            write(options(), withValue(text, "^\\s*\\{", "\"enablePostProcessing\"", "false", ""));
+        }
     }
 
     void setEnabled(String key, boolean enabled) throws IOException {
