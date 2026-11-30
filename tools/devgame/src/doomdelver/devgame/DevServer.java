@@ -300,6 +300,11 @@ final class DevServer {
             case "/warp":
                 // level: part of a level file or name from /maps. Uses the warp in this level that goes there.
                 return job(ask, j -> j.json(warp(j.s("level"))));
+            case "/spot":
+                // save: a player.dat from the player's own game (written when they quit to the title or change
+                // level). Goes to the level it names ("My map 2" is mymaps-02-<skill>, skill=medium by default)
+                // and stands where the player stood, facing their way. The dev game must have their My Maps.
+                return job(ask, j -> spot(j));
             case "/god":
                 // on=1 (default) or 0. Kept through level changes and new games, so it can be set before one.
                 return job(ask, j -> {
@@ -603,6 +608,57 @@ final class DevServer {
             return "{\"warping\":" + quote(file) + ",\"direct\":true}";
         }
         return "{\"error\":" + quote("no warp here goes to " + which + ", and there is no " + file + "; /maps lists the warps") + "}";
+    }
+
+    /** The /spot job: read the save, warp if needed, wait for the level, then stand where the player stood. */
+    private static boolean spot(Job j) throws Exception {
+        Map<String, String> a = j.ask;
+        if (!a.containsKey("_stage")) {
+            if (!playing()) return j.fail("not in a game: /newgame first");
+            String path = a.get("save");
+            if (path == null || !new File(path).isFile()) return j.fail("save= must name a player.dat");
+            com.badlogic.gdx.utils.JsonValue saved = new com.badlogic.gdx.utils.JsonReader().parse(new FileHandle(new File(path)));
+            String name = saved.getString("levelName", null);
+            a.put("x", String.valueOf(saved.getFloat("x")));
+            a.put("y", String.valueOf(saved.getFloat("y")));
+            a.put("rot", String.valueOf(saved.getFloat("rot", 0f)));
+            a.put("yrot", String.valueOf(saved.getFloat("yrot", 0f)));
+            a.put("_name", name == null ? "" : name);
+            Level here = level();
+            boolean same = here != null && name != null && name.equalsIgnoreCase(here.levelName);
+            if (!same && name != null) {
+                java.util.regex.Matcher mine = java.util.regex.Pattern.compile("(?i)my map (\\d+)").matcher(name);
+                String target = mine.matches()
+                        ? String.format(Locale.ROOT, "mymaps-%02d-%s", Integer.parseInt(mine.group(1)), a.getOrDefault("skill", "medium"))
+                        : name;
+                String said = warp(target);
+                if (said.contains("\"error\"")) return j.fail("can't go to " + name + ": " + said);
+                a.put("_from", String.valueOf(System.identityHashCode(here)));
+                a.put("_stage", "warping");
+                a.put("_at", String.valueOf(j.frame));
+                return false;
+            }
+            a.put("_stage", "placing");
+            a.put("_at", String.valueOf(j.frame));
+            return false;
+        }
+        if (a.get("_stage").equals("warping")) {
+            Level now = level();
+            boolean moved = now != null && !String.valueOf(System.identityHashCode(now)).equals(a.get("_from"));
+            if (!(moved && playing())) return j.frame > 1800 && j.fail("the level didn't load");
+            a.put("_stage", "settling");
+            a.put("_at", String.valueOf(j.frame));
+            return false;
+        }
+        if (a.get("_stage").equals("settling")) {
+            if (j.frame - Integer.parseInt(a.get("_at")) < 30) return false;
+            a.put("_stage", "placing");
+            a.put("_at", String.valueOf(j.frame));
+            return false;
+        }
+        place(j);
+        if (j.frame - Integer.parseInt(a.get("_at")) < 6) return false;
+        return j.json("{\"spot\":" + quote(a.get("_name")) + ",\"status\":" + status() + "}");
     }
 
     private static String newGame(int slot) {

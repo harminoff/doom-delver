@@ -366,12 +366,13 @@ Our `data/game.dat` leaves out `tutorialLevel`, so the tutorial is skipped: `Gam
 
 ## Checking maps in 3D: the dev game
 
-`tools/devgame.ps1` starts a copy of Delver that a helper (or you) can drive and photograph over `127.0.0.1:47812`; `tools/delver-mcp/server.py` (registered in `.mcp.json` as `doomdelver-dev`) wraps that as MCP tools: `start`, `stop`, `status`, `new_game`, `maps`, `warp`, `screenshot`, `look`, `walk`, `tiles`, `entities`, `god`, `kill`, `trigger`, `use`, `wait`, `resume`, `log`.
+`tools/devgame.ps1` starts a copy of Delver that a helper (or you) can drive and photograph over `127.0.0.1:47812`; `tools/delver-mcp/server.py` (registered in `.mcp.json` as `doomdelver-dev`) wraps that as MCP tools: `start`, `stop`, `status`, `new_game`, `maps`, `warp`, `screenshot`, `look`, `walk`, `tiles`, `entities`, `god`, `kill`, `trigger`, `use`, `wait`, `resume`, `log`, `go_to_save`.
 
 - It runs on Delver's own Java with `delver.jar` on the class path and `tools/devgame/src` (`Launch`, `DevServer`) beside it: **nothing in Delver's folder is changed**, and no code mod loader is needed.
 - Its working folder is its own (`%LOCALAPPDATA%\DoomDelverDev`), so it has its own saves, options and mods list; the player's are never read or written. Its `mods` folder holds links to this checkout's `mod/DoomDelver`, the required Workshop mods, and with `-WithMyMaps` (or `-MyMapsDir <folder>`, for a My Maps folder made with `MyMaps --dir`) imported maps. `-WithHD` adds Delver HD, its code too through `delver.jar`'s loader if there is one.
 - It never talks to Steam (no Workshop folders, no achievements) and always opens a 1280x720 window.
 - `warp` goes through the map selector's warps, or straight to a level file (`mymaps-01-medium`). `kill` kills as the game does, so on-death triggers fire; the experience can bring up the level-up screen, which pauses the game until `resume`.
+- `go_to_save` (`/spot?save=<player.dat>`) stands where the player stood in their own game, facing their way, and takes a picture: it reads the `player.dat` of the save slot written last (or the one asked for), goes to the level it names ("My map 2" is My Maps slot 2, medium unless another skill is asked for), and places the view. Delver writes `player.dat` when the player quits to the title or changes level, so the player quits at the spot first. This only reads the player's save. Start the dev game with `-WithMyMaps` and a new game first.
 - `.\tools\devgame.ps1 -Stop` closes it.
 
 ## Gotchas

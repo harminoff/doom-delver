@@ -82,6 +82,15 @@ TOOLS = [
     {"name": "wait", "description": "Let the game run some frames, then return status.",
      "inputSchema": obj({"frames": {"type": "integer", "description": "Default 60 (a second)"}})},
     {"name": "resume", "description": "Close the menu or message over the game.", "inputSchema": obj()},
+    {"name": "go_to_save", "description": "Stand where the player stood in their own game, facing their way, and take a picture: "
+                                         "reads their save's player.dat (the slot saved last, or the one asked for; the game "
+                                         "writes it when they quit to the title or change level), goes to its level (\"My map N\" "
+                                         "is that My Maps slot) and places the view. Start the dev game with their My Maps "
+                                         "(start with_my_maps) and a new game first.",
+     "inputSchema": obj({"slot": {"type": "integer", "description": "Save slot 0, 1 or 2 (default: the one saved last)"},
+                         "skill": {"type": "string", "description": "My Maps skill to load: easy, medium (default), hard or roguelike"},
+                         "game_dir": {"type": "string", "description": "Delver's folder (default the Steam one)"},
+                         "scale": PICTURE["scale"]})},
     {"name": "log", "description": "The game's recent messages.",
      "inputSchema": obj({"lines": {"type": "integer", "description": "How many (default 40)"},
                          "contains": {"type": "string", "description": "Only lines containing this"}})},
@@ -183,12 +192,34 @@ def call(name, args):
         return [text(asked("/use", picked(args, list(PLACE))))]
     if name == "wait":
         return [text(asked("/wait", picked(args, ["frames"])))]
+    if name == "go_to_save":
+        save = newest_save(args.get("game_dir") or GAME_DIR, args.get("slot"))
+        got = asked("/spot", {"save": save, "skill": args.get("skill")})
+        return [text({"save": save, **got}), image(shot({"scale": args.get("scale", 0.6), "hud": "0"}))]
     if name == "log":
         lines = ask("/log")[1].decode("utf-8", "replace").splitlines()
         if args.get("contains"):
             lines = [l for l in lines if args["contains"] in l]
         return [text("\n".join(lines[-int(args.get("lines", 40)):]))]
     raise RuntimeError("Unknown tool " + name)
+
+
+GAME_DIR = os.environ.get("DOOMDELVER_GAME_DIR", r"C:\Program Files (x86)\Steam\steamapps\common\Delver")
+
+
+def newest_save(game_dir, slot=None):
+    """The player.dat of the player's own game: of the slot asked for, or the one saved last."""
+    saves = os.path.join(game_dir, "save")
+    if slot is not None:
+        path = os.path.join(saves, str(slot), "player.dat")
+        if not os.path.isfile(path):
+            raise RuntimeError("No save in slot %s (%s)." % (slot, path))
+        return path
+    found = [os.path.join(saves, d, "player.dat") for d in ("0", "1", "2")]
+    found = [p for p in found if os.path.isfile(p)]
+    if not found:
+        raise RuntimeError("No saved game in " + saves)
+    return max(found, key=os.path.getmtime)
 
 
 def reply(id_, result=None, error=None):
