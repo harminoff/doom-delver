@@ -56,12 +56,17 @@ final class Specials {
         RAISE_TO_8_BELOW_CEILING(false),
         /** Doom's "donut": a pillar sinks and the ring round it rises, both to the floor outside the ring. */
         DONUT(true),
-        /** Up by the height of the shortest lower texture on the sector's lines. Needs the textures' sizes. */
-        RAISE_BY_TEXTURE(false);
+        /**
+         * Up by the height of the shortest lower texture on the sector's lines. Needs the textures' sizes.
+         * Kept on a tie: Doom's maps use it to raise a walkway out of a pool or a bridge across one
+         * (E2M2, E3M2, E4M7), which adds nothing here, where liquids can be waded, but shouldn't vanish.
+         */
+        RAISE_BY_TEXTURE(true);
 
         /**
          * Keep this move even when it doesn't add reachable area: lowering floors open passages and built
-         * stairs are the designed route. Raising floors can seal passages, so they must earn their place.
+         * stairs are the designed route. Raising floors can seal passages, so they must earn their place
+         * (a tie means nothing was sealed, but most raises that only tie are traps or decoration).
          */
         final boolean keepOnTie;
 

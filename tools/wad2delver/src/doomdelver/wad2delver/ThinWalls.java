@@ -204,6 +204,8 @@ final class ThinWalls {
             String any = texture(map, cx, cy, b.kind, 64);
             if (alongX == null) alongX = alongY != null ? alongY : any;
             if (alongY == null) alongY = alongX;
+            if (trace != null) trace.append(String.format(java.util.Locale.ROOT, "   box x %.2f-%.2f y %.2f-%.2f: along x %s, along y %s%n",
+                    b.x0, b.x1, b.y0, b.y1, alongX, alongY));
             float height = Math.min(b.high - b.low, 6f);
             String[] files = art.pillar(alongX, alongY, (int) Math.round((b.x1 - b.x0) * Art.SIZE), (int) Math.round((b.y1 - b.y0) * Art.SIZE), height, 0);
             if (files == null) return null;

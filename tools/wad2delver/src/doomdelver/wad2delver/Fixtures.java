@@ -1063,14 +1063,18 @@ final class Fixtures {
      *
      * Each tile of the sector gets a ceiling elevator that brings the ceiling down to the floor, as a secret
      * door's lifts it. A walk-over line becomes touch triggers on the tiles it crosses, a switch a button,
-     * and the timer a trigger on the start tile with a delay. Left open: a sector that is a door of its own
-     * (its panels start shut anyway), one under a sky, one that holds another mechanism or the player's
-     * start, and one bigger than {@link #MAX_CLOSER_TILES} tiles.
+     * and the timer a trigger on the start tile with a delay. Left open: one under a sky, one that holds
+     * another mechanism or the player's start, and one bigger than {@link #MAX_CLOSER_TILES} tiles.
+     *
+     * A sector that is a door of its own already has its panels: the line shuts them if they are open (see
+     * {@link #addDoorCloser}).
      */
     static void addClosers(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, boolean[] reserved,
-                           Converter.Result r, int[] startTile) {
+                           Converter.Result r, int[] startTile, List<DoorSet> doorSets) {
         int w = g.w, h = g.h, u = g.u;
         Set<Integer> doors = Converter.doorSectors(map);
+        Map<Integer, DoorSet> setOf = new HashMap<>();
+        for (DoorSet d : doorSets) setOf.put(d.sector, d);
         // What shuts each sector: its lines by tag, or "timer".
         Map<Integer, List<DoomMap.Line>> lines = new java.util.TreeMap<>();
         for (DoomMap.Line l : map.lines) {
@@ -1084,6 +1088,12 @@ final class Fixtures {
             List<DoomMap.Line> by = sec.tag == 0 ? null : lines.get(sec.tag);
             boolean timer = (sec.special & 0x1F) == 10;
             if (by == null && !timer) continue;
+            if (doors.contains(s)) {
+                DoorSet d = setOf.get(s);
+                if (by != null && d != null && addDoorCloser(map, g, ras, level, d, by)) r.doorClosers++;
+                else r.closersLeftOut++;
+                continue;
+            }
             List<Integer> tiles = new ArrayList<>();
             boolean fits = !doors.contains(s) && sec.ceiling > sec.floor && !Textures.isSky(sec.ceilingFlat);
             for (int i = 0; i < w * h && fits; i++) {
@@ -1183,6 +1193,136 @@ final class Fixtures {
                 }
             }
         }
+    }
+
+    /**
+     * Doom's "close door" lines aimed at a door that has panels here: crossing the line (or pressing its
+     * switch) shuts the door if it is open, and with a 30-second line opens it again after that.
+     *
+     * A Delver door only toggles when triggered, so whether it is open is kept as a value of the game's
+     * progression (for this run, until the player dies), under a key of this door's own. A ConditionalTrigger
+     * can't hold it: it acts on everything that reaches it, the door's own "open" included. The door's
+     * "open" or "close" as it is used goes through {@code -heard} to {@code -now-open} or {@code -now-shut},
+     * which set the value; whatever opens it from elsewhere (its switches, lines, key lock) sets it too. The
+     * line fires {@code -state}, which checks the value and only while it says "open" shuts the door (and
+     * sets "shut"). False if the door can't take part: one that shuts again by itself (it has its own timer)
+     * or that no line could be placed for.
+     */
+    private static boolean addDoorCloser(DoomMap map, Converter.Grid g, Converter.Raster ras, Level level, DoorSet d,
+                                         List<DoomMap.Line> by) {
+        int w = g.w, h = g.h, u = g.u;
+        for (Door p : d.panels) if (p.triggersId != null && p.triggersId.contains(d.id + "-used")) return false;
+        String state = d.id + "-state", mark = d.id + "-now-shut", markOpen = d.id + "-now-open", reopen = d.id + "-reopen",
+                heard = d.id + "-heard";
+        // Unique to this conversion of this door: a value left from another map can't be taken for it.
+        String key = "doomdelver-door-" + java.util.UUID.randomUUID();
+        boolean reopens = true;
+        for (DoomMap.Line l : by) reopens &= Specials.CLOSE_30.contains(l.special);
+
+        // The line's own triggers, as for any closer.
+        List<com.interrupt.dungeoneer.entities.Entity> made = new ArrayList<>();
+        Set<Integer> used = new HashSet<>();
+        for (DoomMap.Line l : by) {
+            double x1 = map.vx[l.v1], y1 = map.vy[l.v1], x2 = map.vx[l.v2], y2 = map.vy[l.v2];
+            double len = Math.hypot(x2 - x1, y2 - y1);
+            if (len == 0) continue;
+            boolean again = Specials.CLOSE_AGAIN.contains(l.special);
+            if (!Specials.CLOSE_USED.contains(l.special)) {
+                int steps = Math.max(1, (int) (len / (u / 8.0)));
+                for (int k = 0; k <= steps; k++) {
+                    int[] t = Converter.tileOf(g, x1 + (x2 - x1) * k / steps, y1 + (y2 - y1) * k / steps);
+                    if (t[0] < 0 || t[1] < 0 || t[0] >= w || t[1] >= h) continue;
+                    int i = t[0] + t[1] * w;
+                    if (ras.tiles[i] == null || ras.tiles[i].blockMotion || !used.add(i)) continue;
+                    com.interrupt.dungeoneer.entities.triggers.Trigger touch = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+                    touch.x = i % w + 0.5f;
+                    touch.y = i / w + 0.5f;
+                    touch.z = ras.tiles[i].floorHeight + 0.3f;
+                    touch.collision.set(0.45f, 0.45f, 1.5f);
+                    touch.triggerType = com.interrupt.dungeoneer.entities.triggers.Trigger.TriggerType.PLAYER_TOUCHED;
+                    touch.triggersId = state;
+                    touch.triggerResets = again;
+                    touch.triggerResetTime = 60f;
+                    made.add(touch);
+                }
+            } else {
+                double fx = (y2 - y1) / len, fy = -(x2 - x1) / len;
+                int[] t = Converter.tileOf(g, (x1 + x2) / 2 + fx * u * 0.35, (y1 + y2) / 2 + fy * u * 0.35);
+                int[] at = Converter.nearestOpen(ras.tiles, w, h, t[0], t[1], null);
+                if (at == null || Math.max(Math.abs(at[0] - t[0]), Math.abs(at[1] - t[1])) > 1 || !used.add(-1 - (at[0] + at[1] * w))) continue;
+                com.interrupt.dungeoneer.entities.triggers.ButtonModel b = button(state);
+                b.triggerResets = again;
+                b.triggerResetTime = 60f;
+                mount(b, ras.tiles, w, h, at[0], at[1], -fx, fy);
+                made.add(b);
+                made.add(glow(b, at[0] + 0.5f, at[1] + 0.5f));
+            }
+        }
+        if (made.isEmpty()) return false;
+
+        // Whatever opens the door from elsewhere (triggers and buttons; not its own panels, which also shut it) says so.
+        for (com.interrupt.dungeoneer.entities.Entity e : level.entities) {
+            if (e instanceof com.interrupt.dungeoneer.entities.triggers.Trigger) {
+                com.interrupt.dungeoneer.entities.triggers.Trigger t = (com.interrupt.dungeoneer.entities.triggers.Trigger) e;
+                if (t.triggersId != null && java.util.Arrays.asList(t.triggersId.split(",")).contains(d.id)) t.triggersId += "," + markOpen;
+            } else if (e instanceof com.interrupt.dungeoneer.entities.triggers.ButtonModel) {
+                com.interrupt.dungeoneer.entities.triggers.ButtonModel t = (com.interrupt.dungeoneer.entities.triggers.ButtonModel) e;
+                if (t.triggersId != null && java.util.Arrays.asList(t.triggersId.split(",")).contains(d.id)) t.triggersId += "," + markOpen;
+            }
+        }
+        for (com.interrupt.dungeoneer.entities.Entity e : made) level.entities.add(e);
+        for (Door p : d.panels) {
+            p.getsStuckOpen = false; // or a trigger could only ever open it
+            p.triggersId = (p.triggersId == null || p.triggersId.isEmpty() ? "" : p.triggersId + ",") + heard;
+        }
+
+        // The door's own word for what it did, sorted into the two setters.
+        com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger sort = new com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger();
+        sort.id = heard;
+        sort.triggerPropogates = true;
+        sort.compareType = com.interrupt.dungeoneer.entities.triggers.ConditionalTrigger.CompareType.EQUAL;
+        sort.testValue = "open";
+        sort.triggersId = markOpen;
+        sort.triggersOnFail = mark;
+        sort.triggerResets = true;
+        sort.triggerResetTime = 0f;
+        level.entities.add(hidden(sort, d.cx, d.cy, d.z));
+        String[][] setters = {{mark, "shut"}, {markOpen, "open"}};
+        for (String[] s : setters) {
+            com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger set = new com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger();
+            set.id = s[0];
+            set.progressionKey = key;
+            set.newProgressionValue = s[1];
+            set.progressionType = com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger.ProgressionType.UNLIMITED;
+            set.persistance = com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger.ProgressionPersistance.UNTIL_DEATH;
+            set.triggersId = "";
+            set.triggerResets = true;
+            set.triggerResetTime = 0f;
+            level.entities.add(hidden(set, d.cx, d.cy, d.z));
+        }
+        // The line's question: shut the door only if it is open.
+        com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger ask = new com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger();
+        ask.id = state;
+        ask.progressionKey = key + "-asked";
+        ask.newProgressionValue = "yes";
+        ask.progressionType = com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger.ProgressionType.UNLIMITED;
+        ask.persistance = com.interrupt.dungeoneer.entities.triggers.ProgressionTrigger.ProgressionPersistance.UNTIL_DEATH;
+        ask.checkProgressionKey = key;
+        ask.checkProgressionValue = "open";
+        ask.triggersId = d.id + "," + mark + (reopens ? "," + reopen : "");
+        ask.triggerResets = true;
+        ask.triggerResetTime = 0f;
+        level.entities.add(hidden(ask, d.cx, d.cy, d.z));
+        if (reopens) {
+            com.interrupt.dungeoneer.entities.triggers.Trigger back = new com.interrupt.dungeoneer.entities.triggers.Trigger();
+            back.id = reopen;
+            back.triggerDelay = CLOSE_30_WAIT;
+            back.triggersId = d.id + "," + markOpen;
+            back.triggerResets = true;
+            back.triggerResetTime = 0f;
+            level.entities.add(hidden(back, d.cx, d.cy, d.z));
+        }
+        return true;
     }
 
     static void closeSecretDoors(Converter.Raster ras, Converter.Result r) {

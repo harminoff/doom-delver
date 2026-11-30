@@ -167,8 +167,8 @@ final class Sounds {
     /**
      * Doom's sprite frames for each of the mod's monsters: the sprite's name, then the frames it walks,
      * attacks, flinches and dies with. Seen from the front only: Delver's own monsters always face the
-     * player too. A monster too wide for a cell (the spider mastermind) or missing from the player's WAD
-     * keeps Delver's look.
+     * player too. The cyberdemon's and the spider mastermind's frames go in huge cells (see Art.block). A
+     * monster missing from the player's WAD keeps Delver's look.
      */
     static final Map<String, String[]> FRAMES = new java.util.LinkedHashMap<>();
 
@@ -179,7 +179,8 @@ final class Sounds {
                 {"DEMON", "SARG", "ABCD", "EFG", "H", "IJKLMN"}, {"CACODEMON", "HEAD", "A", "BCD", "E", "GHIJKL"},
                 {"PAIN ELEMENTAL", "PAIN", "ABC", "DEF", "G", "HIJKLM"}, {"BARON", "BOSS", "ABCD", "EFG", "H", "IJKLMNO"},
                 {"REVENANT", "SKEL", "ABCDEF", "JK", "L", "MNOPQ"}, {"ARACHNOTRON", "BSPI", "ABCDEF", "GH", "I", "JKLMNOP"},
-                {"ARCH-VILE", "VILE", "ABCDEF", "GHIJKLMNOP", "Q", "RSTUVWXYZ"}, {"CYBERDEMON", "CYBR", "ABCD", "EF", "G", "HIJKLMNOP"}};
+                {"ARCH-VILE", "VILE", "ABCDEF", "GHIJKLMNOP", "Q", "RSTUVWXYZ"}, {"CYBERDEMON", "CYBR", "ABCD", "EF", "G", "HIJKLMNOP"},
+                {"SPIDER MASTERMIND", "SPID", "ABCDEF", "GH", "I", "JKLMNOPQRS"}};
         for (String[] m : f) FRAMES.put(m[0], new String[] {m[1], m[2], m[3], m[4], m[5]});
     }
 

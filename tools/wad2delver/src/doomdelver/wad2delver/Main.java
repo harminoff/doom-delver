@@ -179,6 +179,10 @@ public final class Main {
         System.out.printf("  floor moves: %d happen in play on %d tile(s), %d already in their finished state%n",
                 r.liveFloorMoves, r.liveFloorTiles, r.floorMovesPreApplied);
         for (String boss : r.bossNote.split("\n")) if (!boss.isEmpty()) System.out.println("  boss: " + boss);
+        if (r.closers + r.doorClosers + r.closersLeftOut > 0) {
+            System.out.printf("  closers: %d sector(s) shut on %d tile(s), %d door(s) shut by a line if open, %d left out%n",
+                    r.closers, r.closerTiles, r.doorClosers, r.closersLeftOut);
+        }
         System.out.printf("  thin geometry: %d thin-wall tile(s)%s, %d window tile(s), %d frame tile(s), %d taken by walls and windows along the grid (%d of them standable, %d more left alone), %d small platform(s) or pit(s), %d sky tile(s)%n",
                 r.thinWallTiles, r.thinWallsDropped ? " left out (they cut off too much of the map)" : "", r.windowTiles, r.frameTiles, r.claimedTiles, r.claimedStandable, r.claimsRefused, r.islandTiles, r.skyTiles);
         if (!r.floorChangesApplied.isEmpty()) System.out.println("  floor moves kept: " + r.floorChangesApplied);

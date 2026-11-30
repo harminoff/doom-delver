@@ -494,11 +494,14 @@ final class DevServer {
                         .append(",\"x\":").append(num(e.x)).append(",\"y\":").append(num(e.y)).append(",\"z\":").append(num(e.z))
                         .append(",\"distance\":").append(num(d)).append(",\"active\":").append(e.isActive).append(",\"solid\":").append(e.isSolid);
                 if (e instanceof Monster) out.append(",\"hp\":").append(((Monster) e).hp).append(",\"onDeath\":").append(quote(field(e, "triggersOnDeath")));
+                // Triggers, and anything else that fires ids (buttons, doors), by their fields.
+                String fires = field(e, "triggersId");
+                if (fires != null) out.append(",\"triggers\":").append(quote(fires));
                 if (e instanceof com.interrupt.dungeoneer.entities.triggers.Trigger) {
                     com.interrupt.dungeoneer.entities.triggers.Trigger t = (com.interrupt.dungeoneer.entities.triggers.Trigger) e;
-                    out.append(",\"triggers\":").append(quote(t.triggersId)).append(",\"value\":").append(quote(t.triggerValue))
-                            .append(",\"status\":").append(quote(field(t, "triggerStatus")));
+                    out.append(",\"value\":").append(quote(t.triggerValue)).append(",\"status\":").append(quote(field(t, "triggerStatus")));
                 }
+                if (e instanceof com.interrupt.dungeoneer.entities.Door) out.append(",\"door\":").append(quote(String.valueOf(((com.interrupt.dungeoneer.entities.Door) e).doorState)));
                 if (e.drawable instanceof DrawableSprite) {
                     DrawableSprite s = (DrawableSprite) e.drawable;
                     out.append(",\"tex\":").append(s.tex).append(",\"sheet\":").append(quote(s.atlas != null ? s.atlas.name : e.spriteAtlas));

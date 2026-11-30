@@ -35,7 +35,7 @@ import java.util.zip.CRC32;
  * flats), then in the Doom game's WAD.
  */
 final class Art {
-    static final int CELLS = 128, COLUMNS = 8, SIZE = 64, BIG = 128;
+    static final int CELLS = 128, COLUMNS = 8, SIZE = 64, BIG = 128, HUGE = 256;
     static final String LIST = "data/doomdelver-art.txt";
 
     private final File dir;
@@ -44,7 +44,10 @@ final class Art {
     private boolean hasPalette;
     /**
      * Every cell, in order: "F name crc", "W name crc strip", "S lump crc" for a small sprite, or
-     * "B owner lump crc" for a big one ({@value #BIG} pixels a side: a decoration, or a frame of a monster).
+     * "B owner lump crc" for a big one ({@value #BIG} pixels a side: a decoration, or a frame of a monster),
+     * "H owner lump crc" for a huge one ({@value #HUGE} a side: a frame of a monster too big for a big cell,
+     * the cyberdemon's or the spider mastermind's), "A DECOR lump crc" for one that hangs ({@value #BIG} a
+     * side, the picture at the top of its cell).
      */
     private final List<String> cells = new ArrayList<>();
     private final Map<String, Integer> cellAt = new HashMap<>();
@@ -226,19 +229,67 @@ final class Art {
         return tex;
     }
 
-    /** A big sprite's picture: its feet at the bottom of the cell, and Doom's own middle in the cell's middle. Null if it doesn't fit. */
-    private int[] bigPicture(String lump) {
+    /**
+     * A big sprite's picture in a cell {@code size} pixels a side: its feet at the bottom of the cell, and
+     * Doom's own middle in the cell's middle. Null if it doesn't fit.
+     */
+    private int[] bigPicture(String lump, int size) {
+        return bigPicture(lump, size, false);
+    }
+
+    /** As {@link #bigPicture(String, int)}, or with the picture's top at the top of the cell (a thing that hangs). */
+    private int[] bigPicture(String lump, int size, boolean hangs) {
         for (Wad wad : wads) {
             int at = last(wad, lump);
+            boolean mirrored = false;
+            // A sprite lump can hold two frames, as in SPIDA1D1: the first as it is, the second mirrored.
+            if (at < 0 && lump.length() == 6) {
+                for (int i = 0; i < wad.lumps.size(); i++) {
+                    String n = wad.lumps.get(i).name;
+                    if (n.length() != 8 || !n.startsWith(lump.substring(0, 4))) continue;
+                    if (n.startsWith(lump)) at = i;
+                    else if (n.substring(6).equals(lump.substring(4))) {
+                        at = i;
+                        mirrored = true;
+                    }
+                }
+            }
             if (at < 0 || wad.lumps.get(at).size <= 8) continue;
             ByteBuffer b = wad.lumpData(at);
             int pw = b.getShort(0) & 0xffff, ph = b.getShort(2) & 0xffff, left = b.getShort(4);
-            if (pw == 0 || ph == 0 || pw > BIG || ph > BIG || 8 + pw * 4 > b.limit()) return null;
-            int[] px = new int[BIG * BIG];
-            draw(b, px, BIG, BIG, Math.max(0, Math.min(BIG - pw, BIG / 2 - left)), BIG - ph);
+            if (pw == 0 || ph == 0 || pw > size || ph > size || 8 + pw * 4 > b.limit()) return null;
+            if (mirrored) left = pw - left;
+            int[] px = new int[size * size];
+            int ox = Math.max(0, Math.min(size - pw, size / 2 - left));
+            draw(b, px, size, size, ox, hangs ? 0 : size - ph);
+            if (mirrored) {
+                for (int y = 0; y < size; y++) {
+                    for (int x = 0; x < pw / 2; x++) {
+                        int l = ox + x + y * size, r = ox + pw - 1 - x + y * size;
+                        int keep = px[l];
+                        px[l] = px[r];
+                        px[r] = keep;
+                    }
+                }
+            }
             return px;
         }
         return null;
+    }
+
+    /**
+     * The cell of a decoration that hangs from the ceiling (a hanging body), its picture at the top of the
+     * cell, in a set drawn hanging down from the thing's height; null if these WADs don't have it or it
+     * is bigger than a cell.
+     */
+    Textures.Tex hanging(String lump) {
+        if (lump == null || !hasPalette) return null;
+        String key = "HANG:" + lump.toUpperCase(Locale.ROOT);
+        if (sprites.containsKey(key)) return sprites.get(key);
+        int[] px = bigPicture(lump.toUpperCase(Locale.ROOT), BIG, true);
+        Textures.Tex tex = px == null ? null : cell("A DECOR " + lump.toUpperCase(Locale.ROOT) + " " + crc(px), px, 'A', "DECOR");
+        sprites.put(key, tex);
+        return tex;
     }
 
     /** The cell of a decoration's sprite, or null if these WADs don't have it or it is bigger than a cell. */
@@ -250,13 +301,22 @@ final class Art {
 
     /**
      * Cells for the frames of one monster, one after the other in the same set (an animation is a run of
-     * cell numbers). Each name is a list of lumps to try, separated by "|". Null if any frame is missing
-     * or too big: a monster with half its frames would be worse than Delver's.
+     * cell numbers). Each name is a list of lumps to try, separated by "|". The frames are big cells, or
+     * huge ones if any frame is too big for a big cell. Null if any frame is missing or too big even for a
+     * huge cell: a monster with half its frames would be worse than Delver's.
      */
     Textures.Tex[] block(String owner, List<String> frames) {
         if (!hasPalette) return null;
         String memo = owner + frames;
         if (blocks.containsKey(memo)) return blocks.get(memo);
+        Textures.Tex[] out = blockOf(owner, frames, 'B');
+        if (out == null) out = blockOf(owner, frames, 'H');
+        blocks.put(memo, out);
+        return out;
+    }
+
+    private Textures.Tex[] blockOf(String owner, List<String> frames, char kind) {
+        int size = cellWidth(kind);
         Textures.Tex[] out = null;
         List<String> keys = new ArrayList<>();
         List<int[]> pictures = new ArrayList<>();
@@ -264,14 +324,14 @@ final class Art {
             int[] px = null;
             String found = null;
             for (String lump : frame.split("\\|")) {
-                px = bigPicture(lump.toUpperCase(Locale.ROOT));
+                px = bigPicture(lump.toUpperCase(Locale.ROOT), size);
                 if (px != null) {
                     found = lump.toUpperCase(Locale.ROOT);
                     break;
                 }
             }
             if (px == null) break;
-            keys.add("B " + owner + " " + found + " " + crc(px));
+            keys.add(kind + " " + owner + " " + found + " " + crc(px));
             pictures.add(px);
         }
         if (keys.size() == frames.size()) {
@@ -280,13 +340,13 @@ final class Art {
             if (!have) {
                 // New: a run must not straddle two sets, so the rest of this set is left empty if it would.
                 int nth = 0;
-                for (String c : cells) if (c.charAt(0) == 'B') nth++;
+                for (String c : cells) if (c.charAt(0) == kind) nth++;
                 if (keys.size() <= CELLS) {
                     while (nth % CELLS + keys.size() > CELLS) {
-                        String pad = "B PAD " + nth + " 0";
+                        String pad = kind + " PAD " + nth + " 0";
                         cellAt.put(pad, cells.size());
                         cells.add(pad);
-                        added.put(cells.size() - 1, new int[BIG * BIG]);
+                        added.put(cells.size() - 1, new int[size * size]);
                         nth++;
                     }
                     // Appended together even if one of them is already there from an older run.
@@ -302,10 +362,9 @@ final class Art {
             }
             if (have) {
                 out = new Textures.Tex[keys.size()];
-                for (int i = 0; i < out.length; i++) out[i] = cell(keys.get(i), pictures.get(i), 'B', owner);
+                for (int i = 0; i < out.length; i++) out[i] = cell(keys.get(i), pictures.get(i), kind, owner);
             }
         }
-        blocks.put(memo, out);
         return out;
     }
 
@@ -380,15 +439,15 @@ final class Art {
     }
 
     private static String kindName(char kind) {
-        return kind == 'W' ? "walls" : kind == 'S' ? "things" : kind == 'B' ? "sprites" : "flats";
+        return kind == 'W' ? "walls" : kind == 'S' ? "things" : kind == 'B' ? "sprites" : kind == 'H' ? "huge" : kind == 'A' ? "hanging" : "flats";
     }
 
     private static int cellWidth(char kind) {
-        return kind == 'B' ? BIG : SIZE;
+        return kind == 'B' || kind == 'A' ? BIG : kind == 'H' ? HUGE : SIZE;
     }
 
     private static int cellHeight(char kind) {
-        return kind == 'B' ? BIG : kind == 'W' ? SIZE * 2 : SIZE;
+        return kind == 'B' || kind == 'A' ? BIG : kind == 'H' ? HUGE : kind == 'W' ? SIZE * 2 : SIZE;
     }
 
     private static String setName(char kind, int set) {
@@ -406,6 +465,8 @@ final class Art {
         if (added.isEmpty()) return;
         Map<String, BufferedImage> open = new HashMap<>();
         Map<Character, Integer> nth = new HashMap<>();
+        Map<Character, Integer> total = new HashMap<>();
+        for (String c : cells) total.merge(c.charAt(0), 1, Integer::sum);
         for (int i = 0; i < cells.size(); i++) {
             char kind = cells.get(i).charAt(0);
             int n = nth.merge(kind, 1, Integer::sum) - 1;
@@ -416,7 +477,12 @@ final class Art {
             int cellHeight = cellHeight(kind), cellWidth = cellWidth(kind);
             if (image == null) {
                 File f = new File(dir, file);
-                image = new BufferedImage(COLUMNS * cellWidth, CELLS / COLUMNS * cellHeight, BufferedImage.TYPE_INT_ARGB);
+                int rows = CELLS / COLUMNS;
+                if (kind == 'H') {
+                    int inSet = Math.min(CELLS, total.get(kind) - n / CELLS * CELLS);
+                    rows = (inSet + COLUMNS - 1) / COLUMNS;
+                }
+                image = new BufferedImage(COLUMNS * cellWidth, rows * cellHeight, BufferedImage.TYPE_INT_ARGB);
                 if (f.exists()) {
                     BufferedImage old = ImageIO.read(f);
                     if (old != null) image.getGraphics().drawImage(old, 0, 0, null);
@@ -466,10 +532,14 @@ final class Art {
      * and less than nothing for cells taller than a tile.
      */
     static String spriteSetsJson(File myMapsDir) throws IOException {
-        int count = spriteCells(myMapsDir).size(), big = 0;
+        int count = spriteCells(myMapsDir).size(), big = 0, huge = 0, hanging = 0;
         File list = new File(myMapsDir, LIST);
-        if (list.exists()) for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) if (line.startsWith("B ")) big++;
-        if (count == 0 && big == 0) return null;
+        if (list.exists()) for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+            if (line.startsWith("B ")) big++;
+            if (line.startsWith("H ")) huge++;
+            if (line.startsWith("A ")) hanging++;
+        }
+        if (count == 0 && big == 0 && huge == 0 && hanging == 0) return null;
         StringBuilder out = new StringBuilder("[");
         for (int set = 0; set * CELLS < count; set++) {
             out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('S', set))
@@ -481,6 +551,17 @@ final class Art {
             out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('B', set))
                     .append("\", \"scale\": 2.0, \"name\": \"").append(setName('B', set)).append("\", \"y_offset\": -0.5}");
         }
+        // Huge cells are four tiles a side.
+        for (int set = 0; set * CELLS < huge; set++) {
+            out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('H', set))
+                    .append("\", \"scale\": 4.0, \"name\": \"").append(setName('H', set)).append("\", \"y_offset\": -1.5}");
+        }
+        // Hanging cells are big ones drawn down from the thing's height (the ceiling, half a tile up as things
+        // are): the middle of the cell a tile below it, so the cell's top meets the ceiling.
+        for (int set = 0; set * CELLS < hanging; set++) {
+            out.append(out.length() > 1 ? "," : "").append("\n    {\"columns\": ").append(COLUMNS).append(", \"filename\": \"").append(setFile('A', set))
+                    .append("\", \"scale\": 2.0, \"name\": \"").append(setName('A', set)).append("\", \"y_offset\": 1.5}");
+        }
         return out.append("\n]\n").toString();
     }
 
@@ -489,15 +570,17 @@ final class Art {
         Map<String, Textures.Tex> out = new java.util.LinkedHashMap<>();
         File list = new File(myMapsDir, LIST);
         if (!list.exists()) return out;
-        int nth = 0;
+        Map<Character, Integer> nth = new HashMap<>();
         String last = null;
         for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
-            if (!line.startsWith("B ")) continue;
+            char kind = line.isEmpty() ? ' ' : line.charAt(0);
+            if (kind != 'B' && kind != 'H') continue;
             String owner = line.split(" ")[1];
+            int n = nth.getOrDefault(kind, 0);
             // A later run of the same owner (its frames changed) replaces the earlier one.
-            if (!owner.equals(last)) out.put(owner, new Textures.Tex(owner, setName('B', nth / CELLS), nth % CELLS));
-            last = owner;
-            nth++;
+            if (!(kind + owner).equals(last)) out.put(owner, new Textures.Tex(owner, setName(kind, n / CELLS), n % CELLS));
+            last = kind + owner;
+            nth.put(kind, n + 1);
         }
         return out;
     }

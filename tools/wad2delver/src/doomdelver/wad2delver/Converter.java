@@ -134,6 +134,8 @@ public final class Converter {
         public int thinMeshTiles;
         /** Open sectors that a line, a switch or a timer shuts like a door, and ones left open because they wouldn't fit. */
         public int closers, closerTiles, closersLeftOut;
+        /** Doors with panels that a "close door" line shuts if they are open. */
+        public int doorClosers;
         /** Doors given Delver doors, the one-tile panels they use, and doors left as open gaps (diagonal, too wide, ...). */
         public int doors, doorPanels, doorsLeftOpen;
         /** Doors Doom marks secret, built as a piece of wall that opens. */
@@ -485,7 +487,7 @@ public final class Converter {
         if (o.barriers) Fixtures.addBarriers(map, g, ras, level, reserved, r);
         Fixtures.addSectorEffects(map, g, ras, level, o, r);
         Fixtures.addCrushersAndPlatforms(map, g, ras, level, sp, floor, ceil, reserved, r);
-        Fixtures.addClosers(map, g, ras, level, reserved, r, startTile);
+        Fixtures.addClosers(map, g, ras, level, reserved, r, startTile, doorSets);
         if (o.things) addThings(map, g, ras, level, o, r, reserved, startTile == null ? null : links);
         if (!sp.bossActions.isEmpty() && startTile != null) addBossDeaths(map, sp, g, ras, level, reserved, startTile, doorSets, o, r);
 
@@ -1836,8 +1838,8 @@ public final class Converter {
             }
             Tile tile = ras.tiles[tx + ty * w];
             // Doom's own sprite for a decoration, if the player has it: thin, so it fits where a set piece wouldn't.
-            Textures.Tex decor = o.sprites != null && m.kind == Things.Kind.DECORATION && !m.hangs
-                    ? o.sprites.big(Things.DECOR_SPRITES.get(t.type)) : null;
+            Textures.Tex decor = o.sprites == null || m.kind != Things.Kind.DECORATION ? null
+                    : m.hangs ? o.sprites.hanging(Things.HANGING_SPRITES.get(t.type)) : o.sprites.big(Things.DECOR_SPRITES.get(t.type));
             if (m.solid) {
                 // Solid set pieces never go where the player starts or on a lift, teleporter or exit tile.
                 if ((tx == r.startTileX && ty == r.startTileY) || reserved[tx + ty * w]

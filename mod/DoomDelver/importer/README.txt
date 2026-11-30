@@ -56,7 +56,7 @@ on; press "Update all" to convert the maps you already have again.
   looks in your hand), and health, armor and power-ups stay the Delver items they become.
 - Doom monster sprites: the mod's monsters are drawn with Doom's own sprites, seen from the front.
   They move, fight and sound as before. A monster your WAD doesn't have (Doom II's, with a Doom WAD)
-  keeps its Delver look, as do the spider mastermind and cyberdemon, which are too big to fit.
+  keeps its Delver look. With Doom item sprites on, hanging bodies are Doom's too.
 - Doom map names (on to begin with): a map is called by its own name where that is known, "Hangar"
   and not "doom1 E1M1". A map you renamed yourself keeps your name.
 

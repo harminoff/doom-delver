@@ -248,8 +248,10 @@ final class Things {
         }
     }
 
-    /** Doom's sprite for a decoration that stands on the floor, by thing type. Hanging ones keep the game's chains. */
+    /** Doom's sprite for a decoration that stands on the floor, by thing type. */
     static final Map<Integer, String> DECOR_SPRITES = new HashMap<>();
+    /** Doom's sprite for one that hangs from the ceiling (see Art.hanging); without it, the game's chains. */
+    static final Map<Integer, String> HANGING_SPRITES = new HashMap<>();
     /** Decorations that give light, and its colour. */
     private static final Map<Integer, float[]> LAMPS = new HashMap<>();
 
@@ -260,6 +262,9 @@ final class Things {
                 29, "POL3A0", 41, "CEYEA0", 42, "FSKUA0", 10, "PLAYW0", 12, "PLAYW0", 15, "PLAYN0", 18, "POSSL0", 19, "SPOSL0", 20, "TROOM0",
                 21, "SARGN0", 22, "HEADL0", 24, "POL5A0", 79, "POB1A0", 80, "POB2A0", 81, "BRS1A0"};
         for (int i = 0; i < pairs.length; i += 2) DECOR_SPRITES.put((Integer) pairs[i], (String) pairs[i + 1]);
+        Object[] hanging = {49, "GOR1A0", 50, "GOR2A0", 51, "GOR3A0", 52, "GOR4A0", 53, "GOR5A0", 59, "GOR2A0", 60, "GOR4A0",
+                61, "GOR3A0", 62, "GOR5A0", 63, "GOR1A0", 73, "HDB1A0", 74, "HDB2A0", 75, "HDB3A0", 76, "HDB4A0", 77, "HDB5A0", 78, "HDB6A0"};
+        for (int i = 0; i < hanging.length; i += 2) HANGING_SPRITES.put((Integer) hanging[i], (String) hanging[i + 1]);
         float[] white = {1f, 1f, 0.9f}, warm = {1f, 0.75f, 0.45f}, blue = {0.35f, 0.5f, 1f}, green = {0.35f, 1f, 0.4f}, red = {1f, 0.3f, 0.25f};
         for (int t : new int[] {2028, 85, 86}) LAMPS.put(t, white);
         for (int t : new int[] {34, 35, 70}) LAMPS.put(t, warm);
