@@ -838,6 +838,22 @@ public final class Converter {
                     if (o.stairRuns) {
                         for (Integer f = heights.lower(own); f != null && fMin - f <= DOOM_STEP; f = heights.lower(f)) fMin = f;
                         for (Integer f = heights.higher(own); f != null && f - fMax <= DOOM_STEP; f = heights.higher(f)) fMax = f;
+                        // A tile that is mostly level floor beside a stair, holding only a strip of the stair's
+                        // side (a stair narrower than the tiles it crosses: E1M2's ramp into its central building),
+                        // stays level: as a ramp it rises from the floor around it into a slanting wing beside the
+                        // stair. Beside, not at its foot: the strip runs along an edge of the tile and climbs
+                        // along that edge, where the first step at a stair's foot runs across it at one height.
+                        int ownCount = 0, seenHere = 0;
+                        for (int sx = 0; sx < n; sx++) {
+                            for (int sy = 0; sy < n; sy++) {
+                                if (grid[sx][sy] < 0) continue;
+                                seenHere++;
+                                if (floor[grid[sx][sy]] == own) ownCount++;
+                            }
+                        }
+                        if ((own == fMin || own == fMax) && ownCount * 2 >= seenHere - n) {
+                            if (besideStair(grid, floor, n, own, fMin, fMax)) gentle = false;
+                        }
                     } else {
                         // The older rule: every height in the tile, which must all climb in walkable steps.
                         Integer prev = null;
@@ -1034,6 +1050,38 @@ public final class Converter {
                 ramp.put(idx, c);
             }
         }
+        // A ramp that slopes sideways off a stair: the tile it slopes toward (or away from) is a step of a stair
+        // that climbs across that direction, with a lower floor on one side and a higher one on the other. It is
+        // the edge of a stair narrower than its tiles, not part of its climb (E1M2's ramp into its central
+        // building), and as a ramp it is a slanting flap beside the stair; level, it is a step at most.
+        if (o.stairRuns) {
+            List<Integer> sideways = new ArrayList<>();
+            for (Map.Entry<Integer, double[]> e : ramp.entrySet()) {
+                int idx = e.getKey(), x = idx % w, y = idx / w;
+                double[] c = e.getValue();
+                double gx = (c[1] + c[3] - c[0] - c[2]) / 2, gy = (c[2] + c[3] - c[0] - c[1]) / 2;
+                if (Math.abs(gx) < 0.5 && Math.abs(gy) < 0.5) continue;
+                boolean alongX = Math.abs(gx) >= Math.abs(gy);
+                // The neighbour the slope runs into, uphill or down, whichever is a stair step.
+                for (int sgn = -1; sgn <= 1; sgn += 2) {
+                    int nx = x + (alongX ? sgn : 0), ny = y + (alongX ? 0 : sgn);
+                    if (!climbsAcross(tiles, w, h, nx, ny, alongX)) continue;
+                    if (Math.abs(tiles[nx + ny * w].floorHeight - tiles[idx].floorHeight) > DOOM_STEP / v + 1e-3) continue;
+                    // Only at the edge of a stair: no other ramp beside it (inside a winding stair every tile
+                    // is next to a step climbing some other way, and needs its slope to join the next).
+                    boolean alone = true;
+                    for (int[] dd : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        int j = (x + dd[0]) + (y + dd[1]) * w;
+                        if (x + dd[0] == nx && y + dd[1] == ny) continue;
+                        if (ramp.containsKey(j)) alone = false;
+                    }
+                    if (!alone) continue;
+                    sideways.add(idx);
+                    break;
+                }
+            }
+            for (int idx : sideways) ramp.remove(idx);
+        }
         // Make every grid corner a single height so neighbouring tiles join without seams: ramp tiles that
         // meet at a corner share the average of their values, and a ramp corner next to flat tiles of one
         // height snaps to it when within a Doom step. Ramps whose stairs are more than a Doom step apart (a
@@ -1228,6 +1276,60 @@ public final class Converter {
 
     private static boolean empty(int open, int total) {
         return total > 0 && open <= total * 0.15;
+    }
+
+    /**
+     * Whether a tile's stair samples (the other floors of its run) are a strip along one edge, at most half the
+     * tile deep, whose height changes along the edge: the side of a stair running past the tile.
+     */
+    private static boolean besideStair(int[][] grid, int[] floor, int n, int own, int fMin, int fMax) {
+        for (int axis = 0; axis < 2; axis++) {
+            for (int side = 0; side < 2; side++) {
+                boolean inStrip = true, varies = false, any = false;
+                // Per position along the edge: the height seen there (any sample across the strip).
+                Integer[] along = new Integer[n];
+                for (int a = 0; a < n && inStrip; a++) {
+                    for (int b = 0; b < n; b++) {
+                        int sx = axis == 0 ? b : a, sy = axis == 0 ? a : b; // axis 0: strip of columns (b across), 1: rows
+                        int s = grid[sx][sy];
+                        if (s < 0) continue;
+                        int f = floor[s];
+                        if (f == own || f < fMin || f > fMax) continue;
+                        any = true;
+                        int depth = side == 0 ? b : n - 1 - b;
+                        if (depth >= n / 2) {
+                            inStrip = false;
+                            break;
+                        }
+                        if (along[a] == null) along[a] = f;
+                    }
+                }
+                if (!inStrip || !any) continue;
+                Integer first = null;
+                for (Integer f : along) {
+                    if (f == null) continue;
+                    if (first == null) first = f;
+                    else if (!f.equals(first)) varies = true;
+                }
+                if (varies) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether the open tile at (x, y) is a step of a stair that climbs across the given axis: of its two
+     * neighbours across it (north and south when {@code alongX}, else east and west), one is lower and one
+     * higher, each by at most a Doom step.
+     */
+    private static boolean climbsAcross(Tile[] tiles, int w, int h, int x, int y, boolean alongX) {
+        if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return false;
+        Tile s = tiles[x + y * w];
+        if (s == null || s.blockMotion) return false;
+        Tile a = alongX ? tiles[x + (y - 1) * w] : tiles[x - 1 + y * w], b = alongX ? tiles[x + (y + 1) * w] : tiles[x + 1 + y * w];
+        if (a == null || b == null || a.blockMotion || b.blockMotion) return false;
+        float da = a.floorHeight - s.floorHeight, db = b.floorHeight - s.floorHeight;
+        return da * db < 0 && Math.abs(da) > 1e-3 && Math.abs(db) > 1e-3 && Math.max(Math.abs(da), Math.abs(db)) <= 0.5f;
     }
 
     /** The average of a corner's samples in range: those not in a sill, or failing them, those that are. */
