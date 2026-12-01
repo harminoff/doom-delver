@@ -20,6 +20,7 @@ param(
     [switch]$WithMyMaps,
     [string]$MyMapsDir,
     [switch]$WithHD,
+    [string]$HDDir,
     [switch]$Stop
 )
 $ErrorActionPreference = 'Stop'
@@ -76,7 +77,11 @@ foreach ($id in @('892124048', '2806440139')) {
     if (Test-Path -LiteralPath $item) { Add-Link "Workshop-$id" (Resolve-Path -LiteralPath $item).Path }
     else { Write-Host "  (Workshop item $id isn't on this PC: its monsters or guns will be missing)" }
 }
-if ($WithHD) {
+if ($HDDir) { $WithHD = $true }
+if ($HDDir) {
+    if (-not (Test-Path (Join-Path $HDDir 'java\hddelver\Main.class'))) { throw "No built Delver HD in $HDDir (java\hddelver\Main.class)" }
+    Add-Link 'HDDelver' (Resolve-Path -LiteralPath $HDDir).Path
+} elseif ($WithHD) {
     $hd = Get-ChildItem (Join-Path $GameDir '..\..\workshop\content\249630') -Directory -ErrorAction SilentlyContinue |
         Where-Object { Test-Path (Join-Path $_.FullName 'java\hddelver\Main.class') } | Select-Object -First 1
     if (-not $hd) { $hd = Get-Item -LiteralPath (Join-Path $GameDir 'mods\HDDelver') -ErrorAction SilentlyContinue }

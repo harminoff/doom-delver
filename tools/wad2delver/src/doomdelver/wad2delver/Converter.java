@@ -1483,6 +1483,14 @@ public final class Converter {
      * numbers below). A sector whose light blinks, strobes, glows or flickers in Doom gets the game's
      * animated light for its fill (a DynamicLight; worked out every frame, so only those sectors have them).
      */
+    /**
+     * The id every fill light is given: light standing in for Doom's sector brightness, with no source of
+     * its own. Delver makes nothing of it (no trigger uses it); Delver HD, if it is there, casts no shadows
+     * from these and keeps its shadows and relief for the lights that come from somewhere (light panels,
+     * lamps, torches, liquids).
+     */
+    static final String FILL_ID = "hd-fill";
+
     private static void addLights(DoomMap map, Raster ras, Level level, Options o, Result r, int w, int h) {
         if (o.lightSpacing <= 0) return;
         boolean pools = "pools".equals(o.lighting), even = "even".equals(o.lighting);
@@ -1509,7 +1517,9 @@ public final class Converter {
                     level.entities.add(d);
                     r.animatedLights++;
                 } else {
-                    level.entities.add(HubBuilder.light(x, y, z, new Color(red * k, green * k, blue * k, 1f), range));
+                    Light fill = HubBuilder.light(x, y, z, new Color(red * k, green * k, blue * k, 1f), range);
+                    fill.id = FILL_ID;
+                    level.entities.add(fill);
                 }
                 r.lights++;
             }
