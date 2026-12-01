@@ -1472,7 +1472,8 @@ public final class Converter {
      * - a dim warm fill, a light on every fourth tile at about half its sector's brightness, so a dark
      *   sector is dark and a bright one brighter, but nothing is evenly lit;
      * - a bright light under every ceiling that is a light in Doom (its flat is a light panel), so those
-     *   throw pools of light with shadow between them;
+     *   throw pools of light with shadow between them, in the panel's own colour where Doom's pictures are
+     *   drawn (see {@link Art#lightColour}), else white;
      * - a glow in its own colour over liquids: green over slime, orange over lava, red over blood, blue
      *   over water;
      * - a cool light under open sky.
@@ -1490,6 +1491,9 @@ public final class Converter {
      * lamps, torches, liquids).
      */
     static final String FILL_ID = "hd-fill";
+
+    /** The light under a white light panel, its brightest channel 1 (see {@link Art#lightColour}). */
+    private static final float[] PANEL_WHITE = {1f, 0.95f, 0.85f};
 
     private static void addLights(DoomMap map, Raster ras, Level level, Options o, Result r, int w, int h) {
         if (o.lightSpacing <= 0) return;
@@ -1538,7 +1542,11 @@ public final class Converter {
                 boolean sky = Textures.isSky(sec.ceilingFlat);
                 if (!sky && Textures.flat(sec.ceilingFlat, false) == Textures.LIGHT_PANEL && tx % 2 == 0 && ty % 2 == 0) {
                     float k = 0.45f + 0.45f * brightness(sec.light);
-                    level.entities.add(HubBuilder.light(x, y, t.ceilHeight + 0.5f - 0.25f, new Color(k, 0.95f * k, 0.85f * k, 1f), 3.2f));
+                    // The panel's own colour where Doom's pictures are drawn (TLITE6_5's red bulbs light red);
+                    // otherwise, and for white panels, white.
+                    float[] c = o.art == null ? null : o.art.lightColour(sec.ceilingFlat);
+                    if (c == null) c = PANEL_WHITE;
+                    level.entities.add(HubBuilder.light(x, y, t.ceilHeight + 0.5f - 0.25f, new Color(c[0] * k, c[1] * k, c[2] * k, 1f), 3.2f));
                     r.lights++;
                     r.sourceLights++;
                 } else if (liquid != Textures.Liquid.NONE && tx % 3 == 1 && ty % 3 == 1) {
