@@ -18,7 +18,7 @@ import java.io.File;
 public final class ModCheck {
     /** Data files the game merges across mods; any other file in two mods is replaced by the later one. */
     private static final java.util.Set<String> MERGED = new java.util.HashSet<>(java.util.Arrays.asList(
-            "data/entities.dat", "data/items.dat", "data/monsters.dat", "data/spritesheets.dat", "data/tiles.dat",
+            "data/entities.dat", "data/items.dat", "data/doomdelver-items.dat", "data/monsters.dat", "data/spritesheets.dat", "data/tiles.dat",
             "data/shaders.dat", "data/animations.dat", "data/strings.dat", "data/game.dat", "data/hud.dat",
             "data/walltextures.dat", "modInfo.json", "modPreview.png", "modPreview.jpg", "README.md"));
 
@@ -69,6 +69,7 @@ public final class ModCheck {
         java.util.Set<String> hubIds = new java.util.HashSet<>();
         failures += gameData.checkModEntities(mod);
         failures += gameData.checkPlayerKit(mod);
+        failures += gameData.checkItemPool(mod);
         failures += gameData.checkTextureData(mod);
         for (int i = 0; i < levels.size; i++) {
             Level l = levels.get(i);
@@ -482,23 +483,44 @@ public final class ModCheck {
         /** Wall, floor and ceiling texture atlases: the base game's, then each mod's, as the game merges them. */
         WallAtlases wallAtlases;
         java.util.List<File> mods = new java.util.ArrayList<>();
+        /** The item data files the game loads, from game.dat. */
+        String[] itemDataFiles;
+
+        /** As ModManager.loadItemManager: the first file read is the base, each later one merged into it. */
+        private static com.interrupt.managers.ItemManager merge(com.interrupt.managers.ItemManager into, com.interrupt.managers.ItemManager next) {
+            if (into == null) return next;
+            if (next != null) into.merge(next);
+            return into;
+        }
 
         static GameDataSet load(File mod, java.util.List<File> required) {
             GameDataSet d = new GameDataSet();
             Offline.loadNatives();
             d.entities = read(com.interrupt.managers.EntityManager.class, mod, "data/entities.dat");
             d.monsters = read(com.interrupt.managers.MonsterManager.class, mod, "data/monsters.dat");
-            d.items = read(com.interrupt.managers.ItemManager.class, mod, "data/items.dat");
             d.mods.add(mod);
             d.mods.addAll(required);
+            // The item files are the ones game.dat names (GameData.itemDataFiles, merged across mods); our
+            // game.dat names doomdelver-items.dat, so Delver's items.dat and other mods' are not loaded at all.
+            com.interrupt.dungeoneer.game.GameData gameData = new com.interrupt.dungeoneer.game.GameData();
+            for (File m : d.mods) {
+                com.interrupt.dungeoneer.game.GameData modData = readMod(com.interrupt.dungeoneer.game.GameData.class, m, "data/game.dat");
+                if (modData != null) gameData.merge(modData);
+            }
+            d.itemDataFiles = gameData.itemDataFiles;
             for (File m : d.mods) {
                 com.interrupt.managers.EntityManager modEntities = readMod(com.interrupt.managers.EntityManager.class, m, "data/entities.dat");
                 if (modEntities != null) d.entities.merge(modEntities);
                 com.interrupt.managers.MonsterManager modMonsters = readMod(com.interrupt.managers.MonsterManager.class, m, "data/monsters.dat");
                 if (modMonsters != null) d.monsters.merge(modMonsters);
-                com.interrupt.managers.ItemManager modItems = readMod(com.interrupt.managers.ItemManager.class, m, "data/items.dat");
-                if (modItems != null) d.items.merge(modItems);
             }
+            for (String file : d.itemDataFiles) { // each file in the base game, then in each mod
+                if (ModCheck.class.getClassLoader().getResource("data/" + file) != null) {
+                    d.items = merge(d.items, read(com.interrupt.managers.ItemManager.class, mod, "data/" + file));
+                }
+                for (File m : d.mods) d.items = merge(d.items, readMod(com.interrupt.managers.ItemManager.class, m, "data/" + file));
+            }
+            if (d.items == null) throw new IllegalStateException("no item data: none of " + String.join(", ", d.itemDataFiles) + " was found");
             d.wallAtlases = WallAtlases.load(d.mods);
             return d;
         }
@@ -726,7 +748,10 @@ public final class ModCheck {
                     com.interrupt.dungeoneer.entities.ItemSpawner s = (com.interrupt.dungeoneer.entities.ItemSpawner) e;
                     what = s.itemName != null ? s.itemName : "random " + s.itemType;
                     if (s.itemName != null && items.FindItem(s.itemName, s.itemCondition) == null) {
-                        System.out.println("player.dat: starting item not found in items.dat: " + s.itemName);
+                        System.out.println("player.dat: starting item not found in the item data: " + s.itemName);
+                        failures++;
+                    } else if (s.itemName == null && poolIsEmpty(s.itemType)) {
+                        System.out.println("player.dat: random " + s.itemType + " gives nothing: the item pool has none");
                         failures++;
                     }
                 } else if (e instanceof com.interrupt.dungeoneer.entities.Item) {
@@ -740,6 +765,101 @@ public final class ModCheck {
             }
             System.out.println("player.dat: starting kit " + kit);
             return failures;
+        }
+
+        /** Whether ItemSpawner would get nothing for a random item of this type (ItemSpawner.getItem). */
+        boolean poolIsEmpty(com.interrupt.dungeoneer.entities.ItemSpawner.ItemType type) {
+            switch (type) {
+                case melee: return isEmpty(items.melee);
+                case ranged: return isEmpty(items.ranged);
+                case armor: return isEmpty(items.armor);
+                case wands: return items.wands == null || items.wands.size == 0;
+                case potions: return items.potions == null || items.potions.size == 0;
+                case scrolls: return items.scrolls == null || items.scrolls.size == 0;
+                case decorations: return items.decorations == null || items.decorations.size == 0;
+                case junk: return items.junk == null || items.junk.size == 0;
+                case food: return items.food == null || items.food.size == 0;
+                default: return false; // unique: the game hands out each one once, so running out is normal
+            }
+        }
+
+        private static boolean isEmpty(java.util.Map<String, ? extends com.badlogic.gdx.utils.Array<?>> buckets) {
+            if (buckets == null) return true;
+            for (com.badlogic.gdx.utils.Array<?> a : buckets.values()) if (a != null && a.size > 0) return false;
+            return true;
+        }
+
+        /**
+         * The random item pool (data/doomdelver-items.dat, which game.dat makes the only item file): its weapons
+         * are the mod's guns and their ammo, as entities.dat defines them, and nothing else. Delver's melee
+         * weapons, bows and wands must not be in it, nor its unique weapons. The lists the game reads must still
+         * be there, empty: ItemManager.FindItem walks every one of them.
+         */
+        int checkItemPool(File mod) {
+            int failures = 0;
+            if (!java.util.Arrays.asList(itemDataFiles).equals(java.util.Collections.singletonList("doomdelver-items.dat"))) {
+                System.out.println("item data: the game loads " + String.join(", ", itemDataFiles)
+                        + ", not just doomdelver-items.dat (another mod's game.dat names other files?)");
+                failures++;
+            }
+            if (items.melee == null || items.ranged == null || items.armor == null || items.wands == null || items.unique == null
+                    || items.potions == null || items.scrolls == null || items.food == null || items.decorations == null || items.junk == null) {
+                System.out.println("item data: a list is missing; the game's FindItem would crash on it");
+                return failures + 1;
+            }
+            if (!isEmpty(items.melee)) {
+                System.out.println("item data: melee weapons in the pool: " + names(items.melee.values()));
+                failures++;
+            }
+            if (items.wands.size > 0) {
+                System.out.println("item data: wands in the pool: " + names(java.util.Collections.singletonList(items.wands)));
+                failures++;
+            }
+            for (com.interrupt.dungeoneer.entities.Item u : items.unique) {
+                if (u instanceof com.interrupt.dungeoneer.entities.items.Weapon) {
+                    System.out.println("item data: unique weapon in the pool: " + u.name);
+                    failures++;
+                }
+            }
+            // Each gun and ammo stack in the pool is the mod's own, defined as in entities.dat (the pool may only
+            // add that a gun is never worn, broken or enchanted).
+            com.badlogic.gdx.utils.JsonReader reader = new com.badlogic.gdx.utils.JsonReader();
+            com.badlogic.gdx.utils.JsonValue ours = reader.parse(new FileHandle(new File(mod, "data/entities.dat"))).get("entities").get(Things.CATEGORY);
+            com.badlogic.gdx.utils.JsonValue pool = reader.parse(new FileHandle(new File(mod, "data/doomdelver-items.dat"))).get("ranged");
+            java.util.Set<String> guns = new java.util.TreeSet<>(), ammo = new java.util.TreeSet<>();
+            for (com.badlogic.gdx.utils.JsonValue bucket : pool) {
+                for (com.badlogic.gdx.utils.JsonValue item : bucket) {
+                    String name = item.getString("name", null);
+                    com.badlogic.gdx.utils.JsonValue def = name == null || ours == null ? null : ours.get(name);
+                    String cls = item.getString("class", "");
+                    if (def == null || !(cls.endsWith(".Gun") || cls.endsWith(".ItemStack"))) {
+                        System.out.println("item data: ranged level " + bucket.name + " has " + name + ", which is not one of the mod's guns or ammo");
+                        failures++;
+                        continue;
+                    }
+                    (cls.endsWith(".Gun") ? guns : ammo).add(name);
+                    com.badlogic.gdx.utils.JsonValue copy = reader.parse(item.toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json));
+                    copy.remove("randomizeCondition");
+                    copy.remove("canSpawnEnchanted");
+                    String a = copy.toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json);
+                    String b = def.toJson(com.badlogic.gdx.utils.JsonWriter.OutputType.json);
+                    if (!a.equals(b)) {
+                        System.out.println("item data: " + name + " (ranged level " + bucket.name + ") differs from entities.dat's " + Things.CATEGORY + "/" + name);
+                        failures++;
+                    }
+                }
+            }
+            for (com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Item> bucket : items.ranged.values()) {
+                for (com.interrupt.dungeoneer.entities.Item i : bucket) failures += checkLooks("item data " + i.name, i);
+            }
+            System.out.println("item pool: guns " + guns + ", ammo " + ammo + "; no melee weapons, bows or wands");
+            return failures;
+        }
+
+        private static String names(java.util.Collection<? extends com.badlogic.gdx.utils.Array<?>> lists) {
+            java.util.Set<String> names = new java.util.TreeSet<>();
+            for (com.badlogic.gdx.utils.Array<?> a : lists) for (Object o : a) names.add(((com.interrupt.dungeoneer.entities.Item) o).name);
+            return String.join(", ", names);
         }
 
         /** Every monster spawner, item spawner and prefab in the level must name something that exists. */
@@ -762,8 +882,22 @@ public final class ModCheck {
                     itemSpawners++;
                     com.interrupt.dungeoneer.entities.ItemSpawner s = (com.interrupt.dungeoneer.entities.ItemSpawner) e;
                     if (s.itemName != null && items.FindItem(s.itemName, s.itemCondition) == null) {
-                        System.out.println("   item not found in items.dat: " + s.itemName);
+                        System.out.println("   item not found in the item data: " + s.itemName);
                         failures++;
+                    } else if (s.itemName == null && poolIsEmpty(s.itemType)) {
+                        System.out.println("   a random " + s.itemType + " spawner gives nothing: the item pool has none");
+                        failures++;
+                    }
+                } else if (e instanceof com.interrupt.dungeoneer.entities.triggers.TriggeredShop) {
+                    // A shop lists what the pool hands it, and its window crashes on an empty slot (ShopOverlay).
+                    com.interrupt.dungeoneer.entities.triggers.TriggeredShop shop = (com.interrupt.dungeoneer.entities.triggers.TriggeredShop) e;
+                    switch (shop.shopType) {
+                        case upgrades: case weapons: case wands:
+                            System.out.println("   a " + shop.shopType + " shop would crash: the item pool has no melee weapons or wands");
+                            failures++;
+                            break;
+                        default:
+                            break;
                     }
                 } else if (e instanceof com.interrupt.dungeoneer.entities.Prefab) {
                     prefabs++;
