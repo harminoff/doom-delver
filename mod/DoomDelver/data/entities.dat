@@ -441,7 +441,19 @@
                         "class": "com.interrupt.dungeoneer.entities.Explosion",
                         "damage": 5,
                         "impulseDistance": 2.0,
-                        "impulseAmount": 0.3
+                        "impulseAmount": 0.3,
+                        "color": {
+                            "r": 0.35,
+                            "g": 1,
+                            "b": 0.25,
+                            "a": 1
+                        },
+                        "explosionLightStartColor": {
+                            "r": 0.35,
+                            "g": 1,
+                            "b": 0.25,
+                            "a": 1
+                        }
                     }
                 ]
             }
