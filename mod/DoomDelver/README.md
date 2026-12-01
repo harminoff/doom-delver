@@ -13,7 +13,7 @@ Don't use it with:
 - **Delver +**, which replaces the starting kit and brings back the tutorial.
 
 Works with:
-- **Delver HD**. The importer's Mods list switches it, with its extras and screen filter, on or off for Doom Delver.
+- **Delver HD**. The importer's Mods list switches it, with its extras and screen filter, on or off for Doom Delver. With it, guns in hand are solid, nukage glows and bubbles, blood looks like blood, and shadows fall from the maps' light panels, lamps and liquids rather than from the even fill light. Maps imported before this version get the shadows after "Update all" in the importer.
 
 The importer's **Play Doom Delver** button switches on the mods Doom Delver needs (closing Delver first if it is running) and starts the game.
 
