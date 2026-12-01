@@ -182,10 +182,11 @@ Each map is saved as `mod\DoomDelver\levels\<wad>-<map>.bin` (`-ModDir` picks an
 - **Sky:** the game ignores a level file's skybox when the level is entered by a warp, so every converted map with sky also gets a `SkyboxArea` covering the level.
 - **Lighting** (`addLights` in `Converter.java`, `-Lighting pools|sectors|even`):
   - **`pools`** (the default) is light with a source, as Delver's own levels have it, steered by Doom's sector light levels:
-    - a dim warm fill, a light on every fourth tile at about half its sector's brightness, so a dark sector is dark and a bright one brighter, but nothing is evenly lit;
-    - a bright light under every ceiling that is a light in Doom (its flat is a light panel), which throws pools of light with shadow between. With Doom's textures it has the panel's own colour, the average of the flat's bright pixels (`TLITE6_5`'s red bulbs light red, `TLITE6_6` warm orange, a green panel such as Doom II's `GRNLITE1` green); near-white panels, and every panel without Doom's textures, light white;
+    - a dim warm fill, a light on every fourth tile at about half its sector's brightness, so a dark sector is dark and a bright one brighter, but nothing is evenly lit. Brightness over half is softened (full brightness counts as 0.8), so Doom's brightest rooms stay moody; under light panels the fill is halved and takes the panels' colour, as the light there is theirs;
+    - a bright light under every ceiling that is a light in Doom (its flat is a light panel), which throws pools of light with shadow between. With Doom's textures it has the panel's own colour, the average of the flat's bright pixels (`TLITE6_5`'s red bulbs light red, `TLITE6_6` warm orange, a green panel such as Doom II's `GRNLITE1` green); near-white panels, and every panel without Doom's textures, light white. Every strip of panels gets one, even one tile wide, and under a high ceiling it reaches further so its pool still reaches the floor;
     - a glow in its own colour over liquids: green over slime, orange over lava, red over blood, blue over water;
     - a cool light under open sky.
+    - Lamps and torches drawn as Doom's sprites give a quarter of their light (full in `sectors` and `even`): Delver HD lights them itself, and the two together washed a room with a few lamps white. Their lights carry the id `hd-lamp`.
   - **`sectors`** is Doom's light levels alone: a light on every second tile, summing to its sector's brightness. It is faithful, and it looks flat, because Doom lights a whole sector evenly and has no light sources.
   - **`even`** is that at full brightness everywhere.
   - Doom's light levels aren't even steps (128 is a dark room, 192 an ordinary one), so brightness is the level over 255 to the power 1.7.

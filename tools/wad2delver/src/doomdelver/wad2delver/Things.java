@@ -290,8 +290,17 @@ final class Things {
         return s;
     }
 
-    /** The light of a lamp or torch drawn as a sprite (a set piece brings its own), or null if the thing gives none. */
-    static Entity lampLight(int type, float x, float y, float z) {
+    /**
+     * The id every lamp's light is given (see lampLight). Delver makes nothing of it (no trigger uses it); it
+     * tells Delver HD, which lights Doom's lamps itself, which lights stand for a lamp.
+     */
+    static final String LAMP_ID = "hd-lamp";
+
+    /**
+     * The light of a lamp or torch drawn as a sprite (a set piece brings its own), or null if the thing gives none,
+     * at the given strength (1 is the lamp's full colour).
+     */
+    static Entity lampLight(int type, float x, float y, float z, float strength) {
         float[] c = LAMPS.get(type);
         if (c == null) return null;
         com.interrupt.dungeoneer.entities.Light l = new com.interrupt.dungeoneer.entities.Light();
@@ -299,7 +308,8 @@ final class Things {
         l.y = y;
         l.z = z + 0.6f;
         l.isDynamic = false;
-        l.lightColor = new com.badlogic.gdx.graphics.Color(c[0], c[1], c[2], 1f);
+        l.id = LAMP_ID;
+        l.lightColor = new com.badlogic.gdx.graphics.Color(c[0] * strength, c[1] * strength, c[2] * strength, 1f);
         l.range = type == 34 ? 2f : 3.5f;
         return l;
     }
