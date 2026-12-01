@@ -157,7 +157,15 @@ final class Art {
         if (name == null || !hasPalette) return null;
         String key = name.toUpperCase(Locale.ROOT);
         if (flats.containsKey(key)) return flats.get(key);
-        Textures.Tex tex = null;
+        int[] px = flatPixels(key);
+        Textures.Tex tex = px == null ? null : cell("F " + key + " " + crc(px), px, 'F', key);
+        flats.put(key, tex);
+        return tex;
+    }
+
+    /** A flat's 64 by 64 pixels (ARGB) from the first of these WADs that has it, or null. */
+    private int[] flatPixels(String key) {
+        if (!hasPalette) return null;
         for (Wad wad : wads) {
             int at = -1;
             boolean inside = false;
@@ -171,11 +179,49 @@ final class Art {
             ByteBuffer b = wad.lumpData(at);
             int[] px = new int[SIZE * SIZE];
             for (int i = 0; i < px.length; i++) px[i] = palette[b.get(i) & 0xff];
-            tex = cell("F " + key + " " + crc(px), px, 'F', key);
-            break;
+            return px;
         }
-        flats.put(key, tex);
-        return tex;
+        return null;
+    }
+
+    private final Map<String, float[]> lightColours = new HashMap<>();
+
+    /**
+     * The colour of the light a flat gives off, its brightest channel 1: the average of its bright pixels
+     * (those at least {@value #LIT} as bright as its brightest), so a red bulb on a dark plate is red.
+     * Null if these WADs don't have the flat, or if its light is near white (no channel under
+     * {@value #WHITE} of the brightest): the caller keeps its own white for those.
+     */
+    float[] lightColour(String name) {
+        if (name == null) return null;
+        String key = name.toUpperCase(Locale.ROOT);
+        if (lightColours.containsKey(key)) return lightColours.get(key);
+        float[] c = lightColour(flatPixels(key));
+        lightColours.put(key, c);
+        return c;
+    }
+
+    static final float LIT = 0.7f, WHITE = 0.75f;
+
+    static float[] lightColour(int[] px) {
+        if (px == null) return null;
+        int top = 0;
+        for (int p : px) top = Math.max(top, luma(p));
+        if (top <= 0) return null;
+        double r = 0, g = 0, b = 0;
+        for (int p : px) {
+            if (luma(p) < LIT * top) continue;
+            r += (p >> 16) & 0xff;
+            g += (p >> 8) & 0xff;
+            b += p & 0xff;
+        }
+        double max = Math.max(r, Math.max(g, b));
+        if (max <= 0 || Math.min(r, Math.min(g, b)) >= WHITE * max) return null;
+        return new float[] {(float) (r / max), (float) (g / max), (float) (b / max)};
+    }
+
+    private static int luma(int p) {
+        return (299 * ((p >> 16) & 0xff) + 587 * ((p >> 8) & 0xff) + 114 * (p & 0xff)) / 1000;
     }
 
     /**
