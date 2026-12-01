@@ -1470,13 +1470,17 @@ public final class Converter {
      * "pools" (the default) is light with a source, as Delver's own levels have it, steered by Doom's
      * sector light levels:
      * - a dim warm fill, a light on every fourth tile at about half its sector's brightness, so a dark
-     *   sector is dark and a bright one brighter, but nothing is evenly lit;
+     *   sector is dark and a bright one brighter, but nothing is evenly lit; the brightest sectors are
+     *   softened (see {@link #poolsBrightness}), and under light panels the fill is halved and takes the
+     *   panels' colour, as their light is theirs;
      * - a bright light under every ceiling that is a light in Doom (its flat is a light panel), so those
      *   throw pools of light with shadow between them, in the panel's own colour where Doom's pictures are
-     *   drawn (see {@link Art#lightColour}), else white;
+     *   drawn (see {@link Art#lightColour}), else white; every strip of panels gets one, and under a high
+     *   ceiling it reaches further, so its pool reaches the floor;
      * - a glow in its own colour over liquids: green over slime, orange over lava, red over blood, blue
      *   over water;
      * - a cool light under open sky.
+     * Lamps' own lights (see Things.lampLight) are dimmed in pools too.
      * "sectors" is Doom's light levels alone, a light on every second tile summing to its sector's
      * brightness: faithful, and flat. "even" is that at full brightness everywhere.
      *
@@ -1495,6 +1499,27 @@ public final class Converter {
     /** The light under a white light panel, its brightest channel 1 (see {@link Art#lightColour}). */
     private static final float[] PANEL_WHITE = {1f, 0.95f, 0.85f};
 
+    /**
+     * How strong a lamp's or torch's light is in pools (see Things.lampLight); 1 in the others. Low, as Delver
+     * HD, if it is there, lights Doom's lamps itself: at full strength the two together wash a room with a
+     * few lamps (E1M1's exit, with six) white.
+     */
+    static final float LAMP_POOLS = 0.25f;
+
+    /**
+     * In pools, the share of the fill a sector under a light panel keeps, in the panel's colour: its light
+     * comes from the panels, so the fill only keeps the shadow between them from going black.
+     */
+    private static final float PANEL_FILL = 0.5f;
+
+    /**
+     * In pools, a sector's brightness with its top half softened (half and below are kept, full is 0.8),
+     * so Doom's brightest rooms stay moody and a dark sector is as dark as ever.
+     */
+    static float poolsBrightness(float b) {
+        return b <= 0.5f ? b : 0.5f + (b - 0.5f) * 0.6f;
+    }
+
     private static void addLights(DoomMap map, Raster ras, Level level, Options o, Result r, int w, int h) {
         if (o.lightSpacing <= 0) return;
         boolean pools = "pools".equals(o.lighting), even = "even".equals(o.lighting);
@@ -1508,12 +1533,21 @@ public final class Converter {
                 Tile t = ras.tiles[tx + ty * w];
                 int s = ras.tileSector[tx + ty * w];
                 if (t == null || s < 0 || t.tileSpaceType != Tile.TileSpaceType.EMPTY) continue;
-                float k = (even ? 1f : brightness(map.sectors[s].light)) * share;
+                DoomMap.Sector sec = map.sectors[s];
+                float b = even ? 1f : brightness(sec.light);
+                float k = (pools ? poolsBrightness(b) : b) * share;
+                float red = pools ? 1f : 0.85f, green = pools ? 0.9f : 0.8f, blue = pools ? 0.76f : 0.75f;
+                if (pools && isPanel(sec)) {
+                    float[] c = panelColour(sec, o);
+                    k *= PANEL_FILL;
+                    red = c[0];
+                    green = c[1];
+                    blue = c[2];
+                }
                 if (k <= 0.02f) continue;
                 // Entity z is world height + 0.5 (the game places the player at floorHeight + 0.5).
                 float x = tx + 0.5f, y = ty + 0.5f, z = Math.min(t.floorHeight + 1.2f, t.ceilHeight + 0.4f);
-                float red = pools ? 1f : 0.85f, green = pools ? 0.9f : 0.8f, blue = pools ? 0.76f : 0.75f;
-                com.interrupt.dungeoneer.entities.DynamicLight.LightType effect = lightEffect(map.sectors[s].special);
+                com.interrupt.dungeoneer.entities.DynamicLight.LightType effect = lightEffect(sec.special);
                 if (effect != null) {
                     com.interrupt.dungeoneer.entities.DynamicLight d = new com.interrupt.dungeoneer.entities.DynamicLight(
                             x, y, z, range, new com.badlogic.gdx.math.Vector3(red * k, green * k, blue * k));
@@ -1530,6 +1564,31 @@ public final class Converter {
         }
         if (!pools) return;
 
+        // Light panels: one on every second tile each way, and one on any panel tile with none beside it, so
+        // a strip of panels one tile wide on an odd row or column (E1M1's computer room) is lit too.
+        boolean[] panelLight = new boolean[w * h];
+        for (int pass = 0; pass < 2; pass++) {
+            for (int ty = 0; ty < h; ty++) {
+                for (int tx = 0; tx < w; tx++) {
+                    Tile t = ras.tiles[tx + ty * w];
+                    int s = ras.tileSector[tx + ty * w];
+                    if (t == null || s < 0 || t.blockMotion || !isPanel(map.sectors[s])) continue;
+                    if (pass == 0) {
+                        panelLight[tx + ty * w] = tx % 2 == 0 && ty % 2 == 0;
+                        continue;
+                    }
+                    boolean near = false;
+                    for (int dy = -1; dy <= 1 && !near; dy++) {
+                        for (int dx = -1; dx <= 1 && !near; dx++) {
+                            int nx = tx + dx, ny = ty + dy;
+                            near = nx >= 0 && ny >= 0 && nx < w && ny < h && panelLight[nx + ny * w];
+                        }
+                    }
+                    if (!near) panelLight[tx + ty * w] = true;
+                }
+            }
+        }
+
         // Sources: one per tile on a coarser grid of their own, each placed where its light comes from.
         for (int ty = 0; ty < h; ty++) {
             for (int tx = 0; tx < w; tx++) {
@@ -1540,13 +1599,12 @@ public final class Converter {
                 float x = tx + 0.5f, y = ty + 0.5f;
                 Textures.Liquid liquid = Textures.liquid(sec.floorFlat);
                 boolean sky = Textures.isSky(sec.ceilingFlat);
-                if (!sky && Textures.flat(sec.ceilingFlat, false) == Textures.LIGHT_PANEL && tx % 2 == 0 && ty % 2 == 0) {
+                if (panelLight[tx + ty * w]) {
                     float k = 0.45f + 0.45f * brightness(sec.light);
-                    // The panel's own colour where Doom's pictures are drawn (TLITE6_5's red bulbs light red);
-                    // otherwise, and for white panels, white.
-                    float[] c = o.art == null ? null : o.art.lightColour(sec.ceilingFlat);
-                    if (c == null) c = PANEL_WHITE;
-                    level.entities.add(HubBuilder.light(x, y, t.ceilHeight + 0.5f - 0.25f, new Color(c[0] * k, c[1] * k, c[2] * k, 1f), 3.2f));
+                    float[] c = panelColour(sec, o);
+                    // Under a high ceiling the light reaches further, so its pool still reaches the floor.
+                    float reach = Math.max(3.2f, t.ceilHeight - t.floorHeight + 1.8f);
+                    level.entities.add(HubBuilder.light(x, y, t.ceilHeight + 0.5f - 0.25f, new Color(c[0] * k, c[1] * k, c[2] * k, 1f), reach));
                     r.lights++;
                     r.sourceLights++;
                 } else if (liquid != Textures.Liquid.NONE && tx % 3 == 1 && ty % 3 == 1) {
@@ -1564,6 +1622,20 @@ public final class Converter {
                 }
             }
         }
+    }
+
+    /** Whether a sector's ceiling is a light in Doom: one of its light panels, not open sky. */
+    private static boolean isPanel(DoomMap.Sector sec) {
+        return !Textures.isSky(sec.ceilingFlat) && Textures.flat(sec.ceilingFlat, false) == Textures.LIGHT_PANEL;
+    }
+
+    /**
+     * The colour of a light panel's light: its own where Doom's pictures are drawn (TLITE6_5's red bulbs
+     * light red), otherwise, and for white panels, white.
+     */
+    private static float[] panelColour(DoomMap.Sector sec, Options o) {
+        float[] c = o.art == null ? null : o.art.lightColour(sec.ceilingFlat);
+        return c == null ? PANEL_WHITE : c;
     }
 
     /**
@@ -2179,7 +2251,8 @@ public final class Converter {
             if (r.bossMarkers.contains(t.type)) made = Things.boss(t.type, bossNumbers.merge(t.type, 1, Integer::sum), (float) px, (float) py, z);
             if (made == null && decor != null) {
                 made = Things.sprite(decor, t.type, m.solid, (float) px, (float) py, z);
-                com.interrupt.dungeoneer.entities.Entity light = Things.lampLight(t.type, (float) px, (float) py, z);
+                com.interrupt.dungeoneer.entities.Entity light = Things.lampLight(t.type, (float) px, (float) py, z,
+                        "pools".equals(o.lighting) ? LAMP_POOLS : 1f);
                 if (light != null) level.entities.add(light);
             }
             if (made == null) made = m.make((float) px, (float) py, z);
