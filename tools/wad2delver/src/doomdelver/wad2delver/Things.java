@@ -176,7 +176,8 @@ final class Things {
         prefab(2047, "cell", Kind.AMMO, "Cell");
         prefab(17, "cell pack", Kind.AMMO, "Cell Pack");
         prefab(8, "backpack", Kind.AMMO, "Box of Bullets,Box of Shells"); // a Prefab name list picks one at random
-        item(2005, "chainsaw", Kind.WEAPON, ItemSpawner.ItemType.melee, null, Item.ItemCondition.normal);
+        // The mod has no chainsaw, and its item pool (data/doomdelver-items.dat) has only guns: a random one of them.
+        item(2005, "chainsaw", Kind.WEAPON, ItemSpawner.ItemType.ranged, null, Item.ItemCondition.normal);
 
         // Health, armor and power-ups: Delver items. Food heals over time; scrolls of health heal at once.
         item(2011, "stimpack", Kind.HEALTH, ItemSpawner.ItemType.food, null, Item.ItemCondition.normal);
@@ -190,7 +191,8 @@ final class Things {
         prefab(2015, "armor bonus", Kind.ARMOR, "Armor Bonus");
         item(2018, "green armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.normal);
         item(2019, "blue armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.excellent);
-        item(2023, "berserk", Kind.POWERUP, ItemSpawner.ItemType.melee, null, Item.ItemCondition.excellent);
+        // Doom's berserk heals; its punch has no counterpart here (the pool has no melee weapons).
+        item(2023, "berserk", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Health", Item.ItemCondition.normal);
         item(2022, "invulnerability", Kind.POWERUP, ItemSpawner.ItemType.potions, null, Item.ItemCondition.normal);
         item(2024, "partial invisibility", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Invisibility", Item.ItemCondition.normal);
         item(2025, "radiation suit", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Levitate", Item.ItemCondition.normal);
@@ -319,7 +321,7 @@ final class Things {
      *
      * A monster becomes a spawner for a random monster of one of Delver's own dungeon themes: the easy
      * dungeon's for Doom's weak monsters, the caves' or sewers' for the middle ones, the undead for the
-     * heavy ones, so a map keeps its shape of difficulty. Weapons become a random Delver weapon or wand;
+     * heavy ones, so a map keeps its shape of difficulty. Weapons become a random gun of the mod's item pool;
      * ammo other than bullets, health, armor and power-ups become random loot of a fitting kind. The game
      * rolls the monster or item itself, each time the level is first entered. Keys, bullets, the small
      * bonuses, barrels and decorations are left alone.
@@ -338,7 +340,7 @@ final class Things {
                 break;
             }
             case WEAPON:
-                e = loot(roll, ItemSpawner.ItemType.melee, ItemSpawner.ItemType.melee, ItemSpawner.ItemType.ranged, ItemSpawner.ItemType.wands);
+                e = loot(roll, ItemSpawner.ItemType.ranged); // the pool's guns and their ammo (no melee weapons or wands)
                 break;
             case AMMO:
                 if (BULLETS.contains(m.type)) return null;
@@ -353,7 +355,7 @@ final class Things {
                 e = loot(roll, ItemSpawner.ItemType.armor);
                 break;
             case POWERUP:
-                e = loot(roll, ItemSpawner.ItemType.potions, ItemSpawner.ItemType.scrolls, ItemSpawner.ItemType.wands);
+                e = loot(roll, ItemSpawner.ItemType.potions, ItemSpawner.ItemType.scrolls);
                 break;
             default:
                 return null;

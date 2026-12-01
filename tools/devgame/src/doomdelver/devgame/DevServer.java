@@ -346,6 +346,11 @@ final class DevServer {
                     overlays.remove(over);
                     return j.json("{\"closed\":" + quote(over.getClass().getSimpleName()) + "}");
                 });
+            case "/loot":
+                // n (default 300): rolls the game's random item sources n times each with the loaded item
+                // pool and counts what comes out by name. Also the item files game.dat names, and the player's
+                // inventory. Read-only except that potions get shuffled once, as the first potion of a game does.
+                return job(ask, j -> j.json(loot((int) j.f("n", 300))));
             case "/quit":
                 return job(ask, j -> {
                     Gdx.app.exit();
@@ -699,6 +704,65 @@ final class DevServer {
 
     static String num(float v) {
         return Float.isNaN(v) ? "null" : String.format(Locale.ROOT, "%.3f", v);
+    }
+
+    /**
+     * What each random source hands out, as the game calls ItemManager: monster and chest drops (GetLevelLoot,
+     * which GetMonsterLoot falls back to after gold and the rare unique), a generated level's stair and secret
+     * rolls, each ItemSpawner type, and the shop slots. Uniques are listed, not rolled, since rolling one marks
+     * it as handed out.
+     */
+    private static String loot(int n) {
+        com.interrupt.managers.ItemManager items = Game.instance == null ? null : Game.instance.itemManager;
+        if (items == null || player() == null) return "{\"error\":\"start a game first\"}";
+        int level = Math.max(1, player().level);
+        StringBuilder out = new StringBuilder("{\"itemDataFiles\":[");
+        String[] files = Game.gameData == null ? new String[0] : Game.gameData.itemDataFiles;
+        for (int i = 0; i < files.length; i++) out.append(i == 0 ? "" : ",").append(quote(files[i]));
+        out.append("],\"playerLevel\":").append(level).append(",\"inventory\":[");
+        boolean first = true;
+        for (com.interrupt.dungeoneer.entities.Item i : player().inventory) {
+            if (i == null) continue;
+            out.append(first ? "" : ",").append(quote(i.name + " (" + i.getClass().getSimpleName() + ")"));
+            first = false;
+        }
+        out.append("],\"unspawnedUniques\":[");
+        first = true;
+        for (com.interrupt.dungeoneer.entities.Item i : items.GetAllUnspawnedUniques(Game.instance.progression)) {
+            out.append(first ? "" : ",").append(quote(i.name + " (" + i.getClass().getSimpleName() + ")"));
+            first = false;
+        }
+        out.append("]");
+        java.util.LinkedHashMap<String, java.util.function.IntFunction<com.interrupt.dungeoneer.entities.Item>> sources = new java.util.LinkedHashMap<>();
+        for (int l : new int[] {1, 4, 8}) {
+            final int at = l;
+            sources.put("drops at level " + l + " (GetLevelLoot)", k -> items.GetLevelLoot(at));
+        }
+        sources.put("melee (GetRandomWeapon)", k -> items.GetRandomWeapon(level));
+        sources.put("ranged (GetRandomRangedWeapon)", k -> items.GetRandomRangedWeapon(level));
+        sources.put("ranged at level 7, as shops roll", k -> items.GetRandomRangedWeapon(7));
+        sources.put("wands (GetRandomWand)", k -> items.GetRandomWand());
+        sources.put("armor (GetRandomArmor)", k -> items.GetRandomArmor(level));
+        sources.put("potions", k -> items.GetRandomPotion());
+        sources.put("scrolls", k -> items.GetRandomScroll());
+        sources.put("food", k -> items.GetRandomFood());
+        sources.put("junk", k -> items.GetRandomJunk());
+        for (Map.Entry<String, java.util.function.IntFunction<com.interrupt.dungeoneer.entities.Item>> s : sources.entrySet()) {
+            java.util.TreeMap<String, Integer> counts = new java.util.TreeMap<>();
+            for (int k = 0; k < n; k++) {
+                com.interrupt.dungeoneer.entities.Item i = s.getValue().apply(k);
+                String name = i == null ? "(nothing)" : i.name + " (" + i.getClass().getSimpleName() + ")";
+                counts.merge(name, 1, Integer::sum);
+            }
+            out.append(",").append(quote(s.getKey())).append(":{");
+            first = true;
+            for (Map.Entry<String, Integer> c : counts.entrySet()) {
+                out.append(first ? "" : ",").append(quote(c.getKey())).append(":").append(c.getValue());
+                first = false;
+            }
+            out.append("}");
+        }
+        return out.append("}").toString();
     }
 
     static String quote(String s) {

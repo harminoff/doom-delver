@@ -1,5 +1,6 @@
 {
     "$schema": "http://delverengine.com/jsonschema/current/dungeoneer/game/GameData.schema.json",
+    "itemDataFiles": ["doomdelver-items.dat"],
     "endingLevel": {
         "class": "com.interrupt.dungeoneer.game.Level",
         "dungeonLevel": 0,
