@@ -1500,11 +1500,18 @@ public final class Converter {
     private static final float[] PANEL_WHITE = {1f, 0.95f, 0.85f};
 
     /**
-     * How strong a lamp's or torch's light is in pools (see Things.lampLight); 1 in the others. Low, as Delver
-     * HD, if it is there, lights Doom's lamps itself: at full strength the two together wash a room with a
-     * few lamps (E1M1's exit, with six) white.
+     * How strong a lamp's or torch's light is in pools (see Things.lampLight); 1 in the others. A little under
+     * full, as Delver's own torches are: six at full washed E1M1's exit room out. Delver HD, if it is there,
+     * lights Doom's lamps its own way and takes these lights over (it finds them by LAMP_ID), so they never
+     * add to its own: Doom Delver is whole by itself, and Delver HD builds on it.
      */
-    static final float LAMP_POOLS = 0.25f;
+    static final float LAMP_POOLS = 0.6f;
+
+    /**
+     * The id of the light over lava, which Delver HD (lighting lava its own way, pulsing with its cracks)
+     * takes over as it does lamps' lights. Delver makes nothing of it.
+     */
+    static final String LAVA_ID = "hd-lava";
 
     /**
      * In pools, the share of the fill a sector under a light panel keeps, in the panel's colour: its light
@@ -1612,7 +1619,9 @@ public final class Converter {
                             : liquid == Textures.Liquid.LAVA ? new Color(0.75f, 0.32f, 0.06f, 1f)
                             : liquid == Textures.Liquid.BLOOD ? new Color(0.4f, 0.05f, 0.05f, 1f)
                             : new Color(0.1f, 0.22f, 0.5f, 1f);
-                    level.entities.add(HubBuilder.light(x, y, t.floorHeight + 0.5f + 0.35f, c, 2.8f));
+                    com.interrupt.dungeoneer.entities.Entity glow = HubBuilder.light(x, y, t.floorHeight + 0.5f + 0.35f, c, 2.8f);
+                    if (liquid == Textures.Liquid.LAVA) glow.id = LAVA_ID;
+                    level.entities.add(glow);
                     r.lights++;
                     r.sourceLights++;
                 } else if (sky && tx % 4 == 2 && ty % 4 == 2) {
