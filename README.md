@@ -304,7 +304,7 @@ Other mods:
 - **Health and armour bonuses** are the mod's own small pickups (`Health Bonus` and `Armor Bonus` in `data/entities.dat`, original icons in `doomdelver-items.png`): food items that are eaten on the spot when you press Use on them, for a little health. Delver has no armour points, so the armour bonus does the same. They used to be single gold coins, which had no use in these maps.
 - **Keys** become blue, yellow and red key cards (original icons in `doomdelver-items.png`) where a locked door needs them (see **Layout**); a key with no door to open is left out. The game only tints full-bright sprites, so each colour has its own picture.
 - **Hanging things:** Doom's hanging bodies and limbs become the game's hanging chains, placed at the ceiling (with Doom item sprites on, Doom's own sprite hanging from it). They are left out under a sky or where the room is lower than 1.3 tiles.
-- **Barrels** explode: the mod's `Explosive Barrel` (`data/entities.dat`) is the game's barrel with three hit points that leaves an `Explosion` (5 damage within 2 tiles) when it breaks.
+- **Barrels** explode: the mod's `Explosive Barrel` (`data/entities.dat`) is the game's barrel with three hit points that leaves an `Explosion` (5 damage within 2 tiles) when it breaks. The explosion is the slime's green (its `color` and `explosionLightStartColor`), matching the glow Delver HD gives the barrel; left unset, the game draws it white.
 - **Computer map and light goggles:** Delver has neither a map to reveal nor darkness to see through, so the first is a Scroll of Discern Reality and the second a random scroll.
 
 **Diagnostics:** each run reports:
