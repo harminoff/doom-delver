@@ -1,5 +1,5 @@
 [h2]Doom Delver update: a map menu, saving, restarts and a status bar[/h2]
-After updating, open the importer and press [b]Update all[/b] so your own maps get the lighting changes, then start a [b]new game[/b].
+After updating, open the importer and press [b]Update all[/b], then start a [b]new game[/b]. Your own maps need it for the monster, item and lighting changes below: until then they keep the old monsters, and some of their weapon and power-up spots give nothing.
 
 The first two sections are code. Delver only runs a mod's code with code mods switched on: tick [b]Doom status bar[/b] in the importer and it does that for you (it says what it changes first), or say yes when it offers on your 31st map. Without it the mod plays as before, from the gallery's pictures.
 
@@ -17,15 +17,19 @@ The first two sections are code. Delver only runs a mod's code with code mods sw
 [h3]Doom status bar[/h3]
 [list]
 [*]A new importer setting: a status bar along the bottom of the screen in place of Delver's health bar, laid out as Doom's and drawn in Delver's own style. It shows ammo, health, level, Doom's face, armour, keys and gold. The face comes from a Doom WAD you own.
-[*]With it on, Delver's hotbar is hidden while you play (the number keys still choose its items) and shows while the inventory is open.
+[*]With it on, Delver's hotbar is hidden while you play (the number keys still choose its items) and shows while the inventory is open. The gun in your hand bobs less as you walk.
 [/list]
 
 [h3]Monsters and items[/h3]
 [list]
 [*]Monsters wake when they see you, in any light, and come for you. They used to stand still in Doom's dark rooms.
+[*]Cacodemons, pain elementals, chaingunners and arch-viles chase you too; they used to drift about. Nothing backs off or runs away any more.
 [*]Monsters open doors. Locked, key, switch and boss doors stay shut.
-[*]Zombiemen, shotgun guys, chaingunners and SS soldiers shoot at any range and no longer punch. Monsters move at Doom's speeds.
-[*]Doom's guns and their ammo are the only weapons that drop. Delver's swords, bows and wands no longer turn up as loot.
+[*]Zombiemen, shotgun guys, chaingunners and SS soldiers shoot at any range and no longer punch.
+[*]Monsters move at Doom's speeds and shoot at Doom's pace, which for zombiemen, shotgun guys, imps, barons, cacodemons, revenants and SS soldiers is roughly twice as often as before. Expect harder fights.
+[*]Doom's guns and their ammo are the only weapons that drop. Delver's swords, bows and wands no longer turn up as loot, in roguelike maps too. Armour, potions, scrolls and food are as before.
+[*]You no longer start with a wand. The starting kit is the pistol with 50 bullets, a dagger, leather armour, a potion and food.
+[*]Where Doom has a chainsaw you find a gun or ammo, and where it has a berserk pack a Scroll of Health. Revolver, Lakeside and Blinded by Fear are converted again with this.
 [*]The exploding barrel blows up in the slime's green.
 [/list]
 
