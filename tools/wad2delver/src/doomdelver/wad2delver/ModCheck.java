@@ -258,11 +258,39 @@ public final class ModCheck {
      * in the mod, and the hub must have a warp for each skill. Every level must load with the game's loader,
      * have spawns that resolve, and send the player back to a marker the hub has. A frame for a slot with no
      * level is a way into nothing.
+     *
+     * Slots past the hub's have no spot on its wall: they need no picture and the hub has no warps or markers
+     * for them. The map menu's code makes their warps, and takes the player on from an exit that leads to one
+     * (java-src/doomdelver/menu/MapList). So their levels are checked, and where their exits lead: to a slot
+     * that has a level.
      */
     static int checkMyMaps(File dir, java.util.Set<String> hubIds, java.util.Map<String, String> hubWarps, GameDataSet data) {
-        int failures = 0, maps = 0, withSkills = 0;
+        int failures = 0, maps = 0, withSkills = 0, past = 0;
         System.out.println("My Maps mod " + dir + ":");
-        for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS; n++) {
+        int last = HubBuilder.MY_MAPS_SLOTS;
+        String[] levels = new File(dir, "levels").list();
+        java.util.regex.Pattern slotLevel = java.util.regex.Pattern.compile("mymaps-(\\d+)(-[a-z]+)?\\.bin");
+        if (levels != null) {
+            for (String name : levels) {
+                java.util.regex.Matcher m = slotLevel.matcher(name);
+                if (m.matches()) last = Math.max(last, Integer.parseInt(m.group(1)));
+            }
+        }
+        // Where a level may send the player that the hub has no marker for: on to a slot past the hub's that has a
+        // level (the code takes them on), and back to the picture such a slot would have (they stay where they left).
+        java.util.Set<String> beyond = new java.util.HashSet<>();
+        for (int n = HubBuilder.MY_MAPS_SLOTS + 1; n <= last; n++) {
+            boolean any = new File(dir, HubBuilder.slotFile(n)).exists();
+            if (any) beyond.add(HubBuilder.slotMarker(n));
+            for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
+                if (!new File(dir, HubBuilder.slotFile(n, k)).exists()) continue;
+                beyond.add(HubBuilder.slotMarker(n, k));
+                any = true;
+            }
+            if (any) beyond.add(Gallery.frameMarker(HubBuilder.slotFile(n)));
+        }
+        for (int n = 1; n <= last; n++) {
+            boolean hangs = MyMaps.hangs(n);
             java.util.List<String> files = new java.util.ArrayList<>();
             int skillFiles = 0;
             for (int k = 0; k < HubBuilder.SKILLS.length; k++) if (new File(dir, HubBuilder.slotFile(n, k)).exists()) skillFiles++;
@@ -277,7 +305,7 @@ public final class ModCheck {
                 for (int k = 0; k < HubBuilder.SKILLS.length; k++) {
                     if (new File(dir, HubBuilder.slotFile(n, k)).exists()) files.add(HubBuilder.slotFile(n, k));
                     else if (k == HubBuilder.ROGUELIKE) continue;
-                    if (!HubBuilder.slotFile(n, k).equals(hubWarps.get(HubBuilder.slotTrigger(n, k)))) {
+                    if (hangs && !HubBuilder.slotFile(n, k).equals(hubWarps.get(HubBuilder.slotTrigger(n, k)))) {
                         System.out.println("   the hub has no warp for slot " + n + " at " + HubBuilder.SKILLS[k]);
                         failures++;
                     }
@@ -295,6 +323,7 @@ public final class ModCheck {
             }
             maps++;
             if (skills) withSkills++;
+            if (!hangs) past++;
             com.interrupt.dungeoneer.entities.triggers.TriggeredWarp enter = null;
             com.interrupt.dungeoneer.entities.triggers.TriggeredDialogue ask = null;
             com.interrupt.dungeoneer.entities.Model painting = null;
@@ -305,7 +334,9 @@ public final class ModCheck {
                     if (e instanceof com.interrupt.dungeoneer.entities.Model) painting = (com.interrupt.dungeoneer.entities.Model) e;
                 }
             }
-            if (painting == null || (skills ? ask == null : enter == null)) {
+            if (!hangs) {
+                // No spot on the wall, so no picture: the map menu is its way in.
+            } else if (painting == null || (skills ? ask == null : enter == null)) {
                 System.out.println("   slot " + n + " has a level but no framed picture with a way in, so it can't be entered");
                 failures++;
             } else {
@@ -347,7 +378,7 @@ public final class ModCheck {
                     }
                 }
             }
-            if (!skills && !HubBuilder.slotFile(n).equals(hubWarps.get(HubBuilder.slotTrigger(n)))) {
+            if (hangs && !skills && !HubBuilder.slotFile(n).equals(hubWarps.get(HubBuilder.slotTrigger(n)))) {
                 System.out.println("   the hub has no warp for slot " + n);
                 failures++;
             }
@@ -365,7 +396,7 @@ public final class ModCheck {
                     com.interrupt.dungeoneer.entities.triggers.TriggeredWarp w = (com.interrupt.dungeoneer.entities.triggers.TriggeredWarp) e;
                     if (!w.isExit) continue;
                     returns++;
-                    if (w.toWarpMarkerId != null && !hubIds.contains(w.toWarpMarkerId)) lost++;
+                    if (w.toWarpMarkerId != null && !hubIds.contains(w.toWarpMarkerId) && !beyond.contains(w.toWarpMarkerId)) lost++;
                 }
                 System.out.printf("   %s: %d x %d, %d entities, %d way(s) back to the map selector%n",
                         level.getName(), loaded.width, loaded.height, loaded.entities.size, returns);
@@ -377,7 +408,8 @@ public final class ModCheck {
                 failures += data.checkTextures(loaded);
             }
         }
-        System.out.println("   " + maps + " map(s), " + withSkills + " of them at all three skills, each with a framed picture unless listed");
+        System.out.println("   " + maps + " map(s), " + withSkills + " of them at all three skills, each with a framed picture unless listed"
+                + (past > 0 ? "; " + past + " past the hub's " + HubBuilder.MY_MAPS_SLOTS + " places, for the map menu" : ""));
         return failures;
     }
 

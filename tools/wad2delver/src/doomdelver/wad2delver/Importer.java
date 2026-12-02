@@ -1126,6 +1126,7 @@ public final class Importer {
         progress.setValue(0);
         progress.setVisible(true);
         myMaps.lastSummary = "";
+        final int pastBefore = myMaps.pastGallery();
         new SwingWorker<Integer, Void>() {
             @Override
             protected Integer doInBackground() throws Exception {
@@ -1151,6 +1152,7 @@ public final class Importer {
                 setBusy(false);
                 refreshSlots();
                 checkRunning();
+                offerMapMenu(pastBefore);
             }
         }.execute();
     }
@@ -1163,7 +1165,30 @@ public final class Importer {
     private void refreshSlots() {
         slotModel.clear();
         for (MyMaps.Slot s : myMaps.slots()) slotModel.addElement(s);
-        slotLabel.setText(myMaps.slots().size() + " map(s), " + myMaps.freeSlots() + " free place(s) of " + HubBuilder.MY_MAPS_SLOTS);
+        int all = myMaps.slots().size(), past = myMaps.pastGallery();
+        slotLabel.setText(past == 0 ? all + " map(s); the gallery has " + HubBuilder.MY_MAPS_SLOTS + " places, the map menu takes any number"
+                : all + " map(s): " + (all - past) + " in the gallery, " + past + " more in the map menu (F1 in the game)");
+    }
+
+    /**
+     * Maps past the gallery's last place are reached only from the map menu, which is code: says so, and
+     * offers the loader if it isn't in. Asked when the first such map arrives, not at every import after it.
+     */
+    private void offerMapMenu(int pastBefore) {
+        int past = myMaps.pastGallery();
+        if (past == 0 || past <= pastBefore) return;
+        if (CodeMods.installed(gameDir)) return; // the log has said where they are
+        if (pastBefore > 0 || System.getProperty("doomdelver.noprompt") != null) {
+            say(MyMaps.PAST_GALLERY + " Tick \"Doom status bar\" to switch them on.");
+            return;
+        }
+        int ok = JOptionPane.showConfirmDialog(frame, "You now have more maps than the gallery has places for (" + HubBuilder.MY_MAPS_SLOTS + ").\n"
+                + "The others are in Doom Delver's map menu, which opens in the map selector (F1) and lists\n"
+                + "every map by its WAD. The menu is code, as is restarting a map when you die.\n\n"
+                + LOADER_TEXT.substring(LOADER_TEXT.indexOf("Switching it on")) + "\n\nSwitch code mods on now?",
+                "More maps than the gallery holds", JOptionPane.YES_NO_OPTION);
+        if (ok == JOptionPane.YES_OPTION) switchCodeModsOn();
+        else say(MyMaps.PAST_GALLERY + " Tick \"Doom status bar\" to switch them on later.");
     }
 
     /** The one line that says what just happened; it also goes to the details. */

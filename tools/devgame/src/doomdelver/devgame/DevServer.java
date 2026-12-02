@@ -49,7 +49,7 @@ import java.util.concurrent.TimeUnit;
  * frame, over as many frames as it needs, so it never races the game. Pictures are of the last frame
  * shown. Modelled on Delver HD's dev tools.
  *
- * Paths: /status /log /shot /look /tiles /entities /maps /newgame /title /continue /gameover /warp /god /hurt /lives /kill /trigger /use
+ * Paths: /status /log /shot /look /tiles /entities /maps /newgame /title /continue /gameover /warp /god /hurt /lives /menu /kill /trigger /use
  * /resume /hud /quit. Query parameters are listed with each one below and in tools\delver-mcp\server.py.
  */
 final class DevServer {
@@ -361,6 +361,23 @@ final class DevServer {
                         Player p = player();
                         return j.json("{\"lives\":" + quote(String.valueOf(lives.getMethod("state").invoke(null)))
                                 + ",\"dead\":" + (p != null && p.isDead) + "}");
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
+            case "/menu":
+                // The mod's map menu in the map selector (doomdelver.menu, code mods on): its page and lines, or
+                // "closed". open=1 opens it as F1 does; choose=text presses the first line with that text in it.
+                return job(ask, j -> {
+                    try {
+                        Class<?> menu = Class.forName("doomdelver.menu.Menu");
+                        if (j.frame == 0) {
+                            if ("1".equals(j.s("open"))) menu.getMethod("open").invoke(null);
+                            if (j.has("choose")) menu.getMethod("choose", String.class).invoke(null, j.s("choose"));
+                        }
+                        // A few frames, so what was asked has been done before the answer says where the menu is.
+                        if (j.frame < 4) return false;
+                        return j.json("{\"menu\":" + quote(String.valueOf(menu.getMethod("state").invoke(null))) + "}");
                     } catch (ClassNotFoundException off) {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }

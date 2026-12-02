@@ -77,6 +77,9 @@ TOOLS = [
     {"name": "lives", "description": "What the mod's map restarts on death are doing (needs the dev game started with code mods). "
                                       "press=true presses the key that starts the map over while the player lies dead.",
      "inputSchema": obj({"press": {"type": "boolean"}})},
+    {"name": "menu", "description": "The mod's map menu in the map selector (needs code mods): its page and lines, or 'closed'. "
+                                     "open=true opens it as F1 does; choose presses the first line with that text in it.",
+     "inputSchema": obj({"open": {"type": "boolean"}, "choose": {"type": "string", "description": "Part of a line's text"}})},
     {"name": "kill", "description": "Kill monsters as the game does (their on-death triggers fire). The experience can "
                                     "bring up the level-up screen, which pauses the game: use resume after.",
      "inputSchema": obj({"name": {"type": "string", "description": "Part of a monster's name, or 'all'"},
@@ -196,6 +199,8 @@ def call(name, args):
         return [text(asked("/hurt", picked(args, ["hp"])))]
     if name == "lives":
         return [text(asked("/lives", {"press": "1"} if args.get("press") else None))]
+    if name == "menu":
+        return [text(asked("/menu", {"open": "1" if args.get("open") else None, "choose": args.get("choose")}))]
     if name == "kill":
         return [text(asked("/kill", picked(args, ["name", "radius"])))]
     if name == "trigger":

@@ -8,12 +8,16 @@ import com.interrupt.dungeoneer.GameApplication;
 import com.interrupt.dungeoneer.entities.Entity;
 import com.interrupt.dungeoneer.entities.Group;
 import com.interrupt.dungeoneer.entities.Player;
+import com.interrupt.dungeoneer.entities.triggers.Trigger;
 import com.interrupt.dungeoneer.entities.triggers.TriggeredWarp;
 import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.game.Level;
 import com.interrupt.dungeoneer.screens.LoadingScreen;
+import doomdelver.menu.MapList;
+import doomdelver.menu.Menu;
 
 import java.lang.reflect.Field;
+import java.util.List;
 
 /**
  * Dying starts the map over, as in Doom, in place of Delver's one life.
@@ -48,6 +52,7 @@ public final class Main implements Runnable {
     private float dead;
     private boolean released;
     private int failures;
+    private int menuFailures;
     private Field travelPath;
     private boolean noTravelPath;
 
@@ -99,6 +104,7 @@ public final class Main implements Runnable {
                 } else {
                     track(app, game);
                     death(app, game);
+                    menu(game);
                 }
             } else if (pending == null && restart != null && game != null && screen == app.gameoverScreen && app.gameoverScreen.gameOver) {
                 // The game got to its own game over first, and has deleted the slot. The copy is still there.
@@ -121,7 +127,6 @@ public final class Main implements Runnable {
         int slot = game.getSaveSlot();
         int depth = depth(game.player);
         String key = game.player.getCurrentTravelKey();
-        String name = game.level.levelName;
         if (game != seenGame) {
             seenGame = game;
             seenLevel = game.level;
@@ -135,7 +140,7 @@ public final class Main implements Runnable {
                 // A game loaded inside a map. The copy made on going in is this map's if its warp is the one that
                 // led here; failing that, the slot as it was loaded is the best there is.
                 Autosave kept = Autosave.read(slot);
-                set(kept != null && key.equals(kept.key) ? kept : Autosave.take(slot, null, name, null));
+                set(kept != null && key.equals(kept.key) ? kept : Autosave.take(slot, null, name(game), null));
             }
             return;
         }
@@ -144,14 +149,58 @@ public final class Main implements Runnable {
             // In through a warp, which saved the slot as it took the player: the level left, and the player before it.
             TriggeredWarp warp = app.levelChangeScreen != null ? app.levelChangeScreen.triggeredWarp : null;
             if (warp == null || key == null || !key.equals(warp.travelPath)) warp = null;
-            set(Autosave.take(slot, key, name, warp));
+            set(Autosave.take(slot, key, name(game), warp));
+            if (seenDepth == 0) Menu.entered(game, game.level.levelFileName);
         } else if (depth == 0) {
             set(null); // back out in the map selector
+            onward(app, game, seenLevel);
         } else {
-            set(Autosave.take(slot, null, name, null)); // back out into a level that was itself warped to
+            set(Autosave.take(slot, null, name(game), null)); // back out into a level that was itself warped to
         }
         seenLevel = game.level;
         seenDepth = depth;
+    }
+
+    /**
+     * The player has come out of a map into the map selector. If they left by an exit that leads on to a map
+     * the map selector has no warp for (a My Maps slot past its thirty), takes them on, before the map
+     * selector runs a frame. Like the menu, a failure here is not one of the restarts'.
+     */
+    private void onward(GameApplication app, Game game, Level left) {
+        if (menuFailures >= 3 || left == null) return;
+        try {
+            TriggeredWarp exit = null;
+            List<TriggeredWarp> warps = MapList.warps(left);
+            // An exit taken through the loading screen is the one it holds. One taken without it (the map selector
+            // was still in memory) has fired and is no longer waiting, which no other exit of the level is.
+            TriggeredWarp shown = app.levelChangeScreen != null ? app.levelChangeScreen.triggeredWarp : null;
+            if (shown != null && shown.isExit && warps.contains(shown)) exit = shown;
+            for (int i = 0; exit == null && i < warps.size(); i++) {
+                TriggeredWarp w = warps.get(i);
+                if (w.isExit && w.getTriggerStatus() != Trigger.TriggerStatus.WAITING) exit = w;
+            }
+            TriggeredWarp on = MapList.onward(game.level, exit);
+            if (on != null) GameApplication.ShowLevelChangeScreen(on);
+        } catch (Throwable problem) {
+            System.out.println("[Doom Delver] the way on to the next map: " + problem);
+            menuFailures++;
+        }
+    }
+
+    /** The map menu, in the map selector. Its own failures switch it off, not the restarts. */
+    private void menu(Game game) {
+        if (menuFailures >= 3) return;
+        try {
+            Menu.frame(game, seenDepth);
+        } catch (Throwable problem) {
+            System.out.println("[Doom Delver] map menu: " + problem);
+            if (++menuFailures >= 3) System.out.println("[Doom Delver] the map menu is off until the game restarts");
+        }
+    }
+
+    /** The level's name as the player knows it: a My Maps slot's own name, not the "My map 3" its warp gives it. */
+    private static String name(Game game) {
+        return MapList.nameOf(game.level.levelFileName, game.level.levelName);
     }
 
     private void set(Autosave to) {
@@ -228,6 +277,8 @@ public final class Main implements Runnable {
         set(null);
         TriggeredWarp warp = find(game.level, back.key);
         if (warp == null) warp = back.warp;
+        // A slot past the map selector's thirty has no warp in its level: the menu's code made it, and makes it again.
+        if (warp == null) warp = MapList.madeFor(back.key);
         if (warp == null) {
             Game.ShowMessage("The way back into " + back.name + " wasn't found", 5f);
             return;

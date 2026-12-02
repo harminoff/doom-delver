@@ -86,9 +86,16 @@ on; press "Update all" to convert the maps you already have again.
 You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
 a "BACK TO MAP SELECT" portal next to their player start.
 
-Your maps live in <Delver>\mods\DoomDelver-MyMaps, with up to 30 maps. In the importer you can
-move them up and down (they hang in the game in that order), rename them and remove them. Do it
-there, not by deleting files.
+Your maps live in <Delver>\mods\DoomDelver-MyMaps. In the importer you can move them up and
+down (they hang in the game in that order), rename them and remove them. Do it there, not by
+deleting files.
+
+You can import as many maps as you like. The gallery has room for 30 pictures: the first 30 in
+the importer's list hang there. Every map, those 30 and any past them, is also in Doom Delver's
+map menu, which opens when you arrive in the map selector and again on F1. It lists your maps by
+the WAD they came from (a Doom game's episodes each get a list of their own), then asks for the
+difficulty. The menu is code, so it needs code mods switched on in Delver: the importer offers to
+do that when you import your 31st map, and ticking "Doom status bar" does it too.
 
 Importing a WAD you already imported replaces its maps where they are. "Update all" converts
 every map again from its WAD: do that after Doom Delver updates, to get its improvements.
