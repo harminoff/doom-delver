@@ -46,7 +46,8 @@ TOOLS = [
                                      "Its own folder, saves and mods list; this checkout's mod/DoomDelver.",
      "inputSchema": obj({"with_my_maps": {"type": "boolean", "description": "Also the player's imported My Maps"},
                          "my_maps_dir": {"type": "string", "description": "A My Maps folder of your own instead"},
-                         "with_hd": {"type": "boolean", "description": "Also Delver HD (shaders and its code)"}})},
+                         "with_hd": {"type": "boolean", "description": "Also Delver HD (shaders and its code)"},
+                         "code_mods": {"type": "boolean", "description": "The mod's own code on (status bar, map restarts on death), without Delver HD"}})},
     {"name": "stop", "description": "Close the dev game.", "inputSchema": obj()},
     {"name": "status", "description": "Screen, level, player place/turn/hp, frame rate.", "inputSchema": obj()},
     {"name": "new_game", "description": "From the title screen: a new game in a dev save slot (deleted first). "
@@ -71,6 +72,21 @@ TOOLS = [
                          "class": {"type": "string", "description": "Only classes whose name contains this (Monster, Door, Mover...)"}})},
     {"name": "god", "description": "God mode on or off (and full health).",
      "inputSchema": obj({"on": {"type": "boolean"}})},
+    {"name": "hurt", "description": "Set the player's health, with god mode off. At 0 (the default) the player dies as the game has it.",
+     "inputSchema": obj({"hp": {"type": "integer", "description": "Health to set (default 0)"}})},
+    {"name": "lives", "description": "What the mod's map restarts on death are doing (needs the dev game started with code mods). "
+                                      "press=true presses the key that starts the map over while the player lies dead. "
+                                      "do='save' or 'load' is the quicksave key (F6, F9; load also while dead), do='restart' "
+                                      "the in-map menu's Restart map. Also gives the running tally for the screen between maps.",
+     "inputSchema": obj({"press": {"type": "boolean"}, "do": {"type": "string", "enum": ["save", "load", "restart"]}})},
+    {"name": "menu", "description": "The mod's map menu (needs code mods): its page and lines, or 'closed'. In the map selector "
+                                     "it is the campaign menu, inside a map the short one (save, load, restart). "
+                                     "open=true opens it as F1 does; choose presses the first line with that text in it. "
+                                     "The screen between maps answers here too, and any choose goes on from it.",
+     "inputSchema": obj({"open": {"type": "boolean"}, "choose": {"type": "string", "description": "Part of a line's text"}})},
+    {"name": "pack", "description": "What the player carries, with their level and health. take puts the nearest item lying "
+                                    "in the level whose name has that text into the pack first, as picking it up does.",
+     "inputSchema": obj({"take": {"type": "string", "description": "Part of an item's name"}})},
     {"name": "kill", "description": "Kill monsters as the game does (their on-death triggers fire). The experience can "
                                     "bring up the level-up screen, which pauses the game: use resume after.",
      "inputSchema": obj({"name": {"type": "string", "description": "Part of a monster's name, or 'all'"},
@@ -145,6 +161,8 @@ def start(args):
         command.append("-WithMyMaps")
     if args.get("with_hd"):
         command.append("-WithHD")
+    if args.get("code_mods"):
+        command.append("-CodeMods")
     done = subprocess.run(command, capture_output=True, text=True, timeout=240)
     out = (done.stdout + done.stderr).strip()
     if done.returncode != 0:
@@ -184,6 +202,14 @@ def call(name, args):
         return [text(asked("/entities", picked(args, ["radius", "class"])))]
     if name == "god":
         return [text(asked("/god", {"on": "0" if args.get("on") is False else "1"}))]
+    if name == "hurt":
+        return [text(asked("/hurt", picked(args, ["hp"])))]
+    if name == "lives":
+        return [text(asked("/lives", {"press": "1" if args.get("press") else None, "do": args.get("do")}))]
+    if name == "menu":
+        return [text(asked("/menu", {"open": "1" if args.get("open") else None, "choose": args.get("choose")}))]
+    if name == "pack":
+        return [text(asked("/pack", picked(args, ["take"])))]
     if name == "kill":
         return [text(asked("/kill", picked(args, ["name", "radius"])))]
     if name == "trigger":

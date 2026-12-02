@@ -36,6 +36,10 @@ import java.util.Map;
  * across mods; walking into one enters its level) and a list of what is in each slot (data/mymaps-list.json).
  * None of these names exist in Doom Delver itself, so the Workshop copy of Doom Delver loading later can't
  * replace them.
+ *
+ * There is no limit on how many maps the mod holds. Slots past the hub's have no spot on the wall, so they
+ * get no picture: the map menu (the mod's code, java-src/doomdelver/menu) lists them from the slot list and
+ * makes their warps itself, which takes a code mod loader.
  */
 public final class MyMaps {
     public static final String FOLDER = "DoomDelver-MyMaps";
@@ -228,7 +232,7 @@ public final class MyMaps {
      */
     private void upgrade() throws IOException {
         boolean old = false;
-        for (Slot s : slots) old |= !new File(dir, Gallery.pictureFile(HubBuilder.slotFile(s.number))).exists();
+        for (Slot s : slots) old |= hangs(s.number) && !new File(dir, Gallery.pictureFile(HubBuilder.slotFile(s.number))).exists();
         if (old) refresh();
     }
 
@@ -257,9 +261,21 @@ public final class MyMaps {
         return new ArrayList<>(slots);
     }
 
-    public int freeSlots() {
-        return HubBuilder.MY_MAPS_SLOTS - slots.size();
+    /** True if the hub has a spot on its wall for this slot's picture. */
+    static boolean hangs(int slot) {
+        return slot <= HubBuilder.MY_MAPS_SLOTS;
     }
+
+    /** How many maps have no picture in the gallery, and are reached only from the map menu. */
+    public int pastGallery() {
+        int n = 0;
+        for (Slot s : slots) if (!hangs(s.number)) n++;
+        return n;
+    }
+
+    /** What the importer says about maps the gallery has no room for. */
+    public static final String PAST_GALLERY = "The gallery has room for " + HubBuilder.MY_MAPS_SLOTS
+            + " pictures. Maps past that are in the map menu (F1 in the map selector), which needs code mods on.";
 
     // ---------------------------------------------------------------- importing
 
@@ -324,7 +340,7 @@ public final class MyMaps {
                 replaced.put(here.number, here);
                 continue;
             }
-            for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS; n++) {
+            for (int n = 1; ; n++) {
                 final int k = n;
                 if (slots.stream().noneMatch(s -> s.number == k) && !planned.containsValue(n)) {
                     planned.put(key, n);
@@ -332,14 +348,12 @@ public final class MyMaps {
                 }
             }
         }
+        int pastBefore = pastGallery();
         int imported = 0, doorsOpen = 0, worst = 100;
         List<Integer> failed = new ArrayList<>();
         for (String mapName : maps) {
             Integer slot = planned.get(mapName.toUpperCase(Locale.ROOT));
-            if (slot == null) {
-                log.line("No free slots left (" + HubBuilder.MY_MAPS_SLOTS + " maps). Remove some to import more.");
-                break;
-            }
+            if (slot == null) continue;
             Slot before = replaced.get(slot);
             try {
                 DoomMap map = DoomMap.read(wad, mapName);
@@ -396,6 +410,7 @@ public final class MyMaps {
         pictures.save();
         for (int slot : failed) unlink(slot); // nothing may lead to a slot that stayed empty
         save();
+        if (pastGallery() > pastBefore) log.line(PAST_GALLERY);
         lastSummary = imported + " of " + maps.size() + " map(s) from " + wadName + " " + (replaced.isEmpty() ? "imported" : "imported or replaced") + "."
                 + (failed.isEmpty() ? "" : " " + failed.size() + " could not be converted (see the log).")
                 + (doorsOpen > 0 ? " " + doorsOpen + " door(s) couldn't be fitted and stay open." : "")
@@ -452,11 +467,13 @@ public final class MyMaps {
     /**
      * Moves a map one place along the gallery: it swaps slots with the one before ({@code up}) or after it,
      * which may be empty. Every level's ways back and ways on are pointed at the new slots. Returns the
-     * slot it ends up in.
+     * slot it ends up in. The last map can go on down to the gallery's last spot and no further.
      */
     public int move(int slot, boolean up) throws IOException {
         int other = up ? slot - 1 : slot + 1;
-        if (other < 1 || other > HubBuilder.MY_MAPS_SLOTS) return slot;
+        int last = HubBuilder.MY_MAPS_SLOTS;
+        for (Slot s : slots) last = Math.max(last, s.number);
+        if (other < 1 || other > last) return slot;
         // Files first: level(s), picture and difficulty menu of each slot change places.
         List<String[]> pairs = new ArrayList<>();
         pairs.add(new String[] {HubBuilder.slotFile(slot), HubBuilder.slotFile(other)});
@@ -602,7 +619,6 @@ public final class MyMaps {
      */
     public void importDelverLevel(Path levelPath, String name, Log log) throws IOException {
         int slot = nextFreeSlot();
-        if (slot < 0) throw new IOException("No free slots left. Remove some maps first.");
         int errorsBefore = Offline.errors;
         Level level = LevelDump.load(levelPath.toFile());
         if (level == null || Offline.errors > errorsBefore) throw new IOException("the game could not read " + levelPath.getFileName());
@@ -619,6 +635,7 @@ public final class MyMaps {
         slots.add(new Slot(slot, name, levelPath.getFileName().toString()));
         save();
         log.line(String.format("%s: added as \"%s\" (slot %02d).", levelPath.getFileName(), name, slot));
+        if (!hangs(slot)) log.line(PAST_GALLERY);
     }
 
     /** Empties a slot: deletes its level and its picture, and takes it off the wall. */
@@ -658,11 +675,10 @@ public final class MyMaps {
     }
 
     private int nextFreeSlot() {
-        for (int n = 1; n <= HubBuilder.MY_MAPS_SLOTS; n++) {
+        for (int n = 1; ; n++) {
             final int k = n;
             if (slots.stream().noneMatch(s -> s.number == k)) return n;
         }
-        return -1;
     }
 
     private static int count(Converter.Result r, Things.Kind kind) {
@@ -705,6 +721,12 @@ public final class MyMaps {
             String levelFile = HubBuilder.slotFile(s.number), picture = Gallery.pictureFile(levelFile);
             // The picture is of the medium skill's level; the layout is the same at all three.
             File level = new File(dir, s.skills ? HubBuilder.slotFile(s.number, 1) : levelFile), png = new File(dir, picture);
+            if (!hangs(s.number)) {
+                // No spot on the wall: no picture, no frame, and no skill menu, which its picture would open.
+                Files.deleteIfExists(png.toPath());
+                Files.deleteIfExists(new File(dir, "data/" + storyFile(s.number)).toPath());
+                continue;
+            }
             if (!level.exists()) continue;
             String story = null;
             if (s.skills) {
@@ -766,6 +788,9 @@ public final class MyMaps {
                 + "Maps you imported with the Doom Delver importer. In the game's map selector, your maps hang as\r\n"
                 + "pictures east of where you start: walk into one and pick a difficulty to play it. Doom Delver\r\n"
                 + "itself (and its required mods) must be on.\r\n\r\n"
+                + "The gallery has room for " + HubBuilder.MY_MAPS_SLOTS + " pictures. You can import more maps than that: the\r\n"
+                + "rest are in Doom Delver's map menu (F1 in the map selector), which needs code mods switched on\r\n"
+                + "(the importer offers to).\r\n\r\n"
                 + "Run the importer again to add or remove maps. Don't rename the files here: Doom Delver looks\r\n"
                 + "for its levels by name (levels/mymaps-01-easy.bin and so on).\r\n\r\n"
                 + "If you turned on Doom sounds, audio/doomdelver holds the sound effects of a WAD you own, for your\r\n"
@@ -865,7 +890,7 @@ public final class MyMaps {
         if (updateAll) { mm.updateAll(o, System.out::println); System.out.println(mm.lastSummary); }
         if (renameSlot > 0) mm.rename(renameSlot, name);
         if (moveSlot > 0) mm.move(moveSlot, moveUp);
-        System.out.println(mm.dir + ": " + mm.slots.size() + " map(s), " + mm.freeSlots() + " free slot(s)");
+        System.out.println(mm.dir + ": " + mm.slots.size() + " map(s), " + mm.pastGallery() + " of them past the gallery's " + HubBuilder.MY_MAPS_SLOTS);
         for (Slot s : mm.slots) System.out.println("  " + s);
     }
 }
