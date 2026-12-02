@@ -686,6 +686,9 @@ final class DevServer {
         if (!new File("devgame-folder.txt").isFile()) return "{\"error\":\"not running in the dev game's own folder\"}";
         new FileHandle(new File("save/" + slot)).deleteDirectory();
         new File("save/game_" + slot + ".dat").delete();
+        // From the game-over screen the game screen still thinks the dead game is running, and would bring it
+        // back on meshes the loading screen has just freed. Clicking through game over clears this; do the same.
+        GameApplication.instance.mainScreen.didStart = false;
         GameApplication.SetScreen(new LoadingScreen("NEW GAME", slot));
         return "{\"starting\":" + slot + "}";
     }
