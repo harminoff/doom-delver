@@ -77,7 +77,9 @@ on; press "Update all" to convert the maps you already have again.
   switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify
   integrity of game files" takes the loader out again; the importer offers to put it back the next
   time it opens. Turning the box off brings Delver's health bar back and leaves the loader in.
-  The bar shows from the next time you start Delver.
+  With the bar on, Delver's hotbar along the top is hidden while you play (the number keys still
+  choose its items) and shows while the inventory is open. The bar shows from the next time you
+  start Delver.
 - Doom map names (on to begin with): a map is called by its own name where that is known, "Hangar"
   and not "doom1 E1M1". A map you renamed yourself keeps your name.
 

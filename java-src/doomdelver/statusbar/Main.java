@@ -61,9 +61,11 @@ public final class Main implements Runnable {
                 bar.remove();
                 ui.getRoot().addActorAt(0, bar);
             }
+            bar.hotbar();
             if (bar.failed()) {
                 bar.putHandsBack();
                 bar.remove();
+                StatusBar.hotbarBack();
                 System.out.println("[Doom Delver] the status bar failed and is off until the game restarts: " + bar.problem());
                 return false;
             }
@@ -72,6 +74,11 @@ public final class Main implements Runnable {
             System.out.println("[Doom Delver] status bar: " + problem);
             if (++failures < 3) return true;
             bar.remove();
+            try {
+                StatusBar.hotbarBack();
+            } catch (Throwable ignored) {
+                // Nothing more to put back.
+            }
             System.out.println("[Doom Delver] the status bar is off until the game restarts");
             return false;
         }

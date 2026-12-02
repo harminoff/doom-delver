@@ -24,6 +24,7 @@ import com.interrupt.dungeoneer.entities.items.ItemStack;
 import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.game.Level;
 import com.interrupt.dungeoneer.game.Options;
+import com.interrupt.dungeoneer.ui.Hotbar;
 import com.interrupt.dungeoneer.ui.UiSkin;
 import java.util.HashMap;
 import java.util.Map;
@@ -96,6 +97,38 @@ final class StatusBar extends Actor {
 
     Throwable problem() {
         return problem;
+    }
+
+    /** Whether the bar is drawn this frame: a game with a player, the face pictures found, the interface showing. */
+    private boolean showing() {
+        Game game = Game.instance;
+        return !failed() && game != null && game.player != null && !game.gameOver && sheet != null && loadedFor == game
+                && Options.instance != null && !Options.instance.hideUI;
+    }
+
+    /**
+     * The game's hotbar along the top of the screen is hidden while the bar shows, as Doom has nothing there;
+     * the number keys still choose its items. It is back while the inventory or character screen is open, so
+     * items can still be put in it, and whenever the bar is not shown. Run once a frame, before the game's turn.
+     */
+    void hotbar() {
+        Hotbar slots = Game.hudManager == null ? null : Game.hudManager.quickSlots;
+        if (slots == null || Game.ui == null || Game.instance == null || Game.instance.player == null) return;
+        boolean visible = !showing() || Game.instance.getShowingMenu();
+        // Hidden, it isn't refreshed, which is where it learns how many slots a bag upgrade gave; the number keys
+        // go by that.
+        if (!slots.visible) slots.columns = Game.instance.player.hotbarSize;
+        if (slots.visible == visible) return;
+        slots.visible = visible;
+        slots.refresh();        // adds or takes away its item buttons
+    }
+
+    /** The hotbar back as the game has it, when the bar gives up. */
+    static void hotbarBack() {
+        Hotbar slots = Game.hudManager == null ? null : Game.hudManager.quickSlots;
+        if (slots == null || slots.visible) return;
+        slots.visible = true;
+        if (Game.ui != null && Game.instance != null && Game.instance.player != null) slots.refresh();
     }
 
     /**
