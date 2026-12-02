@@ -1,36 +1,37 @@
-[h2]Doom Delver update: Doom's own look, roguelike runs and a one-button start[/h2]
-After updating, open the importer and press [b]Update all[/b] so your own maps get these improvements, then start a [b]new game[/b].
+[h2]Doom Delver update: a map menu, saving, restarts and a status bar[/h2]
+After updating, open the importer and press [b]Update all[/b] so your own maps get the lighting changes, then start a [b]new game[/b].
 
-[h3]New in the importer[/h3]
+The first two sections are code. Delver only runs a mod's code with code mods switched on: tick [b]Doom status bar[/b] in the importer and it does that for you (it says what it changes first), or say yes when it offers on your 31st map. Without it the mod plays as before, from the gallery's pictures.
+
+[h3]Maps and saving, closer to Doom[/h3]
 [list]
-[*][b]Roguelike[/b]: every imported map can also be played filled with Delver's own monsters and random loot, different every new game.
-[*][b]Play Doom Delver[/b]: switches on the mods Doom Delver needs (Guns!, Enemy Pack Mod, your My Maps), switches off any other copy of Doom Delver, closes Delver first if it is running, and starts the game.
-[*][b]Mods...[/b]: lists all your mods. The ones Doom Delver needs stay on; the rest are yours to switch. Switching Delver HD off also switches off its screen filter, so the screen no longer comes up magenta.
-[*][b]Lighting[/b]: moody, as bright as Doom, or fully lit.
-[*][b]Doom sounds and music[/b], taken from a Doom WAD you own.
-[*][b]Doom textures and sky[/b], [b]item sprites[/b] and [b]monster sprites[/b], taken from a Doom WAD you own. Hanging bodies, the cyberdemon and the spider mastermind use Doom's sprites too.
-[*][b]Thin walls[/b] (experimental): walls and window frames at their own thickness instead of a whole tile.
-[*][b]Doom map names[/b]: "Hangar", not "E1M1".
+[*][b]A map menu.[/b] The map selector opens on a menu: Continue, New game, then a campaign, a map and a difficulty. The maps of one WAD are a campaign, and a Doom game's episodes are a campaign each. [b]F1[/b] opens it again. The gallery is still there behind it.
+[*][b]Dying restarts the map.[/b] Delver used to delete your save when you died. Now any key starts the map over with what you carried in.
+[*][b]Save and load in a map.[/b] [b]F6[/b] saves your game and [b]F9[/b] loads it, also after dying. [b]F1[/b] inside a map has both, with Restart map.
+[*][b]A screen between maps.[/b] Finishing a map shows your kills, items, secrets and time, and the map that comes next.
+[*][b]New game[/b] starts a map from the beginning; [b]Continue[/b] goes back into the last one as you left it.
+[*][b]Pistol start[/b], on the menu's first page: every new map starts at level 1 with the starting kit.
+[*][b]Any number of maps.[/b] The importer no longer stops at 30. The first 30 in its list hang in the gallery; every map, those and any past them, is in the menu.
 [/list]
 
-[h3]Maps play more like Doom[/h3]
+[h3]Doom status bar[/h3]
 [list]
-[*]Boss deaths open the way, as in Doom: the barons on E1M8, the cyberdemon on E2M8 and E4M6, the spider mastermind on E3M8 and E4M8, and MAP07's mancubi and arachnotrons.
-[*]Secret doors look like plain wall and open from the side Doom opens them from.
-[*]Doors in walls thinner than a tile are now fitted instead of being left as open gaps, about a quarter more doors in all. Deep doors sit flush with their wall.
-[*]Lines and switches that close a door now shut it.
-[*]Floors that rise by a texture's height work.
-[*]Fast doors, lifts, switches and crushers make Doom's sounds when Doom sounds are on.
-[*]Winding staircases become ramps that reach the top (Freedoom MAP15 went from a fifth playable to all of it).
-[*]Stairs narrower than their tiles no longer spread into slanting flaps beside them, and ramps beside a window sill no longer get a raised wedge.
-[*]Window posts and corners close up where walls met at a corner, instead of leaving a gap to the sky.
-[*]Doom II maps convert: tested on all 32 maps of Scythe and of Freedoom.
-[*]The bundled maps (Revolver, Lakeside, DooMgate Training Camp, Blinded by Fear) are converted again with all of the above.
+[*]A new importer setting: a status bar along the bottom of the screen in place of Delver's health bar, laid out as Doom's and drawn in Delver's own style. It shows ammo, health, level, Doom's face, armour, keys and gold. The face comes from a Doom WAD you own.
+[*]With it on, Delver's hotbar is hidden while you play (the number keys still choose its items) and shows while the inventory is open.
 [/list]
 
-[h3]Fixes[/h3]
+[h3]Monsters and items[/h3]
 [list]
-[*]A save from before the map gallery shows a message instead of crashing.
-[*]Doom sprites stand on the floor, and doors use Doom's door textures with Doom textures on.
-[*]The sky has a flat top, and thin pillars keep their textures.
+[*]Monsters wake when they see you, in any light, and come for you. They used to stand still in Doom's dark rooms.
+[*]Monsters open doors. Locked, key, switch and boss doors stay shut.
+[*]Zombiemen, shotgun guys, chaingunners and SS soldiers shoot at any range and no longer punch. Monsters move at Doom's speeds.
+[*]Doom's guns and their ammo are the only weapons that drop. Delver's swords, bows and wands no longer turn up as loot.
+[*]The exploding barrel blows up in the slime's green.
+[/list]
+
+[h3]Lighting in your imported maps (press Update all)[/h3]
+[list]
+[*]In moody lighting with Doom textures on, a ceiling light panel lights the room in its own colour: red panels give red light.
+[*]Moody lighting is rebalanced: rooms with many lamps are no longer washed out, and rooms under narrow light panels are no longer left dark.
+[*]With Delver HD: shadows fall from the maps' light panels, lamps and liquids, and lamps and lava are no longer lit twice.
 [/list]

@@ -2,20 +2,32 @@
 
 Play Doom maps inside Delver, with Delver's own art, monsters and items, or with Doom's own look from a Doom game you own.
 
-A new game starts in a gallery. Every map hangs there as a framed picture of its layout: walk into a picture to play that map, and its portal brings you back in front of it.
+A new game starts in a gallery. Every map hangs there as a framed picture of its layout: walk into a picture to play that map, and its portal brings you back in front of it. With code mods switched on it opens on a Doom-style menu instead, and you can save, load and restart maps as in Doom.
 
 [h2]What's in it[/h2]
 [list]
 [*]Four community-made Doom maps, converted and ready to play: Revolver, Lakeside, DooMgate Training Camp and Blinded by Fear.
-[*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom or Doom II game's own. Up to 30 maps, each at easy, medium and hard, chosen in game. Each map is called by its own name where that is known ("Hangar", not "E1M1").
+[*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom or Doom II game's own. As many maps as you like, each at easy, medium and hard, chosen in game. Each map is called by its own name where that is known ("Hangar", not "E1M1").
 [*]A [b]roguelike[/b] version of every imported map, picked in the same menu: the map's layout, doors and keys, filled with Delver's own monsters and random loot, different every new game.
 [*][b]Play Doom Delver[/b]: one button in the importer switches on the mods Doom Delver needs, closes Delver first if it is running, and starts the game. Its Mods list shows all your mods, so you can choose the rest.
 [*]Optional Doom textures, sky, item and monster sprites, sound effects and music, taken by the importer from a Doom WAD you own (never included here).
 [*]Doom's mechanisms, rebuilt from Delver's own parts: doors (secret ones too), coloured keys, switches, lifts, teleporters, rising and lowering floors, stairs, secrets, crushers, moving platforms, damaging floors, level exits, and the boss deaths that open the way on the episode ends.
 [*]Doom's bestiary on Delver's monsters, with Doom's speeds and attacks: zombiemen shoot, imps throw fireballs, demons rush you. Doom II's monsters too.
-[*]A pistol, shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon.
+[*]A pistol, shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon. They and their ammo are the only weapons that drop.
 [*]Lighting that follows each Doom room's brightness, with glowing slime and lava.
 [/list]
+
+[h2]Maps and saving, closer to Doom[/h2]
+These are code, and need code mods switched on (see below):
+[list]
+[*][b]A map menu[/b]: Continue, New game, then a campaign, a map and a difficulty. The maps of one WAD are a campaign, and a Doom game's episodes are a campaign each. [b]F1[/b] opens it again.
+[*][b]Dying restarts the map[/b] with what you carried in. Delver's own one life deletes your save.
+[*][b]Save and load in a map[/b]: [b]F6[/b] saves, [b]F9[/b] loads, also after dying. [b]F1[/b] inside a map has both, with Restart map.
+[*][b]A screen between maps[/b] with your kills, items, secrets and time, and the map that comes next.
+[*][b]Pistol start[/b]: every new map starts at level 1 with the starting kit.
+[*][b]A Doom status bar[/b] along the bottom of the screen in place of Delver's health bar, laid out as Doom's and drawn in Delver's own style.
+[/list]
+[b]Switching code mods on.[/b] Delver only runs a mod's code with a "code mod loader": two small files added to Delver's delver.jar, the same loader the Delver HD app installs. The importer adds it when you tick [b]Doom status bar[/b], or when it offers on your 31st map, and keeps the untouched game as delver.jar.original. With the loader in, any mod you switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify integrity of game files" takes it out again, and the importer offers to put it back. Without it the mod plays from the gallery's pictures.
 
 [h2]Required[/h2]
 Subscribe to both. The importer's [b]Play Doom Delver[/b] button switches them on for you, or switch them on yourself in [b]Manage Mods[/b]:
@@ -30,11 +42,11 @@ The importer comes with this mod and needs nothing else installed; it runs on De
 [*]Open the mod's folder: [i]<Steam>\steamapps\workshop\content\249630\3845461548\importer[/i]. With Steam in its usual place you can instead press Windows+R and paste: [i]"%ProgramFiles(x86)%\Steam\steamapps\workshop\content\249630\3845461548\importer\Import Maps.bat"[/i]
 [*]Double-click [b]Import Maps.bat[/b]. The first time, say yes to the desktop shortcut and you won't need that folder again.
 [*]Drop a .wad file (or a .zip or .pk3 holding one) on the window and press [b]Import maps[/b].
-[*]Press [b]Play Doom Delver[/b], then start a [b]new game[/b]. Your maps hang east of where you start.
+[*]Press [b]Play Doom Delver[/b], then start a [b]new game[/b]. Your first 30 maps hang east of where you start; all of them are in the map menu.
 [/olist]
 Classic Doom format, "Doom in Hexen format" and UDMF maps all work, for Doom and Doom II. Scripts (ACS), 3D floors and polyobjects are not converted. After this mod updates, press [b]Update all[/b] in the importer to get the improvements in your maps.
 
-The settings under the Import button choose how maps look: lighting, Doom textures, Doom item and monster sprites, Doom sounds and music, thin walls (experimental: walls and window frames at their own thickness) and Doom map names. Textures, sprites, sounds and music are copied from a Doom WAD you own into your own My Maps folder, and stay on your computer.
+The settings under the Import button choose how maps look: lighting, Doom textures, Doom item and monster sprites, Doom sounds and music, thin walls (experimental: walls and window frames at their own thickness), the Doom status bar and Doom map names. Textures, sprites, sounds and music are copied from a Doom WAD you own into your own My Maps folder, and stay on your computer.
 
 Windows is the tested system. Launchers for Linux and macOS are included and untested.
 
