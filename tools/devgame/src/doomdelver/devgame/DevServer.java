@@ -447,7 +447,7 @@ final class DevServer {
         if (player != null && playing()) {
             out.append(",\"player\":{\"x\":").append(num(player.x)).append(",\"y\":").append(num(player.y)).append(",\"z\":").append(num(player.z))
                     .append(",\"rot\":").append(num(player.rot)).append(",\"yrot\":").append(num(player.yrot))
-                    .append(",\"hp\":").append(player.hp).append(",\"god\":").append(player.godMode)
+                    .append(",\"hp\":").append(player.hp).append(",\"god\":").append(player.godMode).append(",\"seen\":").append(num(player.visiblityMod))
                     .append(",\"floor\":").append(num(floorAt(player.x, player.y, Float.NaN))).append('}');
         }
         return out.append('}').toString();
@@ -510,7 +510,13 @@ final class DevServer {
                         .append(",\"name\":").append(quote(nameOf(e)))
                         .append(",\"x\":").append(num(e.x)).append(",\"y\":").append(num(e.y)).append(",\"z\":").append(num(e.z))
                         .append(",\"distance\":").append(num(d)).append(",\"active\":").append(e.isActive).append(",\"solid\":").append(e.isSolid);
-                if (e instanceof Monster) out.append(",\"hp\":").append(((Monster) e).hp).append(",\"onDeath\":").append(quote(field(e, "triggersOnDeath")));
+                if (e instanceof Monster) {
+                    Monster m = (Monster) e;
+                    out.append(",\"hp\":").append(m.hp).append(",\"onDeath\":").append(quote(field(e, "triggersOnDeath")))
+                            .append(",\"alerted\":").append(m.alerted).append(",\"fleeing\":").append(m.fleeing)
+                            .append(",\"moving\":").append(num((float) Math.hypot(m.xa, m.ya)))
+                            .append(",\"target\":[").append(num(m.targetx)).append(',').append(num(m.targety)).append(']');
+                }
                 // Triggers, and anything else that fires ids (buttons, doors), by their fields.
                 String fires = field(e, "triggersId");
                 if (fires != null) out.append(",\"triggers\":").append(quote(fires));
