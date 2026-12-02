@@ -499,8 +499,8 @@ public final class Importer {
             settingChanged();
         });
         statusBar.setSelected(prefs.getBoolean("statusBar", false));
-        statusBar.setToolTipText("Doom's status bar (ammo, health, arms, face, armour, keys) in place of Delver's health bar, drawn with "
-                + "pictures copied from a WAD you own. Needs code mods switched on in Delver.");
+        statusBar.setToolTipText("A status bar laid out as Doom's, in Delver's own style (ammo, health, level, Doom's face, armour, keys, "
+                + "gold), in place of Delver's health bar. The face is copied from a WAD you own. Needs code mods switched on in Delver.");
         statusBar.addActionListener(e -> statusBarToggled(true));
         myMaps.useStatusBar = statusBar.isSelected();
         names.setSelected(prefs.getBoolean("names", true));
@@ -860,8 +860,8 @@ public final class Importer {
         prefs.putBoolean("statusBar", on);
         prefs.putBoolean("askedStatusBar", true);
         if (on && gameWad() == null) {
-            int ok = JOptionPane.showConfirmDialog(frame, "Doom's status bar is in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's). Choose one\n"
-                    + "you own and its pictures are copied into your My Maps folder.\n"
+            int ok = JOptionPane.showConfirmDialog(frame, "The status bar's face is Doom's, from a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's).\n"
+                    + "Choose one you own and its pictures are copied into your My Maps folder.\n"
                     + "Nothing is uploaded or shared.", "Doom status bar", JOptionPane.OK_CANCEL_OPTION);
             if (ok == JOptionPane.OK_OPTION) {
                 JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
@@ -933,8 +933,9 @@ public final class Importer {
         if (System.getProperty("doomdelver.noprompt") != null) return;
         if (!prefs.getBoolean("askedStatusBar", false)) {
             prefs.putBoolean("askedStatusBar", true);
-            int ok = JOptionPane.showConfirmDialog(frame, "Doom Delver can show Doom's status bar (ammo, health, arms, the face, armour and keys)\n"
-                    + "in place of Delver's health bar, with the pictures from a Doom game's WAD you own.\n\n"
+            int ok = JOptionPane.showConfirmDialog(frame, "Doom Delver can show a status bar laid out as Doom's, in Delver's own style (ammo, health, level,\n"
+                    + "Doom's face, armour, keys and gold), in place of Delver's health bar. The face comes from a Doom\n"
+                    + "game's WAD you own.\n\n"
                     + (CodeMods.installed(gameDir) ? "Code mods are already on in your Delver, so nothing else changes.\n\n" : LOADER_TEXT + "\n\n")
                     + "Turn Doom's status bar on? (You can change this any time with the \"Doom status bar\" box.)",
                     "Doom status bar", JOptionPane.YES_NO_OPTION);

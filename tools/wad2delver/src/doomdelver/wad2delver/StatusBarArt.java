@@ -13,10 +13,11 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 
 /**
- * Doom's status bar pictures, taken from a Doom game's WAD the player owns and written into the My Maps mod
- * as one sheet ({@value #PNG}) with a list of where each picture is ({@value #INDEX}). Doom Delver's code half
- * (java-src, doomdelver.statusbar) draws the bar from them; without them, or without the code mod loader,
- * the game keeps its own health bar. None of these pictures ship with the mod.
+ * Doom's status bar face, taken from a Doom game's WAD the player owns and written into the My Maps mod as
+ * one sheet ({@value #PNG}) with a list of where each picture is ({@value #INDEX}). Doom Delver's code half
+ * (java-src, doomdelver.statusbar) draws a status bar in Delver's own style, laid out as Doom's, with this
+ * face in the middle; without the faces, or without the code mod loader, the game keeps its own health bar.
+ * None of these pictures ship with the mod.
  *
  * The list has a line a picture: name, x, y, width, height, and Doom's own offsets (left, top).
  */
@@ -25,19 +26,12 @@ final class StatusBarArt {
     static final String INDEX = "hud/doom-status-bar.txt";
     private static final int SHEET_WIDTH = 512;
 
-    /** Every picture the bar uses; a WAD without the first one has no status bar. */
+    /** The face's first picture; a WAD without it has no status bar face. */
+    static final String FIRST = "STFST00";
+
+    /** Every picture of the face the bar uses. */
     static List<String> lumps() {
         List<String> names = new ArrayList<>();
-        names.add("STBAR");
-        names.add("STARMS");
-        for (int i = 0; i < 10; i++) {
-            names.add("STTNUM" + i);
-            names.add("STYSNUM" + i);
-            names.add("STGNUM" + i);
-        }
-        names.add("STTPRCNT");
-        names.add("STTMINUS");
-        for (int i = 0; i < 6; i++) names.add("STKEYS" + i);
         for (int pain = 0; pain < 5; pain++) {
             for (int look = 0; look < 3; look++) names.add("STFST" + pain + look);
             names.add("STFTR" + pain + "0");
@@ -52,13 +46,13 @@ final class StatusBarArt {
     }
 
     /**
-     * Writes the sheet from the first of these WADs that has Doom's status bar (nulls are skipped), with the
+     * Writes the sheet from the first of these WADs that has Doom's status bar face (nulls are skipped), with the
      * colours of the first that has them. Returns how many pictures were written, 0 if none of them has one
      * (the sheet already there is then left as it is).
      */
     static int write(File myMapsDir, Wad... wads) throws IOException {
         Wad source = null;
-        for (Wad w : wads) if (w != null && last(w, "STBAR") >= 0) { source = w; break; }
+        for (Wad w : wads) if (w != null && last(w, FIRST) >= 0) { source = w; break; }
         if (source == null) return 0;
         int[] palette = null;
         List<Wad> order = new ArrayList<>();
@@ -89,22 +83,7 @@ final class StatusBarArt {
             }
             if (p != null) pictures.put(name, p);
         }
-        if (!pictures.containsKey("STBAR")) return 0;
-        // The frame around a bar narrower than the screen: Doom II's rock, else the first episode's floor.
-        for (String flat : new String[] {"GRNROCK", "FLOOR7_2"}) {
-            Picture p = null;
-            for (Wad w : order) {
-                int at = last(w, flat);
-                if (at >= 0 && w.lumps.get(at).size == 4096) {
-                    p = flat(w.lumpData(at), palette);
-                    break;
-                }
-            }
-            if (p != null) {
-                pictures.put("BORDER", p);
-                break;
-            }
-        }
+        if (!pictures.containsKey(FIRST)) return 0;
 
         // Shelves, in the order above.
         int x = 0, y = 0, shelf = 0;
@@ -123,7 +102,7 @@ final class StatusBarArt {
         int height = 1;
         while (height < y + shelf) height *= 2;
         BufferedImage sheet = new BufferedImage(SHEET_WIDTH, height, BufferedImage.TYPE_INT_ARGB);
-        StringBuilder index = new StringBuilder("# Doom's status bar, from a Doom game's WAD (see StatusBarArt): name x y width height left top\n");
+        StringBuilder index = new StringBuilder("# Doom's status bar face, from a Doom game's WAD (see StatusBarArt): name x y width height left top\n");
         for (Map.Entry<String, Picture> e : pictures.entrySet()) {
             Picture p = e.getValue();
             int[] place = at.get(e.getKey());
@@ -180,15 +159,6 @@ final class StatusBarArt {
                 at += length + 4;
             }
         }
-        return p;
-    }
-
-    private static Picture flat(ByteBuffer b, int[] palette) {
-        Picture p = new Picture();
-        p.width = 64;
-        p.height = 64;
-        p.argb = new int[4096];
-        for (int i = 0; i < 4096; i++) p.argb[i] = palette[b.get(i) & 0xff];
         return p;
     }
 

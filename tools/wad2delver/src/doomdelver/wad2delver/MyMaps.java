@@ -150,7 +150,7 @@ public final class MyMaps {
      */
     public boolean useMonsterSprites;
     /**
-     * Doom's status bar in place of the game's health bar (see {@link StatusBarArt}): its pictures are taken
+     * The Doom-style status bar in place of the game's health bar (see {@link StatusBarArt}): Doom's face is taken
      * from the Doom game's WAD (or a map's own WAD when that is a game's) at each import; off takes them away.
      * The bar itself is drawn by Doom Delver's code half, which needs a code mod loader (see {@link CodeMods}).
      */
@@ -159,7 +159,7 @@ public final class MyMaps {
     public boolean useThinWalls;
 
     /**
-     * Writes Doom's status bar pictures from the game's WAD (or the map's, when that is a game's own), or takes
+     * Writes the status bar's face pictures from the game's WAD (or the map's, when that is a game's own), or takes
      * them away when {@link #useStatusBar} is off. Either WAD may be null.
      */
     public void statusBar(Wad gameWad, Wad mapWad, Log log) throws IOException {
@@ -169,7 +169,7 @@ public final class MyMaps {
         }
         int bar = StatusBarArt.write(dir, gameWad, mapWad != null && mapWad.isIwad() ? mapWad : null);
         if (bar == 0 && !StatusBarArt.present(dir) && log != null) {
-            log.line("No Doom game's WAD with Doom's status bar is set, so the game keeps its own health bar.");
+            log.line("No Doom game's WAD with Doom's status bar face is set, so the game keeps its own health bar.");
         }
     }
 

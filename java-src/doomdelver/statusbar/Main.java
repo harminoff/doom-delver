@@ -5,11 +5,12 @@ import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.interrupt.dungeoneer.game.Game;
 
 /**
- * Doom Delver's code half: Doom's status bar along the bottom of the screen, in place of Delver's health bar.
+ * Doom Delver's code half: a status bar laid out as Doom's, in Delver's own style, along the bottom of the
+ * screen in place of Delver's health bar.
  *
  * It runs only where a code mod loader is installed (the Doom Delver importer offers one, and Delver HD's
  * app installs the same); the loader starts the classes named in this mod's java/main.txt. The pictures
- * come from a Doom game's WAD the player owns, which the importer writes into the My Maps mod
+ * of Doom's face come from a Doom game's WAD the player owns, which the importer writes into the My Maps mod
  * (hud/doom-status-bar.png). Without them, or without the loader, the game keeps its own health bar.
  *
  * The bar is an actor at the back of the game's interface stage (Game.ui), so the game draws it with its

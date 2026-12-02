@@ -66,10 +66,10 @@ on; press "Update all" to convert the maps you already have again.
 - Doom monster sprites: the mod's monsters are drawn with Doom's own sprites, seen from the front.
   They move, fight and sound as before. A monster your WAD doesn't have (Doom II's, with a Doom WAD)
   keeps its Delver look. With Doom item sprites on, hanging bodies are Doom's too.
-- Doom status bar: Doom's status bar (ammo, health, arms, the face, armour, keys and the ammo
-  table) along the bottom of the screen, in place of Delver's health bar, with the pictures from a
-  Doom game's WAD you own. This one applies at once, with no "Update all". The first time the
-  importer opens it asks whether you want it.
+- Doom status bar: a status bar along the bottom of the screen in place of Delver's health bar,
+  laid out as Doom's and drawn in Delver's own style: ammo, health, level, Doom's face, armour, keys
+  and gold. The face comes from a Doom game's WAD you own. This one applies at once, with no
+  "Update all". The first time the importer opens it asks whether you want it.
   The bar is code, and Delver only runs a mod's code with a "code mod loader": two small files
   added to Delver's delver.jar (the same loader the Delver HD app installs). The importer adds it
   when you turn the bar on, keeping the untouched game as delver.jar.original; its window closes
@@ -77,8 +77,7 @@ on; press "Update all" to convert the maps you already have again.
   switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify
   integrity of game files" takes the loader out again; the importer offers to put it back the next
   time it opens. Turning the box off brings Delver's health bar back and leaves the loader in.
-  Delver has no armour points, so ARMOR shows your armour class, and no ammo limit, so the table's
-  second column is Doom's own most. The bar shows from the next time you start Delver.
+  The bar shows from the next time you start Delver.
 - Doom map names (on to begin with): a map is called by its own name where that is known, "Hangar"
   and not "doom1 E1M1". A map you renamed yourself keeps your name.
 
