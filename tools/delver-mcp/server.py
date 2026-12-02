@@ -87,6 +87,13 @@ TOOLS = [
     {"name": "pack", "description": "What the player carries, with their level and health. take puts the nearest item lying "
                                     "in the level whose name has that text into the pack first, as picking it up does.",
      "inputSchema": obj({"take": {"type": "string", "description": "Part of an item's name"}})},
+    {"name": "items", "description": "The mod's walk-over pickups and weapon numbers (needs the dev game started with code mods): "
+                                     "what was picked up last, where the last gun was put, the quick slots, the pack and what "
+                                     "is in hand. To walk onto a thing, place the player on it with look. key presses a number "
+                                     "key: the game's own quick-slot action, with the mod's code told of the key. drop drops what is "
+                                     "in that place of the pack at the player's feet.",
+     "inputSchema": obj({"key": {"type": "integer", "description": "Number key to press (1 to 9)"},
+                         "drop": {"type": "integer", "description": "Place in the pack to drop from (1 is the first quick slot)"}})},
     {"name": "monsters", "description": "The mod's monsters that hear and fight each other (needs the dev game started with code "
                                         "mods): what the last shot woke, who is fighting whom, and how many are awake. "
                                         "noise=true makes a shot's noise at the player; fire=true fires the gun in their hand; "
@@ -218,6 +225,8 @@ def call(name, args):
         return [text(asked("/menu", {"open": "1" if args.get("open") else None, "choose": args.get("choose")}))]
     if name == "pack":
         return [text(asked("/pack", picked(args, ["take"])))]
+    if name == "items":
+        return [text(asked("/items", picked(args, ["key", "drop"])))]
     if name == "monsters":
         return [text(asked("/monsters", {"noise": "1" if args.get("noise") else None, "fire": "1" if args.get("fire") else None,
                                          "sleep": "1" if args.get("sleep") else None, "set": args.get("set"), "on": args.get("on")}))]

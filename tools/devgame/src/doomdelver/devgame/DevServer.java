@@ -391,6 +391,44 @@ final class DevServer {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
+            case "/items":
+                // The mod's walk-over pickups and weapon numbers (doomdelver.items, code mods on): what was picked
+                // up last, where the last gun was put, and the quick slots with what is in hand. key=N presses
+                // number key N: the game's own quick-slot action, and the mod's code told of the key. drop=N
+                // drops what is in place N of the pack (1 the first quick slot) at the player's feet.
+                return job(ask, j -> {
+                    try {
+                        Class<?> items = Class.forName("doomdelver.items.Main");
+                        Player p = player();
+                        if (p == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0 && j.has("key")) {
+                            int key = (int) j.f("key", 0f);
+                            p.DoHotbarAction(key);
+                            items.getMethod("press", int.class).invoke(null, key);
+                        }
+                        if (j.frame == 0 && j.has("drop")) p.dropItem(Integer.valueOf((int) j.f("drop", 0f) - 1), level(), 0f);
+                        if (j.frame < 4) return false;
+                        StringBuilder out = new StringBuilder("{\"items\":" + quote(String.valueOf(items.getMethod("state").invoke(null)))
+                                + ",\"hp\":" + p.hp + ",\"quickSlots\":" + p.hotbarSize + ",\"held\":"
+                                + (p.GetHeldItem() == null ? "null" : quote(p.GetHeldItem().name)) + ",\"pack\":[");
+                        for (int i = 0; i < p.inventory.size; i++) {
+                            com.interrupt.dungeoneer.entities.Item item = p.inventory.get(i);
+                            String name = item == null ? null : item instanceof com.interrupt.dungeoneer.entities.items.ItemStack
+                                    ? item.name + " x" + ((com.interrupt.dungeoneer.entities.items.ItemStack) item).count : item.name;
+                            out.append(i == 0 ? "" : ",").append(name == null ? "null" : quote(name));
+                        }
+                        out.append("],\"worn\":[");
+                        boolean first = true;
+                        for (Map.Entry<String, com.interrupt.dungeoneer.entities.Item> worn : p.equippedItems.entrySet()) {
+                            if (worn.getValue() == null) continue;
+                            out.append(first ? "" : ",").append(quote(worn.getKey() + ": " + worn.getValue().name));
+                            first = false;
+                        }
+                        return j.json(out.append("]}").toString());
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
             case "/monsters":
                 // The mod's monsters (doomdelver.monsters, code mods on): what the last shot woke and who is
                 // fighting whom. noise=1 makes a shot's noise at the player; fire=1 fires the gun in their hand, as
