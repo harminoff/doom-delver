@@ -90,6 +90,16 @@ if ($HDDir) {
     if (-not $hd) { throw "Delver HD not found (Workshop or mods\HDDelver)" }
     Add-Link 'HDDelver' $hd.FullName
 }
+# Without Delver HD its filter can't be found and the game draws magenta: post processing off, as Play Doom Delver does.
+$options = Join-Path $Folder 'save\options.txt'
+if (-not $WithHD -and (Test-Path -LiteralPath $options)) {
+    $text = Get-Content -LiteralPath $options -Raw
+    if ($text -match '"postProcessFilter":\s*"post_filter_HD"') {
+        $text = $text -replace '"enablePostProcessing":\s*true', '"enablePostProcessing": false'
+        [IO.File]::WriteAllText($options, $text, (New-Object Text.UTF8Encoding $false))
+        Write-Host "  (post processing off: the options name Delver HD's filter, and Delver HD isn't on)"
+    }
+}
 # Every mod in the folder on, in a fresh list.
 Remove-Item -LiteralPath (Join-Path $Folder 'save\modslist.dat') -ErrorAction SilentlyContinue
 

@@ -49,7 +49,7 @@ import java.util.concurrent.TimeUnit;
  * frame, over as many frames as it needs, so it never races the game. Pictures are of the last frame
  * shown. Modelled on Delver HD's dev tools.
  *
- * Paths: /status /log /shot /look /tiles /entities /maps /newgame /warp /god /kill /trigger /use
+ * Paths: /status /log /shot /look /tiles /entities /maps /newgame /title /continue /gameover /warp /god /hurt /lives /kill /trigger /use
  * /resume /hud /quit. Query parameters are listed with each one below and in tools\delver-mcp\server.py.
  */
 final class DevServer {
@@ -297,6 +297,31 @@ final class DevServer {
                 // slot (0..2, default 2): starts a new game there, from the title screen only. The dev copy's
                 // own save in that slot is deleted first.
                 return job(ask, j -> j.json(newGame((int) j.f("slot", 2))));
+            case "/title":
+                // Quits to the title screen as the pause menu does, which saves the game where the player stands.
+                return job(ask, j -> {
+                    if (!playing()) return j.fail("not in a game");
+                    OverlayManager.instance.clear();
+                    GameApplication.ShowMainMenuScreen();
+                    return j.json("{\"title\":true}");
+                });
+            case "/continue":
+                // slot (0..2, default 2): loads the dev copy's save in that slot, from the title screen, as Play does.
+                return job(ask, j -> {
+                    int slot = (int) j.f("slot", 2);
+                    if (playing()) return j.fail("a game is being played: /title first");
+                    if (!new File("save/" + slot + "/player.dat").isFile()) return j.fail("no save in slot " + slot);
+                    GameApplication.instance.mainScreen.didStart = false;
+                    GameApplication.SetScreen(new LoadingScreen("LOADING", slot));
+                    return j.json("{\"loading\":" + slot + "}");
+                });
+            case "/gameover":
+                // The game's own game over, as when the player has died and nothing holds it off: the save is deleted.
+                return job(ask, j -> {
+                    if (!playing()) return j.fail("not in a game");
+                    Game.instance.OnGameOver();
+                    return j.json("{\"gameover\":true}");
+                });
             case "/warp":
                 // level: part of a level file or name from /maps. Uses the warp in this level that goes there.
                 return job(ask, j -> j.json(warp(j.s("level"))));
@@ -315,6 +340,30 @@ final class DevServer {
                         p.hp = p.getMaxHp();
                     }
                     return j.json("{\"god\":" + god + "}");
+                });
+            case "/hurt":
+                // hp (default 0): sets the player's health, with god mode off. At 0 the player dies as the game has it.
+                return job(ask, j -> {
+                    Player p = player();
+                    if (p == null || !playing()) return j.fail("not in a game");
+                    god = null;
+                    p.godMode = false;
+                    p.hp = (int) j.f("hp", 0f);
+                    return j.json("{\"hp\":" + p.hp + "}");
+                });
+            case "/lives":
+                // What the mod's map restarts are doing (doomdelver.lives, code mods on); press=1 presses the key
+                // that starts the map over while the player lies dead.
+                return job(ask, j -> {
+                    try {
+                        Class<?> lives = Class.forName("doomdelver.lives.Main");
+                        if ("1".equals(j.s("press"))) lives.getMethod("press").invoke(null);
+                        Player p = player();
+                        return j.json("{\"lives\":" + quote(String.valueOf(lives.getMethod("state").invoke(null)))
+                                + ",\"dead\":" + (p != null && p.isDead) + "}");
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
                 });
             case "/kill":
                 // name: part of a monster's name (or "all"); radius: only within this many tiles of the player.

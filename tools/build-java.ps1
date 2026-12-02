@@ -28,7 +28,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 & javac -Xlint:-options --release 8 -encoding UTF-8 -cp $jar -d $out @files
 if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 
-$main = "# Classes a code mod loader starts when the game loads this mod, one a line (see java-src).`ndoomdelver.statusbar.Main`n"
+$main = "# Classes a code mod loader starts when the game loads this mod, one a line (see java-src).`ndoomdelver.statusbar.Main`ndoomdelver.lives.Main`n"
 [IO.File]::WriteAllText((Join-Path $out 'main.txt'), $main, (New-Object Text.UTF8Encoding $false))
 
 # The fingerprint, worked out by the importer's own ImporterStamp (the importer jar is committed).
