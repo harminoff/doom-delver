@@ -353,21 +353,30 @@ final class DevServer {
                 });
             case "/lives":
                 // What the mod's map restarts are doing (doomdelver.lives, code mods on); press=1 presses the key
-                // that starts the map over while the player lies dead.
+                // that starts the map over while the player lies dead. do=save and do=load are the quicksave keys
+                // (F6, F9; load also while dead), do=restart the in-map menu's Restart map. "tally" is the running
+                // count for the screen between maps.
                 return job(ask, j -> {
                     try {
                         Class<?> lives = Class.forName("doomdelver.lives.Main");
-                        if ("1".equals(j.s("press"))) lives.getMethod("press").invoke(null);
+                        if (j.frame == 0) {
+                            if ("1".equals(j.s("press"))) lives.getMethod("press").invoke(null);
+                            if (j.has("do")) lives.getMethod("ask", String.class).invoke(null, j.s("do"));
+                        }
+                        if (j.frame < 3) return false;
                         Player p = player();
+                        Object tally = Class.forName("doomdelver.menu.Tally").getMethod("state").invoke(null);
                         return j.json("{\"lives\":" + quote(String.valueOf(lives.getMethod("state").invoke(null)))
-                                + ",\"dead\":" + (p != null && p.isDead) + "}");
+                                + ",\"dead\":" + (p != null && p.isDead) + ",\"tally\":" + quote(String.valueOf(tally)) + "}");
                     } catch (ClassNotFoundException off) {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
             case "/menu":
-                // The mod's map menu in the map selector (doomdelver.menu, code mods on): its page and lines, or
-                // "closed". open=1 opens it as F1 does; choose=text presses the first line with that text in it.
+                // The mod's map menu (doomdelver.menu, code mods on): its page and lines, or "closed". In the map
+                // selector it is the campaign menu, inside a map the short one (save, load, restart). open=1 opens
+                // it as F1 does; choose=text presses the first line with that text in it. The screen between maps
+                // answers here too: what it says, and any choose goes on from it.
                 return job(ask, j -> {
                     try {
                         Class<?> menu = Class.forName("doomdelver.menu.Menu");
@@ -418,6 +427,40 @@ final class DevServer {
                     if (over == null) return j.json("{\"closed\":null}");
                     overlays.remove(over);
                     return j.json("{\"closed\":" + quote(over.getClass().getSimpleName()) + "}");
+                });
+            case "/pack":
+                // What the player carries, with their level and health. take=part of an item's name first puts the
+                // nearest such item lying in the level into the pack, as picking it up does.
+                return job(ask, j -> {
+                    Player p = player();
+                    Level level = level();
+                    if (p == null || level == null) return j.fail("no game");
+                    String taken = null;
+                    if (j.has("take")) {
+                        com.interrupt.dungeoneer.entities.Item best = null;
+                        for (int i = 0; i < level.entities.size; i++) {
+                            Entity e = level.entities.get(i);
+                            if (!(e instanceof com.interrupt.dungeoneer.entities.Item) || !e.isActive) continue;
+                            String name = nameOf(e);
+                            if (name == null || !name.toLowerCase(Locale.ROOT).contains(j.s("take").toLowerCase(Locale.ROOT))) continue;
+                            if (best == null || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y)) {
+                                best = (com.interrupt.dungeoneer.entities.Item) e;
+                            }
+                        }
+                        if (best == null) return j.fail("no item with that name lies in this level");
+                        if (!p.addToInventory(best)) return j.fail("the pack is full");
+                        level.entities.removeValue(best, true);
+                        taken = nameOf(best);
+                    }
+                    StringBuilder out = new StringBuilder("{\"level\":" + p.level + ",\"hp\":" + p.hp + ",\"maxHp\":" + p.getMaxHp()
+                            + (taken == null ? "" : ",\"took\":" + quote(taken)) + ",\"carries\":[");
+                    boolean first = true;
+                    for (com.interrupt.dungeoneer.entities.Item i : p.inventory) {
+                        if (i == null) continue;
+                        out.append(first ? "" : ",").append(quote(i.name + " (" + i.getClass().getSimpleName() + ")"));
+                        first = false;
+                    }
+                    return j.json(out.append("]}").toString());
                 });
             case "/loot":
                 // n (default 300): rolls the game's random item sources n times each with the loaded item

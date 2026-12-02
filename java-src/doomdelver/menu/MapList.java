@@ -181,6 +181,15 @@ public final class MapList {
         return made(m);
     }
 
+    /** The name of the map an exit leads on to, for the screen between maps; null if it only goes back. */
+    static String nextName(TriggeredWarp exit) {
+        if (exit == null || exit.toWarpMarkerId == null) return null;
+        Matcher m = ONWARD.matcher(exit.toWarpMarkerId);
+        if (!m.matches()) return null;
+        String[] about = listed().get(Integer.parseInt(m.group(1)));
+        return about != null && !about[0].isEmpty() ? about[0] : exit.levelName;
+    }
+
     /** The name the player knows a level by: a My Maps slot's own name, else what the game calls the level. */
     public static String nameOf(String levelFile, String otherwise) {
         Matcher m = levelFile == null ? null : SLOT.matcher(levelFile);

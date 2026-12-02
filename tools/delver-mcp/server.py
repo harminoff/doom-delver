@@ -75,11 +75,18 @@ TOOLS = [
     {"name": "hurt", "description": "Set the player's health, with god mode off. At 0 (the default) the player dies as the game has it.",
      "inputSchema": obj({"hp": {"type": "integer", "description": "Health to set (default 0)"}})},
     {"name": "lives", "description": "What the mod's map restarts on death are doing (needs the dev game started with code mods). "
-                                      "press=true presses the key that starts the map over while the player lies dead.",
-     "inputSchema": obj({"press": {"type": "boolean"}})},
-    {"name": "menu", "description": "The mod's map menu in the map selector (needs code mods): its page and lines, or 'closed'. "
-                                     "open=true opens it as F1 does; choose presses the first line with that text in it.",
+                                      "press=true presses the key that starts the map over while the player lies dead. "
+                                      "do='save' or 'load' is the quicksave key (F6, F9; load also while dead), do='restart' "
+                                      "the in-map menu's Restart map. Also gives the running tally for the screen between maps.",
+     "inputSchema": obj({"press": {"type": "boolean"}, "do": {"type": "string", "enum": ["save", "load", "restart"]}})},
+    {"name": "menu", "description": "The mod's map menu (needs code mods): its page and lines, or 'closed'. In the map selector "
+                                     "it is the campaign menu, inside a map the short one (save, load, restart). "
+                                     "open=true opens it as F1 does; choose presses the first line with that text in it. "
+                                     "The screen between maps answers here too, and any choose goes on from it.",
      "inputSchema": obj({"open": {"type": "boolean"}, "choose": {"type": "string", "description": "Part of a line's text"}})},
+    {"name": "pack", "description": "What the player carries, with their level and health. take puts the nearest item lying "
+                                    "in the level whose name has that text into the pack first, as picking it up does.",
+     "inputSchema": obj({"take": {"type": "string", "description": "Part of an item's name"}})},
     {"name": "kill", "description": "Kill monsters as the game does (their on-death triggers fire). The experience can "
                                     "bring up the level-up screen, which pauses the game: use resume after.",
      "inputSchema": obj({"name": {"type": "string", "description": "Part of a monster's name, or 'all'"},
@@ -198,9 +205,11 @@ def call(name, args):
     if name == "hurt":
         return [text(asked("/hurt", picked(args, ["hp"])))]
     if name == "lives":
-        return [text(asked("/lives", {"press": "1"} if args.get("press") else None))]
+        return [text(asked("/lives", {"press": "1" if args.get("press") else None, "do": args.get("do")}))]
     if name == "menu":
         return [text(asked("/menu", {"open": "1" if args.get("open") else None, "choose": args.get("choose")}))]
+    if name == "pack":
+        return [text(asked("/pack", picked(args, ["take"])))]
     if name == "kill":
         return [text(asked("/kill", picked(args, ["name", "radius"])))]
     if name == "trigger":

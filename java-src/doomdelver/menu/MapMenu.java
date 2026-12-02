@@ -25,7 +25,11 @@ import java.util.List;
  * windows, like its pause menu, so the mouse, the arrow keys with Enter, and a gamepad all work it as they
  * work that. Escape goes back a page, and from the first page closes it.
  *
- * Choosing a map takes the map selector's own warp into it.
+ * Choosing a map takes the map selector's own warp into it. A map chosen under New game starts afresh, as
+ * Doom's does; Continue goes back into the map played last as the player left it. With "Pistol start" on,
+ * every map that starts afresh is started with the starting kit, whichever way the player comes into it.
+ *
+ * Inside a map the same window is a short menu: save, load, restart.
  */
 final class MapMenu extends WindowOverlay {
     private enum Page { MAIN, CAMPAIGNS, MAPS, SKILLS }
@@ -38,6 +42,10 @@ final class MapMenu extends WindowOverlay {
     /** The map played last and the skill it was played at (-1: it has none), for Continue; null: none. */
     private final MapList.Entry last;
     private final int lastSkill;
+    /** Whether maps are started with the pistol; the first page has the line that turns it. */
+    private boolean pistol;
+    /** Not null inside a map: its name, and the menu is the short one. */
+    private final String inMap;
 
     private Page page = Page.MAIN;
     private MapList.Campaign campaign;
@@ -51,8 +59,18 @@ final class MapMenu extends WindowOverlay {
     private final List<Runnable> actions = new ArrayList<Runnable>();
     private String heading = "";
 
-    MapMenu(List<MapList.Campaign> campaigns, String lastLevel) {
+    /** The short menu inside a map. */
+    MapMenu(String mapName) {
+        campaigns = new ArrayList<MapList.Campaign>();
+        last = null;
+        lastSkill = -1;
+        inMap = mapName == null ? "" : mapName;
+    }
+
+    MapMenu(List<MapList.Campaign> campaigns, String lastLevel, boolean pistol) {
         this.campaigns = campaigns;
+        this.pistol = pistol;
+        inMap = null;
         MapList.Entry found = null;
         int skill = -1;
         if (lastLevel != null) {
@@ -136,7 +154,7 @@ final class MapMenu extends WindowOverlay {
                         public void run() {
                             entry = e;
                             if (e.hasSkills()) turnTo(Page.SKILLS);
-                            else enter(e.single);
+                            else enter(e.single, true);
                         }
                     });
                 }
@@ -150,20 +168,28 @@ final class MapMenu extends WindowOverlay {
                     line(skin, MapList.SKILL_NAMES[i], new Runnable() {
                         @Override
                         public void run() {
-                            enter(warp);
+                            enter(warp, true);
                         }
                     });
                 }
                 back = back();
                 break;
             default:
+                if (inMap != null) {
+                    heading = inMap.isEmpty() ? "DOOM DELVER" : inMap;
+                    line(skin, "Save game (F6)", ask("save"));
+                    line(skin, "Load game (F9)", ask("load"));
+                    line(skin, "Restart map", ask("restart"));
+                    line(skin, "Back to the game", back());
+                    break;
+                }
                 heading = "DOOM DELVER";
                 if (last != null) {
                     final TriggeredWarp warp = lastSkill < 0 ? last.single : last.skill[lastSkill];
                     line(skin, "Continue: " + last.name + (lastSkill < 0 ? "" : " (" + MapList.SKILL_NAMES[lastSkill].toLowerCase() + ")"), new Runnable() {
                         @Override
                         public void run() {
-                            enter(warp);
+                            enter(warp, false);
                         }
                     });
                 }
@@ -176,6 +202,16 @@ final class MapMenu extends WindowOverlay {
                         } else {
                             turnTo(Page.CAMPAIGNS);
                         }
+                    }
+                });
+                final int at = labels.size();
+                line(skin, "Pistol start: " + (pistol ? "on" : "off"), new Runnable() {
+                    @Override
+                    public void run() {
+                        pistol = !pistol;
+                        Menu.setPistol(Game.instance, pistol);
+                        turnTo(Page.MAIN);
+                        gamepadSelectionIndex = at;
                     }
                 });
                 line(skin, "Walk the gallery", back());
@@ -242,15 +278,28 @@ final class MapMenu extends WindowOverlay {
                 else if (page != Page.MAIN) turnTo(Page.MAIN);
                 else {
                     OverlayManager.instance.remove(MapMenu.this);
-                    Game.ShowMessage("F1 opens the map menu", 4f);
+                    if (inMap == null) Game.ShowMessage("F1 opens the map menu", 4f);
                 }
             }
         };
     }
 
-    private void enter(TriggeredWarp warp) {
+    /** Into the map by this warp; {@code fresh}: as a new game of it, not as the player left it. */
+    private void enter(TriggeredWarp warp, boolean fresh) {
         OverlayManager.instance.remove(this);
+        if (fresh) Menu.startFresh(Game.instance, warp);
         GameApplication.ShowLevelChangeScreen(warp);
+    }
+
+    /** Closes the menu and leaves this for the restarts' code, which does the saving and loading. */
+    private Runnable ask(final String what) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                OverlayManager.instance.remove(MapMenu.this);
+                Menu.request(what);
+            }
+        };
     }
 
     /** For the dev game's tools: the page and its lines. */

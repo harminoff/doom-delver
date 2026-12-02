@@ -29,11 +29,14 @@ final class Autosave {
     final String name;
     /** The warp itself while the game that took it is still running, else null (it is then found by its key). */
     final TriggeredWarp warp;
+    /** True if the player went in with the starting kit (the menu's pistol start), and so goes in again with it. */
+    final boolean pistol;
 
-    private Autosave(String key, String name, TriggeredWarp warp) {
+    private Autosave(String key, String name, TriggeredWarp warp, boolean pistol) {
         this.key = key;
         this.name = name;
         this.warp = warp;
+        this.pistol = pistol;
     }
 
     private static File folder(int slot) {
@@ -45,7 +48,7 @@ final class Autosave {
     }
 
     /** Copies the slot as it is on disk now. Null if there is nothing to copy or it can't be copied. */
-    static Autosave take(int slot, String key, String name, TriggeredWarp warp) {
+    static Autosave take(int slot, String key, String name, TriggeredWarp warp, boolean pistol) {
         File from = slotFolder(slot), to = folder(slot), fresh = new File(to.getPath() + ".new");
         if (!new File(from, "player.dat").isFile()) return null;
         try {
@@ -54,6 +57,7 @@ final class Autosave {
             Properties about = new Properties();
             if (key != null) about.setProperty("key", key);
             about.setProperty("name", name == null ? "" : name);
+            if (pistol) about.setProperty("pistol", "1");
             OutputStream out = new FileOutputStream(new File(fresh, "restart.txt"));
             try {
                 about.store(out, "Doom Delver: the save slot as it was on going into this map");
@@ -63,7 +67,7 @@ final class Autosave {
             // Whole or not at all: the old copy goes only once the new one is complete.
             delete(to);
             Files.move(fresh.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE);
-            return new Autosave(key, name, warp);
+            return new Autosave(key, name, warp, pistol);
         } catch (IOException problem) {
             System.out.println("[Doom Delver] no autosave: " + problem);
             return null;
@@ -83,7 +87,7 @@ final class Autosave {
             } finally {
                 in.close();
             }
-            return new Autosave(p.getProperty("key"), p.getProperty("name", ""), null);
+            return new Autosave(p.getProperty("key"), p.getProperty("name", ""), null, "1".equals(p.getProperty("pistol")));
         } catch (IOException problem) {
             return null;
         }
@@ -114,7 +118,7 @@ final class Autosave {
         }
     }
 
-    private static void copy(File from, File to) throws IOException {
+    static void copy(File from, File to) throws IOException {
         if (from.isDirectory()) {
             if (!to.isDirectory() && !to.mkdirs()) throw new IOException("can't make " + to);
             File[] inside = from.listFiles();
@@ -125,7 +129,7 @@ final class Autosave {
         }
     }
 
-    private static void delete(File what) throws IOException {
+    static void delete(File what) throws IOException {
         if (!what.exists()) return;
         if (what.isDirectory()) {
             File[] inside = what.listFiles();

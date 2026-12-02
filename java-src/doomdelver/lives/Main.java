@@ -12,9 +12,11 @@ import com.interrupt.dungeoneer.entities.triggers.Trigger;
 import com.interrupt.dungeoneer.entities.triggers.TriggeredWarp;
 import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.overlays.OverlayManager;
 import com.interrupt.dungeoneer.screens.LoadingScreen;
 import doomdelver.menu.MapList;
 import doomdelver.menu.Menu;
+import doomdelver.menu.Tally;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -26,6 +28,9 @@ import java.util.List;
  * player goes into a map ({@link Autosave}); when they die, the game's own game over is held off, and a key
  * puts the copy back, loads it and takes the warp into the map again. So the map starts afresh and the
  * player has what they carried in. Everything is done with the game's own saving, loading and warps.
+ *
+ * A map can also be saved in the middle and loaded again, as Doom's quicksave ({@link Quicksave}): F6 saves,
+ * F9 loads, and a player who lies dead can load in place of starting the map over.
  *
  * Like the status bar this runs only where a code mod loader is installed; without it the game is as it
  * was. Dying somewhere with no map to restart (the map selector) is Delver's own game over still. If
@@ -47,8 +52,15 @@ public final class Main implements Runnable {
     private Autosave restart;
     /** Put back and loading: as soon as the loaded game is up, its warp is taken. */
     private Autosave pending;
-    /** The game that was running when the copy was put back. */
+    /** A quicksave has been put back and is loading. */
+    private boolean quickLoading;
+    /** The game that was running when a copy was put back. */
     private Game left;
+    /** While the player lies dead: the map their quicksave is in, null if they have none, and whether that was looked up. */
+    private String quickName;
+    private boolean quickChecked;
+    /** For the dev game's tools: "save", "load" or "restart", as the keys and the menu inside a map ask. */
+    private static volatile String asked;
     private float dead;
     private boolean released;
     private int failures;
@@ -62,6 +74,11 @@ public final class Main implements Runnable {
 
     public static void press() {
         pressed = true;
+    }
+
+    /** For the dev game's tools: "save" and "load" as F6 and F9, "restart" as the menu's Restart map. */
+    public static void ask(String what) {
+        asked = what;
     }
 
     @Override
@@ -101,12 +118,27 @@ public final class Main implements Runnable {
             if (screen == app.mainScreen && game != null && game.player != null && game.level != null) {
                 if (pending != null) {
                     if (game != left) goBackIn(game);
+                } else if (quickLoading) {
+                    if (game != left) {
+                        // The quicksave is up. It is a game loaded like any other, which track() sees next frame.
+                        quickLoading = false;
+                        left = null;
+                        seenGame = null;
+                        state = "loaded a quicksave";
+                        Game.ShowMessage("Game loaded", 2f);
+                    }
                 } else {
                     track(app, game);
-                    death(app, game);
+                    String want = Menu.takeRequest();
+                    if (want == null) {
+                        want = asked;
+                        asked = null;
+                    }
+                    keys(app, game, want);
+                    death(app, game, want);
                     menu(game);
                 }
-            } else if (pending == null && restart != null && game != null && screen == app.gameoverScreen && app.gameoverScreen.gameOver) {
+            } else if (pending == null && !quickLoading && restart != null && game != null && screen == app.gameoverScreen && app.gameoverScreen.gameOver) {
                 // The game got to its own game over first, and has deleted the slot. The copy is still there.
                 startOver(app, game);
             }
@@ -116,6 +148,7 @@ public final class Main implements Runnable {
             if (++failures < 3) return true;
             restart = null;
             pending = null;
+            quickLoading = false;
             state = "off";
             System.out.println("[Doom Delver] map restarts on death are off until the game restarts");
             return false;
@@ -140,7 +173,7 @@ public final class Main implements Runnable {
                 // A game loaded inside a map. The copy made on going in is this map's if its warp is the one that
                 // led here; failing that, the slot as it was loaded is the best there is.
                 Autosave kept = Autosave.read(slot);
-                set(kept != null && key.equals(kept.key) ? kept : Autosave.take(slot, null, name(game), null));
+                set(kept != null && key.equals(kept.key) ? kept : Autosave.take(slot, null, name(game), null, false));
             }
             return;
         }
@@ -149,13 +182,12 @@ public final class Main implements Runnable {
             // In through a warp, which saved the slot as it took the player: the level left, and the player before it.
             TriggeredWarp warp = app.levelChangeScreen != null ? app.levelChangeScreen.triggeredWarp : null;
             if (warp == null || key == null || !key.equals(warp.travelPath)) warp = null;
-            set(Autosave.take(slot, key, name(game), warp));
-            if (seenDepth == 0) Menu.entered(game, game.level.levelFileName);
+            set(Autosave.take(slot, key, name(game), warp, seenDepth == 0 && entered(game)));
         } else if (depth == 0) {
             set(null); // back out in the map selector
             onward(app, game, seenLevel);
         } else {
-            set(Autosave.take(slot, null, name(game), null)); // back out into a level that was itself warped to
+            set(Autosave.take(slot, null, name(game), null, false)); // back out into a level that was itself warped to
         }
         seenLevel = game.level;
         seenDepth = depth;
@@ -180,17 +212,35 @@ public final class Main implements Runnable {
                 if (w.isExit && w.getTriggerStatus() != Trigger.TriggerStatus.WAITING) exit = w;
             }
             TriggeredWarp on = MapList.onward(game.level, exit);
-            if (on != null) GameApplication.ShowLevelChangeScreen(on);
+            // An exit that finished the map shows Doom's screen between maps first, which then takes the warp.
+            if (!Menu.finished(game.level, left, exit, on) && on != null) GameApplication.ShowLevelChangeScreen(on);
         } catch (Throwable problem) {
             System.out.println("[Doom Delver] the way on to the next map: " + problem);
             menuFailures++;
         }
     }
 
-    /** The map menu, in the map selector. Its own failures switch it off, not the restarts. */
+    /**
+     * Tells the menu the player has gone into a map from the map selector: it remembers the map, and hands
+     * out the starting kit if the map was started with the pistol. True if it was.
+     */
+    private boolean entered(Game game) {
+        try {
+            return Menu.entered(game, game.level.levelFileName);
+        } catch (Throwable problem) {
+            System.out.println("[Doom Delver] map menu: " + problem);
+            menuFailures++;
+            return false;
+        }
+    }
+
+    /** The map menu, and the count of what the player does in a map. Their failures switch them off, not the restarts. */
     private void menu(Game game) {
         if (menuFailures >= 3) return;
         try {
+            if (seenDepth > 0 && !game.player.isDead && OverlayManager.instance != null && !OverlayManager.instance.shouldPauseGame()) {
+                Tally.frame(game.level, Gdx.graphics.getDeltaTime());
+            }
             Menu.frame(game, seenDepth);
         } catch (Throwable problem) {
             System.out.println("[Doom Delver] map menu: " + problem);
@@ -208,10 +258,57 @@ public final class Main implements Runnable {
         state = to == null ? "nothing to restart" : to.key == null ? "would go back to the last save in " + to.name : "would restart " + to.name;
     }
 
-    /** While the player lies dead with a map to restart: holds the game's game over off and waits for a key. */
-    private void death(GameApplication app, Game game) {
+    /** F6 saves and F9 loads, while the player is alive and no window is up; so do the menu inside a map and the dev tools. */
+    private void keys(GameApplication app, Game game, String want) {
+        if (game.player.isDead) return;
+        boolean free = OverlayManager.instance == null || OverlayManager.instance.current() == null;
+        if ("save".equals(want) || (free && Gdx.input.isKeyJustPressed(Input.Keys.F6))) {
+            boolean saved = Quicksave.take(game, name(game));
+            Game.ShowMessage(saved ? "Game saved" : "The game couldn't be saved", 2f);
+        } else if ("load".equals(want) || (free && Gdx.input.isKeyJustPressed(Input.Keys.F9))) {
+            if (Quicksave.read(game) == null) Game.ShowMessage("No saved game to load: F6 saves", 3f);
+            else quickLoad(app, game);
+        } else if ("restart".equals(want)) {
+            if (restart == null) Game.ShowMessage("There is no map to restart here", 3f);
+            else startOver(app, game);
+        }
+    }
+
+    /** Puts the quicksave back as the slot and loads it. */
+    private void quickLoad(GameApplication app, Game game) {
+        int slot = game.getSaveSlot();
+        if (!Quicksave.restore(slot)) {
+            Game.ShowMessage("The saved game couldn't be loaded", 3f);
+            return;
+        }
+        quickLoading = true;
+        left = game;
+        dead = 0f;
+        state = "loading a quicksave";
+        Game.message.clear();
+        app.mainScreen.saveOnPause = false; // the game being left must not be saved over the slot just put back
+        app.mainScreen.didStart = false;
+        GameApplication.SetScreen(new LoadingScreen("LOADING", slot));
+    }
+
+    /**
+     * While the player lies dead with a map to restart or a quicksave to load: holds the game's game over off
+     * and waits for a key.
+     */
+    private void death(GameApplication app, Game game, String want) {
         Player player = game.player;
-        if (!player.isDead || restart == null) {
+        if (!player.isDead) {
+            dead = 0f;
+            pressed = false;
+            quickChecked = false;
+            quickName = null;
+            return;
+        }
+        if (!quickChecked) {
+            quickChecked = true;
+            quickName = Quicksave.read(game);
+        }
+        if (restart == null && quickName == null) {
             dead = 0f;
             pressed = false;
             return;
@@ -226,17 +323,25 @@ public final class Main implements Runnable {
             released = false;
             return;
         }
-        state = "dead: a key " + (restart.key == null ? "goes back to the last save in " : "restarts ") + restart.name;
-        String what = restart.key == null ? "go back to your last save"
-                : "restart " + (restart.name == null || restart.name.isEmpty() ? "the map" : restart.name);
-        Game.ShowMessage("YOU DIED\nPress any key to " + what, 2f, 1f);
+        if (restart == null) {
+            state = "dead: a key loads the quicksave";
+            Game.ShowMessage("YOU DIED\nPress any key to load your saved game", 2f, 1f);
+        } else {
+            state = "dead: a key " + (restart.key == null ? "goes back to the last save in " : "restarts ") + restart.name
+                    + (quickName == null ? "" : ", F9 loads the quicksave");
+            String what = restart.key == null ? "go back to your last save"
+                    : "restart " + (restart.name == null || restart.name.isEmpty() ? "the map" : restart.name);
+            Game.ShowMessage("YOU DIED\nPress any key to " + what + (quickName == null ? "" : "\nF9 loads your saved game"), 2f, 1f);
+        }
 
+        boolean load = quickName != null && (restart == null || "load".equals(want) || Gdx.input.isKeyPressed(Input.Keys.F9));
         boolean down = Gdx.input.isKeyPressed(Input.Keys.ANY_KEY) || Gdx.input.isTouched();
         boolean pad = Game.gamepadManager != null && Game.gamepadManager.controllerState != null
                 && Game.gamepadManager.controllerState.buttonEvents.size > 0;
-        if (pressed || (released && (down || pad))) {
+        if (pressed || (quickName != null && "load".equals(want)) || (released && (down || pad))) {
             pressed = false;
-            startOver(app, game);
+            if (load) quickLoad(app, game);
+            else startOver(app, game);
         } else if (!down) {
             released = true;
         }
@@ -283,6 +388,7 @@ public final class Main implements Runnable {
             Game.ShowMessage("The way back into " + back.name + " wasn't found", 5f);
             return;
         }
+        if (back.pistol) Menu.pistolAgain(warp.levelToLoad); // the starting kit again, as the first time
         // Arriving through it is a change of level like any other, so track() copies the slot again.
         GameApplication.ShowLevelChangeScreen(warp);
     }
