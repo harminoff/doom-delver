@@ -1,6 +1,10 @@
-# Compiles code-mod sources in java-src\ into mod\DoomDelver\java\ as Java 8 bytecode.
-# Delver ships its own Java 8 JRE with no compiler, so mods must ship precompiled .class files.
-# NOTE: only DelvEdit.exe loads mod classes. The game (delver.exe) never does, so this is for editor playtests only.
+# Builds Doom Delver's code half: java-src\ compiled into mod\DoomDelver\java\ as Java 8 bytecode, with
+# main.txt (the classes a code mod loader starts) and source.sha256 (a fingerprint of java-src that
+# .\tools\wad2delver.ps1 -Check compares with the source, as it does for the importer).
+#
+# Delver ships its own Java 8 with no compiler, so the classes are committed with the mod. The game runs them
+# only where a code mod loader is installed in delver.jar (the importer offers one; Delver HD's app installs
+# the same); otherwise the folder is ignored. The build is repeatable: unchanged source gives the same files.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
     [string]$ModName = "DoomDelver"
@@ -10,17 +14,25 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $src = Join-Path $root 'java-src'
 $out = Join-Path $root "mod\$ModName\java"
+$jar = Join-Path $GameDir 'delver.jar'
+# Compiled against the game's own jar where a loader has kept it (a loader's jar only adds classes anyway).
+$original = Join-Path $GameDir 'delver.jar.original'
+if (Test-Path -LiteralPath $original) { $jar = $original }
+if (-not (Test-Path -LiteralPath $jar)) { throw "delver.jar not found in $GameDir (pass -GameDir)" }
 
-$files = @(Get-ChildItem $src -Recurse -Filter *.java -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-if ($files.Count -eq 0) {
-    "No .java files under $src - nothing to build."
-    return
-}
+$files = @(Get-ChildItem $src -Recurse -Filter *.java -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { $_.FullName })
+if ($files.Count -eq 0) { throw "No .java files under $src" }
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
-
-& javac -Xlint:-options --release 8 -encoding UTF-8 -cp (Join-Path $GameDir 'delver.jar') -d $out @files
+& javac -Xlint:-options --release 8 -encoding UTF-8 -cp $jar -d $out @files
 if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 
+$main = "# Classes a code mod loader starts when the game loads this mod, one a line (see java-src).`ndoomdelver.statusbar.Main`n"
+[IO.File]::WriteAllText((Join-Path $out 'main.txt'), $main, (New-Object Text.UTF8Encoding $false))
+
+# The fingerprint, worked out by the importer's own ImporterStamp (the importer jar is committed).
+$importer = Join-Path $root "mod\$ModName\importer\DoomDelverImporter.jar"
+& java -cp $importer doomdelver.wad2delver.ImporterStamp $src (Join-Path $out 'source.sha256')
+if ($LASTEXITCODE -ne 0) { throw "ImporterStamp failed with exit code $LASTEXITCODE" }
 "Compiled $($files.Count) file(s) into $out"

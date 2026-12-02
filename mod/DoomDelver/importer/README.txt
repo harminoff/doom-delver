@@ -37,7 +37,7 @@ Roguelike is the same map filled by Delver instead of Doom: its monsters are Del
 at random, and its weapons, health and armor are random Delver loot, different every new game.
 Doors, keys, switches and bosses stay as they are, and you keep your pistol and find bullets for it.
 
-Eight settings sit under the Import button. They are remembered, and shape maps imported from then
+Nine settings sit under the Import button. They are remembered, and shape maps imported from then
 on; press "Update all" to convert the maps you already have again.
 - Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
   does, "Bright" lights everything fully.
@@ -66,6 +66,19 @@ on; press "Update all" to convert the maps you already have again.
 - Doom monster sprites: the mod's monsters are drawn with Doom's own sprites, seen from the front.
   They move, fight and sound as before. A monster your WAD doesn't have (Doom II's, with a Doom WAD)
   keeps its Delver look. With Doom item sprites on, hanging bodies are Doom's too.
+- Doom status bar: Doom's status bar (ammo, health, arms, the face, armour, keys and the ammo
+  table) along the bottom of the screen, in place of Delver's health bar, with the pictures from a
+  Doom game's WAD you own. This one applies at once, with no "Update all". The first time the
+  importer opens it asks whether you want it.
+  The bar is code, and Delver only runs a mod's code with a "code mod loader": two small files
+  added to Delver's delver.jar (the same loader the Delver HD app installs). The importer adds it
+  when you turn the bar on, keeping the untouched game as delver.jar.original; its window closes
+  and opens again while it does that, and Delver must be closed. With the loader in, any mod you
+  switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify
+  integrity of game files" takes the loader out again; the importer offers to put it back the next
+  time it opens. Turning the box off brings Delver's health bar back and leaves the loader in.
+  Delver has no armour points, so ARMOR shows your armour class, and no ammo limit, so the table's
+  second column is Doom's own most. The bar shows from the next time you start Delver.
 - Doom map names (on to begin with): a map is called by its own name where that is known, "Hangar"
   and not "doom1 E1M1". A map you renamed yourself keeps your name.
 
