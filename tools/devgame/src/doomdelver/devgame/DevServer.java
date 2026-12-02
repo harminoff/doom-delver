@@ -391,6 +391,49 @@ final class DevServer {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
+            case "/monsters":
+                // The mod's monsters (doomdelver.monsters, code mods on): what the last shot woke and who is
+                // fighting whom. noise=1 makes a shot's noise at the player; fire=1 fires the gun in their hand, as
+                // the attack key does; sleep=1 first puts every monster in the level back to sleep; set=NAME&on=NAME
+                // turns the nearest monster of the first kind on the nearest of the second, as if hit by it.
+                return job(ask, j -> {
+                    try {
+                        Class<?> monsters = Class.forName("doomdelver.monsters.Main");
+                        Player p = player();
+                        Level level = level();
+                        if (p == null || level == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0) {
+                            if ("1".equals(j.s("sleep"))) {
+                                for (int i = 0; i < level.entities.size; i++) {
+                                    Entity e = level.entities.get(i);
+                                    if (e instanceof Monster) ((Monster) e).alerted = false;
+                                }
+                            }
+                            if ("1".equals(j.s("noise"))) monsters.getMethod("noise").invoke(null);
+                            if ("1".equals(j.s("fire"))) {
+                                com.interrupt.dungeoneer.entities.Item held = p.GetHeldItem();
+                                if (!(held instanceof com.interrupt.dungeoneer.entities.items.Gun)) return j.fail("the player holds no gun");
+                                ((com.interrupt.dungeoneer.entities.items.Gun) held).doAttack(p, level, 1f);
+                            }
+                            if (j.has("set") && j.has("on")) {
+                                monsters.getMethod("provoke", String.class, String.class).invoke(null, j.s("set"), j.s("on"));
+                            }
+                        }
+                        if (j.frame < 4) return false;
+                        int awake = 0, asleep = 0;
+                        for (int i = 0; i < level.entities.size; i++) {
+                            Entity e = level.entities.get(i);
+                            if (!(e instanceof Monster) || !e.isActive || !((Monster) e).isAlive()) continue;
+                            if (((Monster) e).alerted) awake++;
+                            else asleep++;
+                        }
+                        return j.json("{\"monsters\":" + quote(String.valueOf(monsters.getMethod("state").invoke(null)))
+                                + (j.has("set") ? ",\"set\":" + quote(String.valueOf(monsters.getMethod("answer").invoke(null))) : "")
+                                + ",\"awake\":" + awake + ",\"asleep\":" + asleep + "}");
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
             case "/kill":
                 // name: part of a monster's name (or "all"); radius: only within this many tiles of the player.
                 return job(ask, j -> j.json(kill(j.s("name"), j.f("radius", 9999f))));
@@ -632,6 +675,10 @@ final class DevServer {
                             .append(",\"alerted\":").append(m.alerted).append(",\"fleeing\":").append(m.fleeing)
                             .append(",\"moving\":").append(num((float) Math.hypot(m.xa, m.ya)))
                             .append(",\"target\":[").append(num(m.targetx)).append(',').append(num(m.targety)).append(']');
+                    // The game's count of steps from the player at the place the monster stands (32767: none), which
+                    // an awake monster walks down. The mod's code carries it on past the game's sixteen.
+                    com.interrupt.dungeoneer.entities.PathNode node = Game.pathfinding == null ? null : Game.pathfinding.GetNodeAt(m.x, m.y, m.z);
+                    out.append(",\"steps\":").append(node == null ? "null" : String.valueOf(node.playerSmell));
                 }
                 // Triggers, and anything else that fires ids (buttons, doors), by their fields.
                 String fires = field(e, "triggersId");

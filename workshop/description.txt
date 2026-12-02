@@ -25,6 +25,7 @@ These are code, and need code mods switched on (see below):
 [*][b]Save and load in a map[/b]: [b]F6[/b] saves, [b]F9[/b] loads, also after dying. [b]F1[/b] inside a map has both, with Restart map.
 [*][b]A screen between maps[/b] with your kills, items, secrets and time, and the map that comes next.
 [*][b]Pistol start[/b]: every new map starts at level 1 with the starting kit.
+[*][b]Monsters hear you and fight each other[/b]: a gunshot wakes the monsters that hear it, round corners but not through shut doors, and they come looking for you. A monster hit by another monster's shot turns on it.
 [*][b]A Doom status bar[/b] along the bottom of the screen in place of Delver's health bar, laid out as Doom's and drawn in Delver's own style.
 [/list]
 [b]Switching code mods on.[/b] Delver only runs a mod's code with a "code mod loader": two small files added to Delver's delver.jar, the same loader the Delver HD app installs. The importer adds it when you tick [b]Doom status bar[/b], or when it offers on your 31st map, and keeps the untouched game as delver.jar.original. With the loader in, any mod you switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify integrity of game files" takes it out again, and the importer offers to put it back. Without it the mod plays from the gallery's pictures.

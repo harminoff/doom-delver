@@ -27,6 +27,7 @@ With code mods switched on (below), it plays more like Doom:
 - **Saving in a map.** F6 saves your game and F9 loads it, also after dying. F1 inside a map has both, with Restart map.
 - **The screen between maps.** Finishing a map shows your kills, items, secrets and time, and the map that comes next.
 - **Pistol start**, a line on the menu's first page: every new map starts at level 1 with the starting kit.
+- **Monsters hear you and fight each other.** A gunshot wakes the monsters that hear it, round corners but not through shut doors, and they come looking for you. A monster hit by another monster's shot turns on it.
 - **Doom status bar**, a setting in the importer: a status bar along the bottom of the screen in place of Delver's health bar.
 
 Code mods: these are code, in the mod's `java` folder, and Delver only runs a mod's code with a "code mod loader" in its `delver.jar` (the same one the Delver HD app installs). The importer puts it in when you tick **Doom status bar**, or when it offers on your 31st map, and says what it changes first. See `importer/README.txt`. Without it the mod plays from the gallery's pictures, with Delver's one life.
@@ -49,6 +50,6 @@ Files:
 - `data/spritesheets.dat` and `doomdelver-items.png`: the rocket and cell icons.
 - `data/walltextures.dat`, `data/tiles.dat` and `doomdelver-textures.png`: the slime and blood liquids.
 - `importer/`: the map importer for players (Windows).
-- `java/`: the mod's code (the status bar, map restarts, saving, the map menu), run only with a code mod loader.
+- `java/`: the mod's code (the status bar, map restarts, saving, the map menu, monsters that hear and fight each other), run only with a code mod loader.
 
 Map credits are in `CREDITS.md`, with the authors' original text files in `credits/`.

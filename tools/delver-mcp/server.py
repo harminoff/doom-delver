@@ -87,6 +87,14 @@ TOOLS = [
     {"name": "pack", "description": "What the player carries, with their level and health. take puts the nearest item lying "
                                     "in the level whose name has that text into the pack first, as picking it up does.",
      "inputSchema": obj({"take": {"type": "string", "description": "Part of an item's name"}})},
+    {"name": "monsters", "description": "The mod's monsters that hear and fight each other (needs the dev game started with code "
+                                        "mods): what the last shot woke, who is fighting whom, and how many are awake. "
+                                        "noise=true makes a shot's noise at the player; fire=true fires the gun in their hand; "
+                                        "sleep=true first puts every monster back to sleep; set with on turns the nearest "
+                                        "monster of one kind on the nearest of another, as if hit by it.",
+     "inputSchema": obj({"noise": {"type": "boolean"}, "fire": {"type": "boolean"}, "sleep": {"type": "boolean"},
+                         "set": {"type": "string", "description": "Part of the name of the monster that turns"},
+                         "on": {"type": "string", "description": "Part of the name of the monster it turns on"}})},
     {"name": "kill", "description": "Kill monsters as the game does (their on-death triggers fire). The experience can "
                                     "bring up the level-up screen, which pauses the game: use resume after.",
      "inputSchema": obj({"name": {"type": "string", "description": "Part of a monster's name, or 'all'"},
@@ -210,6 +218,9 @@ def call(name, args):
         return [text(asked("/menu", {"open": "1" if args.get("open") else None, "choose": args.get("choose")}))]
     if name == "pack":
         return [text(asked("/pack", picked(args, ["take"])))]
+    if name == "monsters":
+        return [text(asked("/monsters", {"noise": "1" if args.get("noise") else None, "fire": "1" if args.get("fire") else None,
+                                         "sleep": "1" if args.get("sleep") else None, "set": args.get("set"), "on": args.get("on")}))]
     if name == "kill":
         return [text(asked("/kill", picked(args, ["name", "radius"])))]
     if name == "trigger":
