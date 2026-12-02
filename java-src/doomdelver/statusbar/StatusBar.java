@@ -83,9 +83,12 @@ final class StatusBar extends Actor {
     private int lastGuns = -1;
     private float firing;
 
-    // The held items, lifted by the bar's height while the world is drawn (see act).
+    /** How much of the game's bob the held items keep as the player walks. */
+    private static final float BOB = 0.4f;
+
+    // The held items, their bob softened while the world is drawn (see act).
     private final Vector3 hand = new Vector3(), offhand = new Vector3();
-    private Player lifted;
+    private Player changed;
 
     StatusBar() {
         setTouchable(Touchable.disabled);
@@ -132,10 +135,11 @@ final class StatusBar extends Actor {
     }
 
     /**
-     * Lifts the held items so they show above the bar, as Doom's weapon sits at the bottom of its smaller view.
-     * The game runs this after the level and the player have had their turn (when a change of level saves the
-     * player) and before it draws the world; {@link #draw} and the start of each frame (Main) put them back, so
-     * a saved game never keeps the lift.
+     * Softens the held items' bob as the player walks to {@link #BOB} of the game's. The items stay where the
+     * game holds them, the bar covering their lower part: lifted above the bar, the gun's top was over the
+     * crosshair. The game runs this after the level and the player have had their turn (when a change of level
+     * saves the player) and before it draws the world; {@link #draw} and the start of each frame (Main) put them
+     * back, so a saved game never keeps the change.
      */
     @Override
     public void act(float delta) {
@@ -146,19 +150,17 @@ final class StatusBar extends Actor {
             Game game = Game.instance;
             Player player = game == null ? null : game.player;
             if (player == null || game.gameOver || sheet == null || loadedFor != game || getStage() == null
-                    || Options.instance == null || Options.instance.hideUI || GameManager.renderer == null
-                    || GameManager.renderer.camera == null) {
+                    || Options.instance == null || Options.instance.hideUI) {
                 return;
             }
-            float h = getStage().getHeight(), w = getStage().getWidth();
-            float part = 32f * Math.min(h / 200f, w / 320f) / h;          // the bar's part of the screen's height
-            float half = (float) Math.tan(Math.toRadians(GameManager.renderer.camera.fieldOfView / 2f));
             hand.set(player.handOffset);
             offhand.set(player.offhandOffset);
-            lifted = player;
-            // Up by the bar's height on the screen, at the distance each item is held.
-            player.handOffset.y += part * 2f * half * player.handOffset.z;
-            player.offhandOffset.y += part * 2f * half * player.offhandOffset.z;
+            changed = player;
+            // The game moves the held item down by 0.55 of the head's bob and the other hand up by 0.35
+            // (GlRenderer.drawHeldItem, drawOffhandItem); take back all but BOB of that.
+            float back = player.headbob * (1f - BOB);
+            player.handOffset.y += back * 0.55f;
+            player.offhandOffset.y -= back * 0.35f;
         } catch (Throwable p) {
             problem = p;
             failures++;
@@ -167,10 +169,10 @@ final class StatusBar extends Actor {
 
     /** Puts the held items back where the game keeps them. */
     void putHandsBack() {
-        if (lifted == null) return;
-        lifted.handOffset.set(hand);
-        lifted.offhandOffset.set(offhand);
-        lifted = null;
+        if (changed == null) return;
+        changed.handOffset.set(hand);
+        changed.offhandOffset.set(offhand);
+        changed = null;
     }
 
     @Override
