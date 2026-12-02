@@ -10,6 +10,7 @@
 #   .\tools\devgame.ps1 -WithMyMaps     # also the maps the player imported
 #   .\tools\devgame.ps1 -MyMapsDir D    # a My Maps folder of your own instead (made with MyMaps --dir D)
 #   .\tools\devgame.ps1 -WithHD         # also Delver HD (its shaders, and its code through delver.jar's loader)
+#   .\tools\devgame.ps1 -CodeMods       # code mods on (Doom Delver's status bar) through delver.jar's loader, without Delver HD
 #   .\tools\devgame.ps1 -Stop           # close it
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
@@ -20,6 +21,7 @@ param(
     [switch]$WithMyMaps,
     [string]$MyMapsDir,
     [switch]$WithHD,
+    [switch]$CodeMods,
     [string]$HDDir,
     [switch]$Stop
 )
@@ -92,7 +94,7 @@ if ($HDDir) {
 Remove-Item -LiteralPath (Join-Path $Folder 'save\modslist.dat') -ErrorAction SilentlyContinue
 
 $cp = "$jar;$classes"
-$hdOn = if ($WithHD) { 'true' } else { 'false' }
+$hdOn = if ($WithHD -or $CodeMods) { 'true' } else { 'false' }
 $arguments = "-Ddoomdelver.port=$Port -Ddoomdelver.width=$Width -Ddoomdelver.height=$Height -Ddoomdelver.withHD=$hdOn -cp `"$cp`" doomdelver.devgame.Launch"
 # java.exe with its console hidden: the game's own window still shows. Its output goes to devgame-log.txt.
 $proc = Start-Process -FilePath $java -ArgumentList $arguments -WorkingDirectory $Folder -WindowStyle Hidden -PassThru

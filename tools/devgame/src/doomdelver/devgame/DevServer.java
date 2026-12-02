@@ -338,6 +338,13 @@ final class DevServer {
                 });
             case "/wait":
                 return job(ask, j -> j.frame >= (int) j.f("frames", 60) && j.json(status()));
+            case "/inventory":
+                // Opens or closes the inventory, as its key does.
+                return job(ask, j -> {
+                    if (Game.instance == null || Game.instance.player == null) return j.fail("no game");
+                    Game.instance.toggleInventory();
+                    return j.json("{\"inventory\":" + Game.instance.getShowingMenu() + "}");
+                });
             case "/resume":
                 return job(ask, j -> {
                     OverlayManager overlays = OverlayManager.instance;

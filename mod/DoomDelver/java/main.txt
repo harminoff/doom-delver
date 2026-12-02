@@ -1,0 +1,2 @@
+# Classes a code mod loader starts when the game loads this mod, one a line (see java-src).
+doomdelver.statusbar.Main

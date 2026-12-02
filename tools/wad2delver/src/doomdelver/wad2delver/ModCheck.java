@@ -61,6 +61,7 @@ public final class ModCheck {
         }
         warnAboutEnabledMods(gameDir, workshop, mod);
         failures += checkImporter(mod);
+        failures += checkCodeHalf(mod);
 
         java.util.List<File> others = new java.util.ArrayList<>(extras); // game order: local mods, then Workshop
         others.addAll(required);
@@ -409,6 +410,39 @@ public final class ModCheck {
             return 0;
         } catch (java.io.IOException ex) {
             System.out.println("importer: can't read " + jar + ": " + ex.getMessage());
+            return 1;
+        }
+    }
+
+    /**
+     * The code half (java/, the status bar) is committed with the mod, built from java-src by
+     * tools/build-java.ps1, which stamps it with a fingerprint of that source. It must have its main.txt and be
+     * built from the source as it is now. Skipped where the mod has no java folder.
+     */
+    static int checkCodeHalf(File mod) {
+        File dir = new File(mod, "java");
+        if (!dir.isDirectory()) return 0;
+        File main = new File(dir, "main.txt"), stamp = new File(dir, "source.sha256");
+        if (!main.isFile() || !new File(dir, "doomdelver/statusbar/Main.class").isFile()) {
+            System.out.println("code half: java/ has no main.txt or no status bar classes; build it with tools/build-java.ps1");
+            return 1;
+        }
+        File src = new File(mod, "../../java-src");
+        if (!src.isDirectory()) {
+            System.out.println("code half: java/ present (java-src not found here, so its age isn't checked)");
+            return 0;
+        }
+        try {
+            String built = stamp.isFile() ? new String(java.nio.file.Files.readAllBytes(stamp.toPath()), java.nio.charset.StandardCharsets.US_ASCII).trim() : null;
+            if (!ImporterStamp.of(src).equals(built)) {
+                System.out.println("code half: java/ was built from " + (built == null ? "unstamped" : "older")
+                        + " source than java-src; rebuild it with tools/build-java.ps1");
+                return 1;
+            }
+            System.out.println("code half: java/ matches java-src");
+            return 0;
+        } catch (java.io.IOException ex) {
+            System.out.println("code half: can't read " + dir + ": " + ex.getMessage());
             return 1;
         }
     }

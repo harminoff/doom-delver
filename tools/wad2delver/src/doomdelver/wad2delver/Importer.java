@@ -78,6 +78,7 @@ public final class Importer {
     private final JCheckBox sprites = new JCheckBox("Doom item sprites");
     private final JCheckBox monsters = new JCheckBox("Doom monster sprites");
     private final JCheckBox thinWalls = new JCheckBox("Thin walls (experimental)");
+    private final JCheckBox statusBar = new JCheckBox("Doom status bar");
     private final JLabel soundsNote = new JLabel(" ");
     private final DefaultListModel<MyMaps.Slot> slotModel = new DefaultListModel<>();
     private final JList<MyMaps.Slot> slotList = new JList<>(slotModel);
@@ -123,6 +124,7 @@ public final class Importer {
             Importer app = new Importer(game);
             app.frame.setVisible(true);
             app.offerShortcut();
+            app.offerStatusBar();
             if (!files.isEmpty()) app.dropped(files);
         });
     }
@@ -472,7 +474,7 @@ public final class Importer {
         looksLabel.setFont(font(Font.PLAIN, 12.5f));
         looksLabel.setForeground(TEXT);
         looks.add(looksLabel);
-        for (JCheckBox box : new JCheckBox[] {textures, thinWalls, sprites, monsters, names}) {
+        for (JCheckBox box : new JCheckBox[] {textures, thinWalls, sprites, monsters, statusBar, names}) {
             box.setOpaque(false);
             box.setForeground(TEXT);
             box.setFont(font(Font.PLAIN, 12.5f));
@@ -496,6 +498,11 @@ public final class Importer {
             prefs.putBoolean("thinWalls", thinWalls.isSelected());
             settingChanged();
         });
+        statusBar.setSelected(prefs.getBoolean("statusBar", false));
+        statusBar.setToolTipText("A status bar laid out as Doom's, in Delver's own style (ammo, health, level, Doom's face, armour, keys, "
+                + "gold), in place of Delver's health bar. The face is copied from a WAD you own. Needs code mods switched on in Delver.");
+        statusBar.addActionListener(e -> statusBarToggled(true));
+        myMaps.useStatusBar = statusBar.isSelected();
         names.setSelected(prefs.getBoolean("names", true));
         names.setToolTipText("A map is called by its own name where that is known (\"Hangar\"), not by its number (\"E1M1\").");
         names.addActionListener(e -> {
@@ -786,6 +793,7 @@ public final class Importer {
         myMaps.useThinWalls = thinWalls.isSelected();
         myMaps.useSprites = sprites.isSelected();
         myMaps.useMonsterSprites = monsters.isSelected();
+        myMaps.useStatusBar = statusBar.isSelected();
         return o;
     }
 
@@ -840,6 +848,108 @@ public final class Importer {
         prefs.putBoolean("sprites", sprites.isSelected());
         prefs.putBoolean("monsters", monsters.isSelected());
         settingChanged();
+    }
+
+    /**
+     * Doom's status bar: its pictures are written into My Maps from the game's WAD at once (no "Update all"
+     * needed), and the bar is drawn by Doom Delver's code, which needs the code mod loader in delver.jar.
+     * {@code byHand} is false when it comes from the first-run question, which has already explained the loader.
+     */
+    private void statusBarToggled(boolean byHand) {
+        boolean on = statusBar.isSelected();
+        prefs.putBoolean("statusBar", on);
+        prefs.putBoolean("askedStatusBar", true);
+        if (on && gameWad() == null) {
+            int ok = JOptionPane.showConfirmDialog(frame, "The status bar's face is Doom's, from a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's).\n"
+                    + "Choose one you own and its pictures are copied into your My Maps folder.\n"
+                    + "Nothing is uploaded or shared.", "Doom status bar", JOptionPane.OK_CANCEL_OPTION);
+            if (ok == JOptionPane.OK_OPTION) {
+                JFileChooser chooser = new JFileChooser(prefs.get("lastFolder", null));
+                chooser.setDialogTitle("Choose a Doom game's WAD to take the status bar from");
+                chooser.setFileFilter(new FileNameExtensionFilter("Doom WAD files", "wad"));
+                if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
+                    prefs.put("gameWad", chooser.getSelectedFile().getAbsolutePath());
+                }
+            }
+        }
+        myMaps.useStatusBar = on;
+        try {
+            myMaps.statusBar(gameWad() == null ? null : Wad.read(gameWad()), null, this::say);
+        } catch (Exception ex) {
+            say("Couldn't set up Doom's status bar: " + ex.getMessage());
+            return;
+        }
+        if (!on) {
+            say("Doom's status bar is off: Delver's own health bar is back. The code mod loader stays in delver.jar "
+                    + "(other code mods, such as Delver HD, use it); Steam's \"verify integrity of game files\" takes it out.");
+            return;
+        }
+        if (!StatusBarArt.present(myMaps.dir)) return; // said why already
+        if (CodeMods.installed(gameDir)) {
+            say("Doom's status bar is on. It shows from the next time you start Delver.");
+            return;
+        }
+        if (byHand) {
+            int ok = JOptionPane.showConfirmDialog(frame, LOADER_TEXT, "Doom status bar", JOptionPane.OK_CANCEL_OPTION);
+            if (ok != JOptionPane.OK_OPTION) {
+                say("Doom's status bar pictures are ready; it shows once code mods are switched on (tick the box again).");
+                return;
+            }
+        }
+        switchCodeModsOn();
+    }
+
+    private static final String LOADER_TEXT = "Delver only runs a mod's code with a code mod loader, and the status bar is code.\n\n"
+            + "Switching it on adds the loader to delver.jar: two small files, the same loader the Delver HD app installs.\n"
+            + "The untouched game is kept beside it as delver.jar.original, and none of the game's own code is changed.\n"
+            + "With the loader in, any mod you switch on that has a \"java\" folder can run code on your PC.\n\n"
+            + "This window closes and opens again while it does that. Delver must be closed.\n"
+            + "A game update or Steam's \"verify integrity of game files\" takes the loader out again; this importer\n"
+            + "offers to put it back the next time it opens.";
+
+    /** Closes the window and lets the helper add the loader and open it again (see CodeMods). */
+    private void switchCodeModsOn() {
+        try {
+            CodeMods.installAfterExit(gameDir);
+        } catch (Exception ex) {
+            say("Couldn't switch code mods on: " + ex.getMessage());
+            return;
+        }
+        frame.dispose();
+        System.exit(0);
+    }
+
+    /**
+     * Once: offers Doom's status bar. Later, when it is on and a game update has taken the loader out, offers to
+     * put the loader back. Also shows how the last switch went.
+     */
+    private void offerStatusBar() {
+        String note = prefs.get(CodeMods.NOTE, null);
+        if (note != null) {
+            prefs.remove(CodeMods.NOTE);
+            say(note);
+            return;
+        }
+        if (System.getProperty("doomdelver.noprompt") != null) return;
+        if (!prefs.getBoolean("askedStatusBar", false)) {
+            prefs.putBoolean("askedStatusBar", true);
+            int ok = JOptionPane.showConfirmDialog(frame, "Doom Delver can show a status bar laid out as Doom's, in Delver's own style (ammo, health, level,\n"
+                    + "Doom's face, armour, keys and gold), in place of Delver's health bar. The face comes from a Doom\n"
+                    + "game's WAD you own.\n\n"
+                    + (CodeMods.installed(gameDir) ? "Code mods are already on in your Delver, so nothing else changes.\n\n" : LOADER_TEXT + "\n\n")
+                    + "Turn Doom's status bar on? (You can change this any time with the \"Doom status bar\" box.)",
+                    "Doom status bar", JOptionPane.YES_NO_OPTION);
+            statusBar.setSelected(ok == JOptionPane.YES_OPTION);
+            statusBarToggled(false);
+            return;
+        }
+        if (statusBar.isSelected() && !CodeMods.installed(gameDir)) {
+            int ok = JOptionPane.showConfirmDialog(frame, "Doom's status bar is on, but the code mod loader it needs is no longer in delver.jar\n"
+                    + "(a game update or Steam's \"verify integrity of game files\" takes it out). Put it back?\n"
+                    + "This window closes and opens again while it does that. Delver must be closed.",
+                    "Doom status bar", JOptionPane.YES_NO_OPTION);
+            if (ok == JOptionPane.YES_OPTION) switchCodeModsOn();
+        }
     }
 
     private void texturesToggled() {

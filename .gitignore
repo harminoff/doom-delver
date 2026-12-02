@@ -14,8 +14,7 @@
 # Converter build output
 /tools/wad2delver/build/
 
-# Compiled code-mod classes (built from java-src/ by tools/build-java.ps1)
-/mod/DoomDelver/java/
+# (mod/DoomDelver/java/ is committed too: built from java-src/ by tools/build-java.ps1; -Check keeps it current)
 /tools/wad2delver/build-importer/
 # (mod/DoomDelver/importer/DoomDelverImporter.jar is committed: players need it; -Check keeps it current)
 

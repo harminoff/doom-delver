@@ -149,8 +149,29 @@ public final class MyMaps {
      * it counts for every map that uses this mod's second set of monsters.
      */
     public boolean useMonsterSprites;
+    /**
+     * The Doom-style status bar in place of the game's health bar (see {@link StatusBarArt}): Doom's face is taken
+     * from the Doom game's WAD (or a map's own WAD when that is a game's) at each import; off takes them away.
+     * The bar itself is drawn by Doom Delver's code half, which needs a code mod loader (see {@link CodeMods}).
+     */
+    public boolean useStatusBar;
     /** Draw thin walls and window frames at their own thickness (see {@link ThinWalls}). An experiment; needs {@link #useTextures}. */
     public boolean useThinWalls;
+
+    /**
+     * Writes the status bar's face pictures from the game's WAD (or the map's, when that is a game's own), or takes
+     * them away when {@link #useStatusBar} is off. Either WAD may be null.
+     */
+    public void statusBar(Wad gameWad, Wad mapWad, Log log) throws IOException {
+        if (!useStatusBar) {
+            StatusBarArt.remove(dir);
+            return;
+        }
+        int bar = StatusBarArt.write(dir, gameWad, mapWad != null && mapWad.isIwad() ? mapWad : null);
+        if (bar == 0 && !StatusBarArt.present(dir) && log != null) {
+            log.line("No Doom game's WAD with Doom's status bar face is set, so the game keeps its own health bar.");
+        }
+    }
 
     /** Takes Doom's sprites from a WAD (a Doom game's own) without importing its maps. Returns how many it now holds. */
     public int addSprites(Path wadPath) throws IOException {
@@ -277,6 +298,7 @@ public final class MyMaps {
             // Pickups are drawn with them through the second set of the mod's things, which maps must then name.
             if (options.soundEntities == null && Sounds.modDir() != null) options.soundEntities = Sounds.entityNames(Sounds.modDir());
         }
+        statusBar(gameWad, wad, log);
         options.monsterSprites = false;
         if (useMonsterSprites && pictures.usable() && Sounds.modDir() != null) {
             for (String monster : Sounds.FRAMES.keySet()) {
@@ -773,13 +795,14 @@ public final class MyMaps {
      * and --music to convert each map's music (--music-from FILE names the Doom game's WAD to take it from
      * when the map's own WAD has none), --textures for Doom's own textures (--game-wad FILE names the Doom
      * game's WAD for them and for music), --sprites for Doom's pickup, key and barrel sprites, --no-names to
-     * keep map numbers as names.
+     * keep map numbers as names, --status-bar for Doom's status bar (from the --game-wad; given alone with
+     * --game-wad, it writes the bar's pictures without importing anything).
      * (--game DIR uses DIR/mods/DoomDelver-MyMaps instead of --dir.)
      */
     public static void main(String[] args) throws Exception {
         File dir = null;
         String wad = null, delverLevel = null, name = null, soundsFrom = null;
-        boolean sounds = false, music = false, textures = false, names = true, sprites = false, monsterSprites = false, thinWalls = false;
+        boolean sounds = false, music = false, textures = false, names = true, sprites = false, monsterSprites = false, thinWalls = false, statusBar = false;
         String musicFrom = null;
         List<String> maps = new ArrayList<>();
         int remove = -1;
@@ -804,6 +827,7 @@ public final class MyMaps {
                 case "--sprites": sprites = true; break;
                 case "--monster-sprites": monsterSprites = true; break;
                 case "--thin-walls": thinWalls = true; break;
+                case "--status-bar": statusBar = true; break;
                 case "--no-names": names = false; break;
                 case "--delver-level": delverLevel = args[++i]; break;
                 case "--name": name = args[++i]; break;
@@ -826,6 +850,11 @@ public final class MyMaps {
         mm.useSprites = sprites;
         mm.useMonsterSprites = monsterSprites;
         mm.useThinWalls = thinWalls;
+        mm.useStatusBar = statusBar;
+        if (statusBar && musicFrom != null && wad == null && !updateAll) {
+            mm.statusBar(Wad.read(Paths.get(musicFrom)), null, System.out::println);
+            System.out.println(StatusBarArt.present(dir) ? "Doom's status bar written" : "no status bar in " + musicFrom);
+        }
         if ((sprites || monsterSprites) && musicFrom != null) System.out.println(mm.addSprites(Paths.get(musicFrom)) + " sprite(s) held");
         Log log = System.out::println;
         if (soundsFrom != null) System.out.println(mm.addSounds(Paths.get(soundsFrom)) + " sound(s) taken from " + soundsFrom);
