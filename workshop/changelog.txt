@@ -1,5 +1,5 @@
-[h2]Doom Delver update: monsters that hear you, walk-over pickups, the automap and power-ups[/h2]
-After updating, open the importer and press [b]Update all[/b]. Your own maps need it for the power-ups below: until then they keep the scrolls and potions that stood in for them. The bundled maps need nothing.
+[h2]Doom Delver update: monsters that hear you, walk-over pickups, the automap, power-ups and Doom's liquids[/h2]
+After updating, open the importer and press [b]Update all[/b]. Your own maps need it for the power-ups and for Doom's liquids below: until then they keep the scrolls and potions that stood in for the power-ups, and Delver's liquids. The bundled maps need nothing.
 
 The first three sections are code. Delver only runs a mod's code with code mods switched on: tick [b]Doom status bar[/b] in the importer and it does that for you (it says what it changes first). Without it the mod plays as before, and the power-ups are scrolls to read.
 
