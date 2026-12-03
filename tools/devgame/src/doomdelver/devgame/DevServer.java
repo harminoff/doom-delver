@@ -391,6 +391,138 @@ final class DevServer {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
+            case "/items":
+                // The mod's walk-over pickups and weapon numbers (doomdelver.items, code mods on): what was picked
+                // up last, where the last gun was put, and the quick slots with what is in hand. key=N presses
+                // number key N: the game's own quick-slot action, and the mod's code told of the key. drop=N
+                // drops what is in place N of the pack (1 the first quick slot) at the player's feet.
+                return job(ask, j -> {
+                    try {
+                        Class<?> items = Class.forName("doomdelver.items.Main");
+                        Player p = player();
+                        if (p == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0 && j.has("key")) {
+                            int key = (int) j.f("key", 0f);
+                            p.DoHotbarAction(key);
+                            items.getMethod("press", int.class).invoke(null, key);
+                        }
+                        if (j.frame == 0 && j.has("drop")) p.dropItem(Integer.valueOf((int) j.f("drop", 0f) - 1), level(), 0f);
+                        if (j.frame < 4) return false;
+                        StringBuilder out = new StringBuilder("{\"items\":" + quote(String.valueOf(items.getMethod("state").invoke(null)))
+                                + ",\"hp\":" + p.hp + ",\"quickSlots\":" + p.hotbarSize + ",\"held\":"
+                                + (p.GetHeldItem() == null ? "null" : quote(p.GetHeldItem().name)) + ",\"pack\":[");
+                        for (int i = 0; i < p.inventory.size; i++) {
+                            com.interrupt.dungeoneer.entities.Item item = p.inventory.get(i);
+                            String name = item == null ? null : item instanceof com.interrupt.dungeoneer.entities.items.ItemStack
+                                    ? item.name + " x" + ((com.interrupt.dungeoneer.entities.items.ItemStack) item).count : item.name;
+                            out.append(i == 0 ? "" : ",").append(name == null ? "null" : quote(name));
+                        }
+                        out.append("],\"worn\":[");
+                        boolean first = true;
+                        for (Map.Entry<String, com.interrupt.dungeoneer.entities.Item> worn : p.equippedItems.entrySet()) {
+                            if (worn.getValue() == null) continue;
+                            out.append(first ? "" : ",").append(quote(worn.getKey() + ": " + worn.getValue().name));
+                            first = false;
+                        }
+                        return j.json(out.append("]}").toString());
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
+            case "/powerups":
+                // The mod's power-ups (doomdelver.items, code mods on): which the player has and for how long, and
+                // the game's effects on the player by name. give=NAME puts one of the mod's power-up things at
+                // the player's feet, to be walked onto as in a map (Invulnerability, RadiationSuit, LightGoggles,
+                // ComputerMap, PartialInvisibility); ahead=N puts it N tiles in front of them instead, to be looked at.
+                return job(ask, j -> {
+                    try {
+                        Class<?> items = Class.forName("doomdelver.items.Main");
+                        Player p = player();
+                        if (p == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0 && j.has("give")) {
+                            String gave = String.valueOf(items.getMethod("give", String.class, float.class).invoke(null, j.s("give"), j.f("ahead", 0f)));
+                            if (!gave.contains("put at")) return j.fail(gave);
+                        }
+                        if (j.frame < 6) return false;
+                        StringBuilder out = new StringBuilder("{\"items\":" + quote(String.valueOf(items.getMethod("state").invoke(null)))
+                                + ",\"hp\":" + p.hp + ",\"lighting\":" + com.interrupt.dungeoneer.GameManager.renderer.enableLighting
+                                + ",\"flash\":" + quote(Game.flashTimer > 0f ? Game.flashColor + " at " + Game.flashTimer / Game.flashLength : "none")
+                                + ",\"effects\":[");
+                        for (int i = 0; p.statusEffects != null && i < p.statusEffects.size; i++) {
+                            com.interrupt.dungeoneer.statuseffects.StatusEffect e = p.statusEffects.get(i);
+                            out.append(i == 0 ? "" : ",").append(quote(e.name + " " + Math.round(e.timer / 60f) + " s (" + e.getClass().getSimpleName()
+                                    + ", damage x" + e.damageMod + ", magic x" + e.magicDamageMod + ")"));
+                        }
+                        return j.json(out.append("]}").toString());
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
+            case "/automap":
+                // The mod's automap (doomdelver.automap, code mods on): whether it is up, its zoom, how much of
+                // the level is seen and how many lines that makes. open=1 or 0 opens or shuts it; key=1 presses
+                // the game's map key instead, which opens the game's own map screen for the code to replace;
+                // tiles=N sets the zoom to N tiles from the top of the map to its bottom.
+                return job(ask, j -> {
+                    try {
+                        Class<?> automap = Class.forName("doomdelver.automap.Main");
+                        if (player() == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0 && j.has("open")) automap.getMethod("open", boolean.class).invoke(null, !"0".equals(j.s("open")));
+                        if (j.frame == 0 && j.has("tiles")) automap.getMethod("tilesHigh", float.class).invoke(null, j.f("tiles", 30f));
+                        if (j.frame == 0 && j.has("key") && com.interrupt.dungeoneer.overlays.OverlayManager.instance.current() == null) {
+                            com.interrupt.dungeoneer.overlays.OverlayManager.instance.push(new com.interrupt.dungeoneer.overlays.MapOverlay());
+                        }
+                        if (j.frame < 14) return false; // past the next reading of the level
+                        com.interrupt.dungeoneer.overlays.Overlay top = com.interrupt.dungeoneer.overlays.OverlayManager.instance.current();
+                        return j.json("{\"automap\":" + quote(String.valueOf(automap.getMethod("state").invoke(null)))
+                                + ",\"overlay\":" + (top == null ? "null" : quote(top.getClass().getSimpleName())) + "}");
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
+            case "/monsters":
+                // The mod's monsters (doomdelver.monsters, code mods on): what the last shot woke and who is
+                // fighting whom. noise=1 makes a shot's noise at the player; fire=1 fires the gun in their hand, as
+                // the attack key does; sleep=1 first puts every monster in the level back to sleep; set=NAME&on=NAME
+                // turns the nearest monster of the first kind on the nearest of the second, as if hit by it.
+                return job(ask, j -> {
+                    try {
+                        Class<?> monsters = Class.forName("doomdelver.monsters.Main");
+                        Player p = player();
+                        Level level = level();
+                        if (p == null || level == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0) {
+                            if ("1".equals(j.s("sleep"))) {
+                                for (int i = 0; i < level.entities.size; i++) {
+                                    Entity e = level.entities.get(i);
+                                    if (e instanceof Monster) ((Monster) e).alerted = false;
+                                }
+                            }
+                            if ("1".equals(j.s("noise"))) monsters.getMethod("noise").invoke(null);
+                            if ("1".equals(j.s("fire"))) {
+                                com.interrupt.dungeoneer.entities.Item held = p.GetHeldItem();
+                                if (!(held instanceof com.interrupt.dungeoneer.entities.items.Gun)) return j.fail("the player holds no gun");
+                                ((com.interrupt.dungeoneer.entities.items.Gun) held).doAttack(p, level, 1f);
+                            }
+                            if (j.has("set") && j.has("on")) {
+                                monsters.getMethod("provoke", String.class, String.class).invoke(null, j.s("set"), j.s("on"));
+                            }
+                        }
+                        if (j.frame < 4) return false;
+                        int awake = 0, asleep = 0;
+                        for (int i = 0; i < level.entities.size; i++) {
+                            Entity e = level.entities.get(i);
+                            if (!(e instanceof Monster) || !e.isActive || !((Monster) e).isAlive()) continue;
+                            if (((Monster) e).alerted) awake++;
+                            else asleep++;
+                        }
+                        return j.json("{\"monsters\":" + quote(String.valueOf(monsters.getMethod("state").invoke(null)))
+                                + (j.has("set") ? ",\"set\":" + quote(String.valueOf(monsters.getMethod("answer").invoke(null))) : "")
+                                + ",\"awake\":" + awake + ",\"asleep\":" + asleep + "}");
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
             case "/kill":
                 // name: part of a monster's name (or "all"); radius: only within this many tiles of the player.
                 return job(ask, j -> j.json(kill(j.s("name"), j.f("radius", 9999f))));
@@ -632,6 +764,10 @@ final class DevServer {
                             .append(",\"alerted\":").append(m.alerted).append(",\"fleeing\":").append(m.fleeing)
                             .append(",\"moving\":").append(num((float) Math.hypot(m.xa, m.ya)))
                             .append(",\"target\":[").append(num(m.targetx)).append(',').append(num(m.targety)).append(']');
+                    // The game's count of steps from the player at the place the monster stands (32767: none), which
+                    // an awake monster walks down. The mod's code carries it on past the game's sixteen.
+                    com.interrupt.dungeoneer.entities.PathNode node = Game.pathfinding == null ? null : Game.pathfinding.GetNodeAt(m.x, m.y, m.z);
+                    out.append(",\"steps\":").append(node == null ? "null" : String.valueOf(node.playerSmell));
                 }
                 // Triggers, and anything else that fires ids (buttons, doors), by their fields.
                 String fires = field(e, "triggersId");

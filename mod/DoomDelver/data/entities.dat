@@ -382,6 +382,96 @@
                 "pickupSound": "pu_metal.mp3",
                 "cost": 2
             },
+            "Invulnerability": {
+                "class": "com.interrupt.dungeoneer.entities.items.Scroll",
+                "itemType": "scroll",
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.ApplyStatusEffect",
+                    "statusEffect": {
+                        "class": "com.interrupt.dungeoneer.statuseffects.ShieldEffect",
+                        "timer": 1800,
+                        "damageMod": 0.0,
+                        "magicDamageMod": 0.0,
+                        "name": "INVULNERABLE"
+                    }
+                },
+                "name": "Invulnerability",
+                "tex": 16,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 100
+            },
+            "Radiation Suit": {
+                "class": "com.interrupt.dungeoneer.entities.items.Scroll",
+                "itemType": "scroll",
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.ApplyStatusEffect",
+                    "statusEffect": {
+                        "class": "com.interrupt.dungeoneer.statuseffects.StatusEffect",
+                        "timer": 3600,
+                        "damageMod": 0.0,
+                        "name": "RADIATION SUIT"
+                    }
+                },
+                "name": "Radiation Suit",
+                "tex": 17,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 100
+            },
+            "Light Goggles": {
+                "class": "com.interrupt.dungeoneer.entities.items.Scroll",
+                "itemType": "scroll",
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.ApplyStatusEffect",
+                    "statusEffect": {
+                        "class": "com.interrupt.dungeoneer.statuseffects.RestoreHealthEffect",
+                        "timer": 7200,
+                        "effectTimer": 1000000.0,
+                        "healing": 0,
+                        "name": "LIGHT GOGGLES"
+                    }
+                },
+                "name": "Light Goggles",
+                "tex": 18,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 100
+            },
+            "Computer Map": {
+                "class": "com.interrupt.dungeoneer.entities.items.Scroll",
+                "itemType": "scroll",
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.FillMap"
+                },
+                "name": "Computer Map",
+                "tex": 19,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 100
+            },
+            "Partial Invisibility": {
+                "class": "com.interrupt.dungeoneer.entities.items.Scroll",
+                "itemType": "scroll",
+                "spell": {
+                    "class": "com.interrupt.dungeoneer.entities.spells.ApplyStatusEffect",
+                    "statusEffect": {
+                        "class": "com.interrupt.dungeoneer.statuseffects.InvisibilityEffect",
+                        "timer": 1800,
+                        "name": "INVISIBLE"
+                    }
+                },
+                "name": "Partial Invisibility",
+                "tex": 20,
+                "spriteAtlas": "doomdelver_items",
+                "yOffset": 0.0,
+                "pickupSound": "pu_metal.mp3",
+                "cost": 100
+            },
             "Rocket": {
                 "class": "com.interrupt.dungeoneer.entities.items.ItemStack",
                 "name": "Rocket",

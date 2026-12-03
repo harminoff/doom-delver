@@ -43,7 +43,7 @@ import java.util.Random;
  * - LEVEL, in place of ARMS: the player's level and how far it is to the next.
  * - The face: Doom's (the only pictures from Doom's WAD), by health, glancing about; it looks toward the
  *   nearest monster that is awake when the player is hurt, winces at a hit of a third of the most health or
- *   more, grins at a new gun, grimaces while a gun is fired for long, and shows the god face in god mode and
+ *   more, grins at a new gun, grimaces while a gun is fired for long, and shows the god face in god mode, while invulnerable and
  *   the dead face at death.
  * - ARMOR: Delver's armour class.
  * - The keys carried (the importer's blue, yellow and red keys), as their inventory pictures.
@@ -65,6 +65,9 @@ final class StatusBar extends Actor {
     private final Map<String, TextureRegion> pictures = new HashMap<>();
     private final Map<String, int[]> offsets = new HashMap<>();
     private Texture sheet, white;
+    /** The frame the bar was last drawn in, and how tall it was in the stage's measure: for the automap behind it. */
+    static volatile long drawnFrame = -10;
+    static volatile float drawnHeight;
     private NinePatch panel, well;
     private final GlyphLayout layout = new GlyphLayout();
     private final Color oldColour = new Color();
@@ -269,6 +272,8 @@ final class StatusBar extends Actor {
         text(batch, String.valueOf(Math.min(99999, Math.max(0, player.gold))), 285, 7, 11, NUMBER, left, s);
         text(batch, "GOLD", 285, 22, 4, LABEL, left, s);
         batch.setColor(1f, 1f, 1f, 1f);
+        drawnFrame = Gdx.graphics.getFrameId();
+        drawnHeight = 32f * s;
     }
 
     /** One of Delver's dark wells, at (x, y) down from the top of the bar. */
@@ -403,7 +408,7 @@ final class StatusBar extends Actor {
             }
         } else if (firing >= 2f) {
             set("STFKILL" + pain, 6, 0.1f);
-        } else if (player.godMode) {
+        } else if (player.godMode || invulnerable(player)) {
             set("STFGOD0", 5, 0.1f);
         } else if (faceTime <= 0f) {
             // Glancing about: a new look every half second.
@@ -411,6 +416,16 @@ final class StatusBar extends Actor {
         }
         // A face of one health keeps its look when health changes: Doom works the pain into it each time.
         if (face.length() == 7 && face.startsWith("STFST")) face = "STFST" + pain + face.charAt(6);
+    }
+
+    /** The mod's invulnerability power-up is the game's shield effect under this name (see the items' Powerups). */
+    private static boolean invulnerable(Player player) {
+        if (player.statusEffects == null) return false;
+        for (int i = 0; i < player.statusEffects.size; i++) {
+            com.interrupt.dungeoneer.statuseffects.StatusEffect e = player.statusEffects.get(i);
+            if (e != null && e.active && "INVULNERABLE".equals(e.name)) return true;
+        }
+        return false;
     }
 
     private void set(String name, int priority, float seconds) {

@@ -25,6 +25,14 @@ public final class Main implements Runnable {
     private final StatusBar bar = new StatusBar();
     private int failures;
 
+    /**
+     * How tall the bar is on screen, in the measure of the game's interface stage; 0 while it isn't drawn.
+     * The mod's automap, which is drawn behind the bar and before it, keeps clear of it by this.
+     */
+    public static float shownHeight() {
+        return Gdx.graphics != null && Gdx.graphics.getFrameId() - StatusBar.drawnFrame <= 1 ? StatusBar.drawnHeight : 0f;
+    }
+
     @Override
     public void run() {
         // Doom Delver in the mods folder and from the Workshop, both switched on, would both start: only the first does.

@@ -743,6 +743,13 @@ public final class ModCheck {
                     if (e.value instanceof com.interrupt.dungeoneer.entities.items.Gun) guns++;
                     else if (e.value instanceof com.interrupt.dungeoneer.entities.items.ItemStack) stacks++;
                     else if (e.value instanceof com.interrupt.dungeoneer.entities.items.Food) bonuses++; // the health and armour bonuses
+                    else if (e.value instanceof com.interrupt.dungeoneer.entities.items.Scroll) {
+                        // A power-up: a scroll that does nothing would be a power-up that does nothing.
+                        if (((com.interrupt.dungeoneer.entities.items.Scroll) e.value).spell == null) {
+                            System.out.println("entities.dat: " + e.key + " is a Scroll with no spell");
+                            failures++;
+                        }
+                    }
                     else if (e.value instanceof com.interrupt.dungeoneer.entities.Breakable) {
                         // The exploding barrel: it must leave an explosion that hurts, or it is only a barrel.
                         com.interrupt.dungeoneer.entities.Breakable b = (com.interrupt.dungeoneer.entities.Breakable) e.value;
@@ -755,7 +762,7 @@ public final class ModCheck {
                             failures++;
                         }
                     } else {
-                        System.out.println("entities.dat: " + e.key + " is a " + e.value.getClass().getSimpleName() + ", expected a Gun, an ItemStack or a Food");
+                        System.out.println("entities.dat: " + e.key + " is a " + e.value.getClass().getSimpleName() + ", expected a Gun, an ItemStack, a Food or a Scroll");
                         failures++;
                     }
                     failures += checkLooks("entities.dat " + Things.CATEGORY + "/" + e.key, e.value);

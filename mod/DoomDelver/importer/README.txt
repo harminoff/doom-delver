@@ -59,10 +59,11 @@ on; press "Update all" to convert the maps you already have again.
 - Thin walls (experimental, needs Doom textures): a wall or window frame thinner than a tile is drawn
   at its own thickness, not as a whole tile. Supports between windows become posts and windows stop
   being tunnels. It is new: expect odd spots, and turn it off if a map looks wrong.
-- Doom item sprites: ammo, the small health and armor bonuses, keys, barrels and the decorations
-  that stand on the floor (lamps, torches, pillars, trees, corpses) are drawn with Doom's own
-  sprites, copied from the Doom game's WAD. Guns keep their look (a gun's picture is also how it
-  looks in your hand), and health, armor and power-ups stay the Delver items they become.
+- Doom item sprites: ammo, the small health and armor bonuses, the power-ups (invulnerability,
+  radiation suit, light goggles, computer map, partial invisibility), keys, barrels and the
+  decorations that stand on the floor (lamps, torches, pillars, trees, corpses) are drawn with
+  Doom's own sprites, copied from the Doom game's WAD. Guns keep their look (a gun's picture is
+  also how it looks in your hand), and health and armor stay the Delver items they become.
 - Doom monster sprites: the mod's monsters are drawn with Doom's own sprites, seen from the front.
   They move, fight and sound as before. A monster your WAD doesn't have (Doom II's, with a Doom WAD)
   keeps its Delver look. With Doom item sprites on, hanging bodies are Doom's too.

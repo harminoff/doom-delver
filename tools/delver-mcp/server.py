@@ -87,6 +87,36 @@ TOOLS = [
     {"name": "pack", "description": "What the player carries, with their level and health. take puts the nearest item lying "
                                     "in the level whose name has that text into the pack first, as picking it up does.",
      "inputSchema": obj({"take": {"type": "string", "description": "Part of an item's name"}})},
+    {"name": "items", "description": "The mod's walk-over pickups and weapon numbers (needs the dev game started with code mods): "
+                                     "what was picked up last, where the last gun was put, the quick slots, the pack and what "
+                                     "is in hand. To walk onto a thing, place the player on it with look. key presses a number "
+                                     "key: the game's own quick-slot action, with the mod's code told of the key. drop drops what is "
+                                     "in that place of the pack at the player's feet.",
+     "inputSchema": obj({"key": {"type": "integer", "description": "Number key to press (1 to 9)"},
+                         "drop": {"type": "integer", "description": "Place in the pack to drop from (1 is the first quick slot)"}})},
+    {"name": "powerups", "description": "The mod's power-ups (needs the dev game started with code mods): which the player has "
+                                        "and for how long, the game's effects on the player, whether the level is drawn "
+                                        "lit and the screen's tint. give puts one of the mod's power-up things at the "
+                                        "player's feet, to be walked onto as in a map.",
+     "inputSchema": obj({"give": {"type": "string", "description": "Invulnerability, RadiationSuit, LightGoggles, ComputerMap or "
+                                                                   "PartialInvisibility"},
+                         "ahead": {"type": "number", "description": "Tiles in front of the player to put it, in place of at their feet"}})},
+    {"name": "automap", "description": "The mod's automap (needs the dev game started with code mods): whether it is up, its "
+                                       "zoom, how much of the level has been seen and how many lines that makes. open opens or "
+                                       "shuts it. key=true presses the game's map key instead, which opens the game's own map "
+                                       "screen for the mod's code to replace. tiles sets the zoom, in tiles from the top of the "
+                                       "map to its bottom. Take a screenshot to see it.",
+     "inputSchema": obj({"open": {"type": "boolean", "description": "Open (true) or shut (false) the automap"},
+                         "key": {"type": "boolean", "description": "Press the game's map key"},
+                         "tiles": {"type": "number", "description": "Tiles from the top of the map to its bottom"}})},
+    {"name": "monsters", "description": "The mod's monsters that hear and fight each other (needs the dev game started with code "
+                                        "mods): what the last shot woke, who is fighting whom, and how many are awake. "
+                                        "noise=true makes a shot's noise at the player; fire=true fires the gun in their hand; "
+                                        "sleep=true first puts every monster back to sleep; set with on turns the nearest "
+                                        "monster of one kind on the nearest of another, as if hit by it.",
+     "inputSchema": obj({"noise": {"type": "boolean"}, "fire": {"type": "boolean"}, "sleep": {"type": "boolean"},
+                         "set": {"type": "string", "description": "Part of the name of the monster that turns"},
+                         "on": {"type": "string", "description": "Part of the name of the monster it turns on"}})},
     {"name": "kill", "description": "Kill monsters as the game does (their on-death triggers fire). The experience can "
                                     "bring up the level-up screen, which pauses the game: use resume after.",
      "inputSchema": obj({"name": {"type": "string", "description": "Part of a monster's name, or 'all'"},
@@ -210,6 +240,16 @@ def call(name, args):
         return [text(asked("/menu", {"open": "1" if args.get("open") else None, "choose": args.get("choose")}))]
     if name == "pack":
         return [text(asked("/pack", picked(args, ["take"])))]
+    if name == "items":
+        return [text(asked("/items", picked(args, ["key", "drop"])))]
+    if name == "powerups":
+        return [text(asked("/powerups", picked(args, ["give", "ahead"])))]
+    if name == "automap":
+        return [text(asked("/automap", {"open": None if args.get("open") is None else ("1" if args.get("open") else "0"),
+                                        "key": "1" if args.get("key") else None, "tiles": args.get("tiles")}))]
+    if name == "monsters":
+        return [text(asked("/monsters", {"noise": "1" if args.get("noise") else None, "fire": "1" if args.get("fire") else None,
+                                         "sleep": "1" if args.get("sleep") else None, "set": args.get("set"), "on": args.get("on")}))]
     if name == "kill":
         return [text(asked("/kill", picked(args, ["name", "radius"])))]
     if name == "trigger":
