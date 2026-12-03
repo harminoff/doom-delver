@@ -3,3 +3,4 @@ doomdelver.statusbar.Main
 doomdelver.lives.Main
 doomdelver.monsters.Main
 doomdelver.items.Main
+doomdelver.automap.Main

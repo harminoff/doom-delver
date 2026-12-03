@@ -94,6 +94,14 @@ TOOLS = [
                                      "in that place of the pack at the player's feet.",
      "inputSchema": obj({"key": {"type": "integer", "description": "Number key to press (1 to 9)"},
                          "drop": {"type": "integer", "description": "Place in the pack to drop from (1 is the first quick slot)"}})},
+    {"name": "automap", "description": "The mod's automap (needs the dev game started with code mods): whether it is up, its "
+                                       "zoom, how much of the level has been seen and how many lines that makes. open opens or "
+                                       "shuts it. key=true presses the game's map key instead, which opens the game's own map "
+                                       "screen for the mod's code to replace. tiles sets the zoom, in tiles from the top of the "
+                                       "map to its bottom. Take a screenshot to see it.",
+     "inputSchema": obj({"open": {"type": "boolean", "description": "Open (true) or shut (false) the automap"},
+                         "key": {"type": "boolean", "description": "Press the game's map key"},
+                         "tiles": {"type": "number", "description": "Tiles from the top of the map to its bottom"}})},
     {"name": "monsters", "description": "The mod's monsters that hear and fight each other (needs the dev game started with code "
                                         "mods): what the last shot woke, who is fighting whom, and how many are awake. "
                                         "noise=true makes a shot's noise at the player; fire=true fires the gun in their hand; "
@@ -227,6 +235,9 @@ def call(name, args):
         return [text(asked("/pack", picked(args, ["take"])))]
     if name == "items":
         return [text(asked("/items", picked(args, ["key", "drop"])))]
+    if name == "automap":
+        return [text(asked("/automap", {"open": None if args.get("open") is None else ("1" if args.get("open") else "0"),
+                                        "key": "1" if args.get("key") else None, "tiles": args.get("tiles")}))]
     if name == "monsters":
         return [text(asked("/monsters", {"noise": "1" if args.get("noise") else None, "fire": "1" if args.get("fire") else None,
                                          "sleep": "1" if args.get("sleep") else None, "set": args.get("set"), "on": args.get("on")}))]

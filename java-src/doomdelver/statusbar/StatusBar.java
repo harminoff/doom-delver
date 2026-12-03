@@ -65,6 +65,9 @@ final class StatusBar extends Actor {
     private final Map<String, TextureRegion> pictures = new HashMap<>();
     private final Map<String, int[]> offsets = new HashMap<>();
     private Texture sheet, white;
+    /** The frame the bar was last drawn in, and how tall it was in the stage's measure: for the automap behind it. */
+    static volatile long drawnFrame = -10;
+    static volatile float drawnHeight;
     private NinePatch panel, well;
     private final GlyphLayout layout = new GlyphLayout();
     private final Color oldColour = new Color();
@@ -269,6 +272,8 @@ final class StatusBar extends Actor {
         text(batch, String.valueOf(Math.min(99999, Math.max(0, player.gold))), 285, 7, 11, NUMBER, left, s);
         text(batch, "GOLD", 285, 22, 4, LABEL, left, s);
         batch.setColor(1f, 1f, 1f, 1f);
+        drawnFrame = Gdx.graphics.getFrameId();
+        drawnHeight = 32f * s;
     }
 
     /** One of Delver's dark wells, at (x, y) down from the top of the bar. */

@@ -429,6 +429,28 @@ final class DevServer {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
+            case "/automap":
+                // The mod's automap (doomdelver.automap, code mods on): whether it is up, its zoom, how much of
+                // the level is seen and how many lines that makes. open=1 or 0 opens or shuts it; key=1 presses
+                // the game's map key instead, which opens the game's own map screen for the code to replace;
+                // tiles=N sets the zoom to N tiles from the top of the map to its bottom.
+                return job(ask, j -> {
+                    try {
+                        Class<?> automap = Class.forName("doomdelver.automap.Main");
+                        if (player() == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0 && j.has("open")) automap.getMethod("open", boolean.class).invoke(null, !"0".equals(j.s("open")));
+                        if (j.frame == 0 && j.has("tiles")) automap.getMethod("tilesHigh", float.class).invoke(null, j.f("tiles", 30f));
+                        if (j.frame == 0 && j.has("key") && com.interrupt.dungeoneer.overlays.OverlayManager.instance.current() == null) {
+                            com.interrupt.dungeoneer.overlays.OverlayManager.instance.push(new com.interrupt.dungeoneer.overlays.MapOverlay());
+                        }
+                        if (j.frame < 14) return false; // past the next reading of the level
+                        com.interrupt.dungeoneer.overlays.Overlay top = com.interrupt.dungeoneer.overlays.OverlayManager.instance.current();
+                        return j.json("{\"automap\":" + quote(String.valueOf(automap.getMethod("state").invoke(null)))
+                                + ",\"overlay\":" + (top == null ? "null" : quote(top.getClass().getSimpleName())) + "}");
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
             case "/monsters":
                 // The mod's monsters (doomdelver.monsters, code mods on): what the last shot woke and who is
                 // fighting whom. noise=1 makes a shot's noise at the player; fire=1 fires the gun in their hand, as
