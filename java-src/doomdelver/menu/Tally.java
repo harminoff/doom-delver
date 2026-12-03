@@ -5,10 +5,14 @@ import com.interrupt.dungeoneer.entities.Entity;
 import com.interrupt.dungeoneer.entities.Group;
 import com.interrupt.dungeoneer.entities.Item;
 import com.interrupt.dungeoneer.entities.Monster;
+import com.interrupt.dungeoneer.entities.Player;
 import com.interrupt.dungeoneer.entities.items.Decoration;
 import com.interrupt.dungeoneer.entities.projectiles.Missile;
 import com.interrupt.dungeoneer.entities.triggers.Trigger;
+import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.game.Level;
+
+import java.util.IdentityHashMap;
 
 /**
  * What Doom counts up when a map is finished: kills, items, secrets and time.
@@ -19,9 +23,15 @@ import com.interrupt.dungeoneer.game.Level;
  * quickload or a game continued later. They are held by a trigger nothing fires ({@value #ID}), one of the
  * game's own, so a level saved with it loads without this code: the three counts in its value, the seconds
  * in its reset time. A level that starts afresh has no such trigger and gets a new one, a few frames in.
+ *
+ * The items are the ones the map began with. What comes to lie in it later (a dead monster's drop, a thing
+ * the player puts down) would be counted as not yet picked up, and with monsters dropping things a map
+ * ended at none of its items found. So each thing that turns up after the count, and each thing the player
+ * has carried, is given an id ({@value #DROP}), which is saved with it, and such things aren't counted.
  */
 public final class Tally {
     static final String ID = "doomdelver-tally";
+    static final String DROP = "doomdelver-drop";
 
     /** The counts for a finished map. A total of 0 means the map had none of them. */
     public static final class Result {
@@ -48,6 +58,8 @@ public final class Tally {
     private static Trigger marker;
     private static int waited;
     private static float early;
+    /** The things lying in the level as last looked at; null until it has been looked at. */
+    private static IdentityHashMap<Entity, Boolean> lying;
 
     private Tally() {
     }
@@ -59,6 +71,7 @@ public final class Tally {
             marker = find(level);
             waited = 0;
             early = 0f;
+            lying = null;
         }
         if (marker == null) {
             early += seconds;
@@ -77,6 +90,29 @@ public final class Tally {
             return;
         }
         marker.triggerResetTime += seconds;
+        drops(level);
+    }
+
+    /** Marks what has come to lie in the level since it was last looked at, and what the player carries. */
+    private static void drops(Level level) {
+        boolean first = lying == null;
+        if (first) lying = new IdentityHashMap<Entity, Boolean>();
+        Array<Entity> all = level.entities;
+        for (int i = 0; all != null && i < all.size; i++) {
+            Entity e = all.get(i);
+            if (!(e instanceof Item) || e instanceof Decoration || e instanceof Missile) continue;
+            if (lying.put(e, Boolean.TRUE) == null && !first) mark(e);
+        }
+        Player p = Game.instance == null ? null : Game.instance.player;
+        if (p == null || p.inventory == null) return;
+        for (int i = 0; i < p.inventory.size; i++) {
+            Item carried = p.inventory.get(i);
+            if (carried != null) mark(carried);
+        }
+    }
+
+    private static void mark(Entity e) {
+        if (e.id == null || e.id.isEmpty()) e.id = DROP;
     }
 
     /** The counts for a level the player has just left; null if it was never counted. */
@@ -135,7 +171,7 @@ public final class Tally {
                 if (((Monster) e).isAlive()) n[0]++;
             } else if (e instanceof Item) {
                 // Things to pick up. Decorations (corpses, lamps) are items to the game too, and so are shots in the air.
-                if (!(e instanceof Decoration) && !(e instanceof Missile)) n[1]++;
+                if (!(e instanceof Decoration) && !(e instanceof Missile) && !DROP.equals(e.id)) n[1]++;
             } else if (e instanceof Trigger) {
                 if (((Trigger) e).isSecret) n[2]++;
             } else if (e instanceof Group) {

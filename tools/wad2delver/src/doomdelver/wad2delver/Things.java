@@ -193,12 +193,16 @@ final class Things {
         item(2019, "blue armor", Kind.ARMOR, ItemSpawner.ItemType.armor, null, Item.ItemCondition.excellent);
         // Doom's berserk heals; its punch has no counterpart here (the pool has no melee weapons).
         item(2023, "berserk", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Health", Item.ItemCondition.normal);
-        item(2022, "invulnerability", Kind.POWERUP, ItemSpawner.ItemType.potions, null, Item.ItemCondition.normal);
-        item(2024, "partial invisibility", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Invisibility", Item.ItemCondition.normal);
-        item(2025, "radiation suit", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Levitate", Item.ItemCondition.normal);
-        // Delver has no map to reveal and no darkness to see through: the nearest things it has.
-        item(2026, "computer map", Kind.POWERUP, ItemSpawner.ItemType.scrolls, "Scroll of Discern Reality", Item.ItemCondition.normal);
-        item(2045, "light goggles", Kind.POWERUP, ItemSpawner.ItemType.scrolls, null, Item.ItemCondition.normal);
+        // The other power-ups are the mod's own scrolls (data/entities.dat), each named for what it is in Doom
+        // and carrying one of the game's timed effects, so they work as mod data alone: read one and nothing
+        // hurts for half a minute, or the whole map is known. With the mod's code they are used as they are
+        // walked onto, the suit protects from floors only and the goggles light the level (see the README's
+        // "Power-ups"). Without it the suit stops every physical hurt and the goggles do nothing.
+        prefab(2022, "invulnerability", Kind.POWERUP, "Invulnerability");
+        prefab(2024, "partial invisibility", Kind.POWERUP, "Partial Invisibility");
+        prefab(2025, "radiation suit", Kind.POWERUP, "Radiation Suit");
+        prefab(2026, "computer map", Kind.POWERUP, "Computer Map");
+        prefab(2045, "light goggles", Kind.POWERUP, "Light Goggles");
 
         // Obstacles.
         // Doom's barrel explodes. The mod's own (data/entities.dat) is the game's barrel, which leaves an explosion when it breaks.

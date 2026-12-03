@@ -6,13 +6,13 @@ import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.overlays.OverlayManager;
 
 /**
- * Doom's way with the things lying about a map: walking over one picks it up ({@link Pickups}), and the
- * guns sit on Doom's numbers ({@link Slots}).
+ * Doom's way with the things lying about a map: walking over one picks it up ({@link Pickups}), the
+ * guns sit on Doom's numbers ({@link Slots}), and its power-ups do what Doom's do ({@link Powerups}).
  *
  * Like the mod's other code this runs only where a code mod loader is installed; without it things are
  * picked up with Use and the number keys are the quick slots as the player filled them, as in Delver. It
  * runs at the start of each frame, only while the game itself is running: not in a menu, not while the
- * player lies dead. The two halves fail apart: three failures switch one off and leave the other.
+ * player lies dead. The three parts fail apart: three failures switch one off and leave the others.
  */
 public final class Main implements Runnable {
     private static final String STARTED = "doomdelver.items.started";
@@ -22,10 +22,18 @@ public final class Main implements Runnable {
 
     private final Pickups pickups = new Pickups();
     private final Slots slots = new Slots();
-    private int pickupFailures, slotFailures;
+    private final Powerups powerups = new Powerups();
+    private int pickupFailures, slotFailures, powerFailures;
 
     public static String state() {
         return state;
+    }
+
+    /** For the dev game's tools: one of the mod's power-ups at the player's feet or ahead of them. Called in the game's own turn. */
+    public static String give(String name, float ahead) {
+        Game game = Game.instance;
+        if (game == null || game.player == null || game.level == null) return "not in a game";
+        return Powerups.give(game, name, ahead);
     }
 
     /** For the dev game's tools: a number key, as far as this code hears it (the game's own slots don't). */
@@ -59,7 +67,7 @@ public final class Main implements Runnable {
         System.out.println("[Doom Delver] walk-over pickups and weapon numbers: code started");
     }
 
-    /** False once both halves have given up. */
+    /** False once every part has given up. */
     private boolean everyFrame() {
         GameApplication app = GameApplication.instance;
         if (app == null || Game.inEditor) return true;
@@ -73,6 +81,15 @@ public final class Main implements Runnable {
         }
         if (!running) {
             state = "not in a game";
+            // Out of the game altogether, what the power-ups changed in the game itself is put back.
+            if (powerFailures < 3 && (game == null || game.player == null || game.level == null || app.getScreen() != app.mainScreen)) {
+                try {
+                    powerups.off();
+                } catch (Throwable problem) {
+                    System.out.println("[Doom Delver] power-ups: " + problem);
+                    powerFailures++;
+                }
+            }
             return true;
         }
         if (slotFailures < 3) {
@@ -92,8 +109,25 @@ public final class Main implements Runnable {
                 if (++pickupFailures >= 3) System.out.println("[Doom Delver] walk-over pickups are off until the game restarts");
             }
         }
+        if (powerFailures < 3) {
+            try {
+                // After the pickups, so a suit walked onto this frame protects from the floor it lay on.
+                powerups.frame(game);
+            } catch (Throwable problem) {
+                System.out.println("[Doom Delver] power-ups: " + problem);
+                if (++powerFailures >= 3) {
+                    System.out.println("[Doom Delver] power-ups are off until the game restarts");
+                    try {
+                        powerups.off();
+                    } catch (Throwable worse) {
+                        // Nothing more to be done.
+                    }
+                }
+            }
+        }
         state = (pickupFailures >= 3 ? "pickups off" : pickups.taken + " picked up, last: " + pickups.last)
-                + "; " + (slotFailures >= 3 ? "weapon numbers off" : slots.last);
-        return pickupFailures < 3 || slotFailures < 3;
+                + "; " + (slotFailures >= 3 ? "weapon numbers off" : slots.last)
+                + "; " + (powerFailures >= 3 ? "power-ups off" : powerups.last);
+        return pickupFailures < 3 || slotFailures < 3 || powerFailures < 3;
     }
 }

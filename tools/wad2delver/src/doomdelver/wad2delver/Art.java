@@ -538,7 +538,11 @@ final class Art {
             int cell = n % CELLS;
             image.setRGB(cell % COLUMNS * cellWidth, cell / COLUMNS * cellHeight, cellWidth, cellHeight, px, 0, cellWidth);
         }
-        for (Map.Entry<String, BufferedImage> e : open.entrySet()) ImageIO.write(e.getValue(), "png", new File(dir, e.getKey()));
+        for (Map.Entry<String, BufferedImage> e : open.entrySet()) {
+            File picture = new File(dir, e.getKey());
+            picture.getParentFile().mkdirs(); // a My Maps folder that is being made by this very import
+            ImageIO.write(e.getValue(), "png", picture);
+        }
         new File(dir, LIST).getParentFile().mkdirs();
         Files.write(new File(dir, LIST).toPath(), (String.join("\n", cells) + "\n").getBytes(StandardCharsets.UTF_8));
         added.clear();

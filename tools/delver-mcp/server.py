@@ -94,6 +94,13 @@ TOOLS = [
                                      "in that place of the pack at the player's feet.",
      "inputSchema": obj({"key": {"type": "integer", "description": "Number key to press (1 to 9)"},
                          "drop": {"type": "integer", "description": "Place in the pack to drop from (1 is the first quick slot)"}})},
+    {"name": "powerups", "description": "The mod's power-ups (needs the dev game started with code mods): which the player has "
+                                        "and for how long, the game's effects on the player, whether the level is drawn "
+                                        "lit and the screen's tint. give puts one of the mod's power-up things at the "
+                                        "player's feet, to be walked onto as in a map.",
+     "inputSchema": obj({"give": {"type": "string", "description": "Invulnerability, RadiationSuit, LightGoggles, ComputerMap or "
+                                                                   "PartialInvisibility"},
+                         "ahead": {"type": "number", "description": "Tiles in front of the player to put it, in place of at their feet"}})},
     {"name": "automap", "description": "The mod's automap (needs the dev game started with code mods): whether it is up, its "
                                        "zoom, how much of the level has been seen and how many lines that makes. open opens or "
                                        "shuts it. key=true presses the game's map key instead, which opens the game's own map "
@@ -235,6 +242,8 @@ def call(name, args):
         return [text(asked("/pack", picked(args, ["take"])))]
     if name == "items":
         return [text(asked("/items", picked(args, ["key", "drop"])))]
+    if name == "powerups":
+        return [text(asked("/powerups", picked(args, ["give", "ahead"])))]
     if name == "automap":
         return [text(asked("/automap", {"open": None if args.get("open") is None else ("1" if args.get("open") else "0"),
                                         "key": "1" if args.get("key") else None, "tiles": args.get("tiles")}))]

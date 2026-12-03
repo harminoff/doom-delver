@@ -30,6 +30,7 @@ With code mods switched on (below), it plays more like Doom:
 - **Monsters hear you and fight each other.** A gunshot wakes the monsters that hear it, round corners but not through shut doors, and they come looking for you. A monster hit by another monster's shot turns on it.
 - **Walk over things to pick them up.** Ammo, guns, keys, armour and the rest are picked up by walking onto them, and a line says what you got. Health is left lying while you are at full health. Use still picks things up, and what you drop stays dropped.
 - **Doom's weapon numbers.** 1 is the blade, 2 the pistol, 3 the shotguns (press it again for the other one), 4 the chaingun, 5 the rocket launcher, 6 the plasma gun, 7 the storm cannon. A new gun comes to hand as you pick it up.
+- **Doom's power-ups.** Invulnerability, the radiation suit, light goggles, the computer map and partial invisibility are things of their own and work as Doom's do: used as you walk onto them, the screen pale or green while they last and blinking before they end, and gone when you leave the map. Without code mods they are scrolls to read: the suit then stops every physical hurt and the goggles do nothing.
 - **Doom's automap.** The map key (M) or Tab puts Doom's map over the view while the game goes on: the floor you have seen filled in, red walls, brown ledges, doors as orange bars or in the colour of their key, the exit glowing, and you as the white arrow. = and - zoom. It maps what you have had in view, much further than Delver's own map reaches.
 - **Doom status bar**, a setting in the importer: a status bar along the bottom of the screen in place of Delver's health bar.
 
@@ -53,6 +54,6 @@ Files:
 - `data/spritesheets.dat` and `doomdelver-items.png`: the rocket and cell icons.
 - `data/walltextures.dat`, `data/tiles.dat` and `doomdelver-textures.png`: the slime and blood liquids.
 - `importer/`: the map importer for players (Windows).
-- `java/`: the mod's code (the status bar, map restarts, saving, the map menu, monsters that hear and fight each other, walk-over pickups and weapon numbers, the automap), run only with a code mod loader.
+- `java/`: the mod's code (the status bar, map restarts, saving, the map menu, monsters that hear and fight each other, walk-over pickups and weapon numbers, power-ups, the automap), run only with a code mod loader.
 
 Map credits are in `CREDITS.md`, with the authors' original text files in `credits/`.

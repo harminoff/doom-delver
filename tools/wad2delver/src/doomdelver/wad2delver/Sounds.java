@@ -269,7 +269,8 @@ final class Sounds {
     static {
         String[] pairs = {"Bullets", "CLIPA0", "Box of Bullets", "AMMOA0", "Shells", "SHELA0", "Box of Shells", "SBOXA0", "Rocket", "ROCKA0",
                 "Box of Rockets", "BROKA0", "Cell", "CELLA0", "Cell Pack", "CELPA0", "Health Bonus", "BON1A0", "Armor Bonus", "BON2A0",
-                "Explosive Barrel", "BAR1A0"};
+                "Explosive Barrel", "BAR1A0", "Invulnerability", "PINVA0", "Radiation Suit", "SUITA0", "Light Goggles", "PVISA0",
+                "Computer Map", "PMAPA0", "Partial Invisibility", "PINSA0"};
         for (int i = 0; i < pairs.length; i += 2) SPRITES.put(pairs[i], pairs[i + 1]);
     }
 

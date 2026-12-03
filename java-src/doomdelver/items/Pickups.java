@@ -31,7 +31,8 @@ import java.util.Map;
  * that:
  *
  * What heals is used on the spot (food is eaten, a scroll of health read) and is left lying while the player
- * is at full health, to come back for; the two small bonuses are always taken. Everything else goes into the
+ * is at full health, to come back for; the two small bonuses are always taken. Doom's power-ups, the mod's own
+ * things ({@link Powerups}), are used on the spot too, as Doom's are. Everything else goes into the
  * pack: other scrolls and potions are not used for the player. A gun the player already carries is taken for
  * its ammo, two of that ammo's small pickups (one for a pistol), in place of a second gun in the pack. Armour
  * better than what is worn is put on, and armour that is no better is left lying.
@@ -118,6 +119,7 @@ final class Pickups {
         // What heals is used where it lies, as Doom's health is: food, and the scrolls that stand for the spheres.
         boolean heals = item instanceof Food || (item instanceof Scroll && lower.contains("health"));
         if (heals && !lower.contains("bonus") && p.hp >= p.getMaxHp()) return;
+        boolean power = Powerups.is(item);
 
         if (item instanceof Gun && has(p, name) && spare(p, (Gun) item)) return;
 
@@ -125,7 +127,7 @@ final class Pickups {
 
         // The game has two pickups. Its walk-over one (doPickup) eats, reads or drinks the thing on the spot;
         // the one Use ends in puts it in the pack. A potion nobody has tasted is not drunk for the player.
-        if (heals) useUp(p, item);
+        if (heals || power) useUp(p, item);
         else item.use(p, 0f, 0f);
         boolean got = !item.isActive || p.inventory.contains(item, true);
         if (!got) {
@@ -133,7 +135,7 @@ final class Pickups {
             return;
         }
         if (item instanceof Armor) wear(p, (Armor) item);
-        said(item instanceof Weapon ? "You got the " + lower + "!" : "Picked up " + a(name) + ".");
+        said(power ? Powerups.line(name) : item instanceof Weapon ? "You got the " + lower + "!" : "Picked up " + a(name) + ".");
     }
 
     /**

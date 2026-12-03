@@ -43,7 +43,7 @@ import java.util.Random;
  * - LEVEL, in place of ARMS: the player's level and how far it is to the next.
  * - The face: Doom's (the only pictures from Doom's WAD), by health, glancing about; it looks toward the
  *   nearest monster that is awake when the player is hurt, winces at a hit of a third of the most health or
- *   more, grins at a new gun, grimaces while a gun is fired for long, and shows the god face in god mode and
+ *   more, grins at a new gun, grimaces while a gun is fired for long, and shows the god face in god mode, while invulnerable and
  *   the dead face at death.
  * - ARMOR: Delver's armour class.
  * - The keys carried (the importer's blue, yellow and red keys), as their inventory pictures.
@@ -408,7 +408,7 @@ final class StatusBar extends Actor {
             }
         } else if (firing >= 2f) {
             set("STFKILL" + pain, 6, 0.1f);
-        } else if (player.godMode) {
+        } else if (player.godMode || invulnerable(player)) {
             set("STFGOD0", 5, 0.1f);
         } else if (faceTime <= 0f) {
             // Glancing about: a new look every half second.
@@ -416,6 +416,16 @@ final class StatusBar extends Actor {
         }
         // A face of one health keeps its look when health changes: Doom works the pain into it each time.
         if (face.length() == 7 && face.startsWith("STFST")) face = "STFST" + pain + face.charAt(6);
+    }
+
+    /** The mod's invulnerability power-up is the game's shield effect under this name (see the items' Powerups). */
+    private static boolean invulnerable(Player player) {
+        if (player.statusEffects == null) return false;
+        for (int i = 0; i < player.statusEffects.size; i++) {
+            com.interrupt.dungeoneer.statuseffects.StatusEffect e = player.statusEffects.get(i);
+            if (e != null && e.active && "INVULNERABLE".equals(e.name)) return true;
+        }
+        return false;
     }
 
     private void set(String name, int priority, float seconds) {

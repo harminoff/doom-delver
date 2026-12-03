@@ -429,6 +429,35 @@ final class DevServer {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
+            case "/powerups":
+                // The mod's power-ups (doomdelver.items, code mods on): which the player has and for how long, and
+                // the game's effects on the player by name. give=NAME puts one of the mod's power-up things at
+                // the player's feet, to be walked onto as in a map (Invulnerability, RadiationSuit, LightGoggles,
+                // ComputerMap, PartialInvisibility); ahead=N puts it N tiles in front of them instead, to be looked at.
+                return job(ask, j -> {
+                    try {
+                        Class<?> items = Class.forName("doomdelver.items.Main");
+                        Player p = player();
+                        if (p == null || !playing()) return j.fail("not in a game");
+                        if (j.frame == 0 && j.has("give")) {
+                            String gave = String.valueOf(items.getMethod("give", String.class, float.class).invoke(null, j.s("give"), j.f("ahead", 0f)));
+                            if (!gave.contains("put at")) return j.fail(gave);
+                        }
+                        if (j.frame < 6) return false;
+                        StringBuilder out = new StringBuilder("{\"items\":" + quote(String.valueOf(items.getMethod("state").invoke(null)))
+                                + ",\"hp\":" + p.hp + ",\"lighting\":" + com.interrupt.dungeoneer.GameManager.renderer.enableLighting
+                                + ",\"flash\":" + quote(Game.flashTimer > 0f ? Game.flashColor + " at " + Game.flashTimer / Game.flashLength : "none")
+                                + ",\"effects\":[");
+                        for (int i = 0; p.statusEffects != null && i < p.statusEffects.size; i++) {
+                            com.interrupt.dungeoneer.statuseffects.StatusEffect e = p.statusEffects.get(i);
+                            out.append(i == 0 ? "" : ",").append(quote(e.name + " " + Math.round(e.timer / 60f) + " s (" + e.getClass().getSimpleName()
+                                    + ", damage x" + e.damageMod + ", magic x" + e.magicDamageMod + ")"));
+                        }
+                        return j.json(out.append("]}").toString());
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
             case "/automap":
                 // The mod's automap (doomdelver.automap, code mods on): whether it is up, its zoom, how much of
                 // the level is seen and how many lines that makes. open=1 or 0 opens or shuts it; key=1 presses
