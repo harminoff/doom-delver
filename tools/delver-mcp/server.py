@@ -101,6 +101,11 @@ TOOLS = [
      "inputSchema": obj({"give": {"type": "string", "description": "Invulnerability, RadiationSuit, LightGoggles, ComputerMap or "
                                                                    "PartialInvisibility"},
                          "ahead": {"type": "number", "description": "Tiles in front of the player to put it, in place of at their feet"}})},
+    {"name": "sounds", "description": "The mod's Doom sounds for the player (needs the dev game started with code mods): "
+                                      "whether the level has Doom's or Delver's, how many of the game's own sounds were "
+                                      "replaced (death, teleporter), how many sounds of pain were played (use hurt to "
+                                      "drop the player's health), and the guns in the pack with the sound each fires with.",
+     "inputSchema": obj({})},
     {"name": "automap", "description": "The mod's automap (needs the dev game started with code mods): whether it is up, its "
                                        "zoom, how much of the level has been seen and how many lines that makes. open opens or "
                                        "shuts it. key=true presses the game's map key instead, which opens the game's own map "
@@ -244,6 +249,8 @@ def call(name, args):
         return [text(asked("/items", picked(args, ["key", "drop"])))]
     if name == "powerups":
         return [text(asked("/powerups", picked(args, ["give", "ahead"])))]
+    if name == "sounds":
+        return [text(asked("/sounds", {}))]
     if name == "automap":
         return [text(asked("/automap", {"open": None if args.get("open") is None else ("1" if args.get("open") else "0"),
                                         "key": "1" if args.get("key") else None, "tiles": args.get("tiles")}))]

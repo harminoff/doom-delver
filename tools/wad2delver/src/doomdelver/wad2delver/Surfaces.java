@@ -115,11 +115,13 @@ final class Surfaces {
             boolean hurts = Textures.damaging(s.special);
             Textures.Tex f = Textures.flat(s.floorFlat, hurts);
             if (f == Textures.SKY) f = Textures.STONE_FLOOR; // a sky "floor" is a pit; Delver has no sky below
-            // Doom's own flat, if the player has it. Liquids stay Delver's: a tile is a liquid by its texture.
+            // Doom's own flat, if the player has it. A tile is a liquid by its texture, so a liquid's flat has
+            // a cell of its own that does what the Delver liquid it stands in for does (see Art.liquid).
             Textures.Tex shown = f;
-            if (art != null && Textures.liquid(s.floorFlat) == Textures.Liquid.NONE && !Textures.isSky(s.floorFlat)
-                    && f != Textures.LAVA && f != Textures.SLIME_HURTS && f != Textures.BLOOD_HURTS) {
-                Textures.Tex own = art.flat(s.floorFlat);
+            if (art != null && !Textures.isSky(s.floorFlat)) {
+                String kind = f == Textures.WATER ? "WATER" : f == Textures.LAVA ? "LAVA" : f == Textures.SLIME ? "SLIME"
+                        : f == Textures.SLIME_HURTS ? "SLIMEHURTS" : f == Textures.BLOOD ? "BLOOD" : f == Textures.BLOOD_HURTS ? "BLOODHURTS" : null;
+                Textures.Tex own = kind != null ? art.liquid(s.floorFlat, kind) : art.flat(s.floorFlat);
                 if (own != null) shown = own;
             }
             t.floorTex = shown.index;
