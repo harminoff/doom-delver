@@ -188,18 +188,18 @@ public final class MyMaps {
         return Art.spriteCells(dir).size() + Art.runs(dir).size();
     }
 
-    /** Gives a slot its music, or takes it away. Returns the stamp of the track it now has, empty for none. */
+    /**
+     * Gives a slot its music: Doom's with {@link #useMusic} on, one of Delver's own dungeon tracks with it off
+     * (or when the map has no Doom music to be found). Returns the stamp of the track it now has, empty for none.
+     */
     private String music(Wad wad, Wad gameWad, String mapName, int slot, Slot before, Log log) throws IOException {
         File out = new File(dir, Music.file(slot));
-        if (!useMusic) {
-            Files.deleteIfExists(out.toPath());
-            return "";
-        }
+        if (!useMusic) return delverMusic(mapName, slot, before, out, log);
         Music.Found found = Music.find(wad, gameWad, mapName);
         if (found == null) {
-            Files.deleteIfExists(out.toPath());
-            log.line(mapName + ": no music found for it" + (gameWad == null ? " in its WAD, and no Doom game's WAD is set to take it from." : "."));
-            return "";
+            log.line(mapName + ": no music found for it" + (gameWad == null ? " in its WAD, and no Doom game's WAD is set to take it from" : "")
+                    + ", so it plays Delver's.");
+            return delverMusic(mapName, slot, before, out, log);
         }
         String stamp = found.stamp();
         if (before != null && stamp.equals(before.music) && out.exists()) return stamp; // made already
@@ -212,6 +212,43 @@ public final class MyMaps {
             Files.deleteIfExists(out.toPath());
             log.line(mapName + ": its music (" + found.lump + ") was not converted: " + ex.getMessage() + ".");
             return "";
+        }
+    }
+
+    /**
+     * Gives a slot one of Delver's own dungeon tracks. The track is kept once in the mod, and each slot that
+     * plays it is another name for that one file (a hard link), or a copy where the disk has no such thing.
+     */
+    private String delverMusic(String mapName, int slot, Slot before, File out, Log log) throws IOException {
+        String track = Music.delverTrack(slot);
+        String stamp = Music.delverStamp(track);
+        if (before != null && stamp.equals(before.music) && out.exists()) return stamp; // made already
+        File shared = new File(dir, Music.delverFile(track));
+        try {
+            if (!shared.isFile()) {
+                double seconds = Music.delver(track, shared);
+                log.line(String.format(Locale.ROOT, "Delver's music %s, %d:%02d, for the maps without Doom music.", track, (int) seconds / 60, (int) seconds % 60));
+            }
+            Files.deleteIfExists(out.toPath());
+            try {
+                Files.createLink(out.toPath(), shared.toPath());
+            } catch (IOException | UnsupportedOperationException | SecurityException noLinks) {
+                Files.copy(shared.toPath(), out.toPath());
+            }
+            return stamp;
+        } catch (IOException ex) {
+            Files.deleteIfExists(out.toPath());
+            log.line(mapName + ": Delver's music (" + track + ") was not made for it: " + ex.getMessage() + ".");
+            return "";
+        }
+    }
+
+    /** Takes away the copies of Delver's tracks that no slot plays any more. */
+    private void tidyDelverMusic() throws IOException {
+        java.util.Set<String> played = new java.util.HashSet<>();
+        for (Slot s : slots) played.add(s.music);
+        for (String track : Music.delverTracks()) {
+            if (!played.contains(Music.delverStamp(track))) Files.deleteIfExists(new File(dir, Music.delverFile(track)).toPath());
         }
     }
 
@@ -705,6 +742,7 @@ public final class MyMaps {
     private void save() throws IOException {
         slots.sort((a, b) -> Integer.compare(a.number, b.number));
         new File(dir, "data").mkdirs();
+        tidyDelverMusic();
 
         StringBuilder list = new StringBuilder("[\n");
         for (int i = 0; i < slots.size(); i++) {
@@ -782,6 +820,10 @@ public final class MyMaps {
         // The sets of Doom textures the player's maps use, if they have any (see Art).
         String sets = Art.setsJson(dir);
         if (sets != null) write("data/walltextures.dat", sets);
+        // What the liquids among them do: a tile is water, or hurts, by its cell in a set.
+        String liquids = Art.tilesJson(dir);
+        if (liquids != null) write("data/tiles.dat", liquids);
+        else Files.deleteIfExists(new File(dir, "data/tiles.dat").toPath());
         Files.deleteIfExists(new File(dir, OLD_MENU_FILE).toPath());
 
         write("README.txt", "My Maps for Doom Delver\r\n\r\n"

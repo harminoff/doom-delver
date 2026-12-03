@@ -44,18 +44,20 @@ on; press "Update all" to convert the maps you already have again.
 - Doom sounds: monsters, guns, doors (fast ones too), lifts, switches and crushers use Doom's sound effects. They
   are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's), not in most community maps,
   so the first time you tick the box it asks for one and copies its sounds into your My Maps
-  folder. They stay on your computer and are not part of Doom Delver. The pistol you start with
-  keeps Delver's sound.
+  folder. They stay on your computer and are not part of Doom Delver. With code
+  mods switched on (see below), your own death and pain, the teleporter and the pistol you start
+  with use Doom's sounds too, in the maps you imported; without, those four stay Delver's.
 - Doom music: each map plays its Doom music, looping. A map's own WAD is used when it has music
   (MUS or MIDI); most community maps use the music of the Doom game they were made for, so the
   first time you tick the box it asks for that game's WAD. Doom's music is a score, not a
   recording, so the importer plays it with your computer's own MIDI instruments and saves the
   result in your My Maps folder, about 2.5 MB per minute of music. It sounds like General MIDI, not like Doom's
-  original sound card. Delver's own music volume setting applies.
+  original sound card. Delver's own music volume setting applies. Unticked, your maps play Delver's
+  own dungeon music, which the importer copies out of the game into your My Maps folder.
 - Doom textures: floors, ceilings and walls use Doom's own textures, not Delver's nearest look-alike.
   They come from the map's own WAD when it has some, otherwise from the Doom game's WAD, and the ones
-  your maps use are copied into your My Maps folder. Outdoor areas get Doom's sky. Liquids stay
-  Delver's. A texture is placed by the tile, so it won't line up exactly as in Doom.
+  your maps use are copied into your My Maps folder. Outdoor areas get Doom's sky. Nukage, water,
+  lava and blood are drawn with Doom's textures too, and hurt (or don't) as before. A texture is placed by the tile, so it won't line up exactly as in Doom.
 - Thin walls (experimental, needs Doom textures): a wall or window frame thinner than a tile is drawn
   at its own thickness, not as a whole tile. Supports between windows become posts and windows stop
   being tunnels. It is new: expect odd spots, and turn it off if a map looks wrong.

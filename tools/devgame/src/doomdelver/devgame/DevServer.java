@@ -458,6 +458,31 @@ final class DevServer {
                         return j.fail("the mod's code isn't loaded: start with -CodeMods");
                     }
                 });
+            case "/sounds":
+                // The mod's Doom sounds for the player (doomdelver.sounds, code mods on): whether the level has
+                // Doom's or Delver's, what was replaced, and the guns in the pack with the sound each fires with.
+                // Drop the player's health with /hurt to hear (and count) Doom's sound of pain.
+                return job(ask, j -> {
+                    try {
+                        Class<?> sounds = Class.forName("doomdelver.sounds.Main");
+                        Player p = player();
+                        if (p == null || !playing()) return j.fail("not in a game");
+                        if (j.frame < 4) return false;
+                        StringBuilder out = new StringBuilder("{\"sounds\":" + quote(String.valueOf(sounds.getMethod("state").invoke(null)))
+                                + ",\"hp\":" + p.hp + ",\"guns\":[");
+                        boolean first = true;
+                        for (int i = 0; i < p.inventory.size; i++) {
+                            com.interrupt.dungeoneer.entities.Item item = p.inventory.get(i);
+                            if (!(item instanceof com.interrupt.dungeoneer.entities.items.Gun)) continue;
+                            com.interrupt.dungeoneer.entities.items.Gun gun = (com.interrupt.dungeoneer.entities.items.Gun) item;
+                            out.append(first ? "" : ",").append(quote(gun.name + ": fires " + gun.fireSound + ", picked up " + gun.pickupSound));
+                            first = false;
+                        }
+                        return j.json(out.append("]}").toString());
+                    } catch (ClassNotFoundException off) {
+                        return j.fail("the mod's code isn't loaded: start with -CodeMods");
+                    }
+                });
             case "/automap":
                 // The mod's automap (doomdelver.automap, code mods on): whether it is up, its zoom, how much of
                 // the level is seen and how many lines that makes. open=1 or 0 opens or shuts it; key=1 presses

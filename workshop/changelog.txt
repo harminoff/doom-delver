@@ -34,7 +34,17 @@ The first three sections are code. Delver only runs a mod's code with code mods 
 [*]With [b]Doom item sprites[/b] on in the importer they are drawn with Doom's own sprites.
 [/list]
 
+[h3]Doom or Delver, box by box[/h3]
+Each box in the importer now chooses between Doom's and Delver's look or sound and nothing else. Press [b]Update all[/b] after changing one.
+[list]
+[*][b]Doom music[/b] unticked plays Delver's own dungeon music in your maps. It used to be silence.
+[*][b]Doom textures[/b] now covers liquids: nukage, water, lava and blood are drawn with Doom's own textures. They hurt, or don't, exactly as before.
+[*][b]Doom sounds[/b] now covers you: your death, your grunt when hurt, the teleporter and the pistol you start with use Doom's sounds in the maps you imported. This part is code, so it needs code mods switched on.
+[*]Still Delver's either way: how guns look in your hand.
+[/list]
+
 [h3]Fixes[/h3]
 [list]
+[*]The importer's [b]Monsters, items and set pieces[/b] box is gone. Unticked, it imported maps with no monsters or items at all. A map now always has them, in Doom's places. Whether they look like Doom's or Delver's is still chosen with [b]Doom item sprites[/b] and [b]Doom monster sprites[/b], and Delver's own monsters are the Roguelike choice in game. If your maps came out empty, press [b]Update all[/b].
 [*]The screen between maps counted what dead monsters dropped as items you had not picked up, so Items could read 0% in a map you had cleared. It now counts only the map's own items.
 [/list]

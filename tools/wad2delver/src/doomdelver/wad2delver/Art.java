@@ -163,6 +163,115 @@ final class Art {
         return tex;
     }
 
+    private final Map<String, Textures.Tex> liquids = new HashMap<>();
+
+    /**
+     * The cell of a liquid's flat, or null if these WADs don't have it. In Delver a tile is a liquid by its
+     * texture (what a tile does is kept per cell of a set: see {@link #tilesJson}), so a liquid's flat has cells
+     * of its own, apart from the same flat's plain cell and one for each kind of liquid it is used as:
+     * "F name~KIND crc", and straight after it "F name~KIND~EDGE crc", the foam where it laps at a wall.
+     *
+     * @param kind one of {@link #LIQUIDS}' names: what the tile does (hurts or not, and how it sounds)
+     */
+    Textures.Tex liquid(String name, String kind) {
+        if (name == null || !hasPalette || !LIQUIDS.containsKey(kind)) return null;
+        String key = name.toUpperCase(Locale.ROOT) + "~" + kind;
+        if (liquids.containsKey(key)) return liquids.get(key);
+        int[] px = flatPixels(name.toUpperCase(Locale.ROOT));
+        Textures.Tex tex = null;
+        if (px != null) {
+            long crc = crc(px);
+            String line = "F " + key + " " + crc;
+            if (!cellAt.containsKey(line)) {
+                // The game looks the edge up by its number in the tile's own set, so the two share a set.
+                int flatCells = 0;
+                for (String c : cells) if (c.charAt(0) == 'F') flatCells++;
+                if (flatCells % CELLS == CELLS - 1) cell("F ~PAD" + flatCells + " 0", new int[SIZE * SIZE], 'F', "");
+            }
+            tex = cell(line, px, 'F', key);
+            cell("F " + key + "~EDGE " + crc, edgePixels(px), 'F', key);
+        }
+        liquids.put(key, tex);
+        return tex;
+    }
+
+    /** The strip of foam along the bottom of an otherwise clear cell, in a liquid's own colours. */
+    private static int[] edgePixels(int[] flat) {
+        long r = 0, g = 0, b = 0;
+        for (int p : flat) {
+            r += p >> 16 & 0xff;
+            g += p >> 8 & 0xff;
+            b += p & 0xff;
+        }
+        int[] mean = {(int) (r / flat.length), (int) (g / flat.length), (int) (b / flat.length)};
+        int[] px = new int[SIZE * SIZE];
+        for (int x = 0; x < SIZE; x++) {
+            int top = SIZE - 11 + (int) Math.round(1.6 * Math.sin(x * Math.PI / 8) + 0.9 * Math.sin(x * Math.PI / 16 + 1));
+            for (int y = top; y < SIZE; y++) {
+                float white = y - top < 2 ? 0.6f : y - top < 4 ? 0.3f : -1;
+                px[y * SIZE + x] = white < 0 ? flat[y * SIZE + x] : 0xff000000
+                        | Math.round(mean[0] + (255 - mean[0]) * white) << 16
+                        | Math.round(mean[1] + (255 - mean[1]) * white) << 8
+                        | Math.round(mean[2] + (255 - mean[2]) * white);
+            }
+        }
+        return px;
+    }
+
+    private static final String WET_STEPS = "\"walkSound\": \"footsteps/feet_water_01.mp3,footsteps/feet_water_02.mp3,footsteps/feet_water_03.mp3,footsteps/feet_water_04.mp3\"";
+
+    /**
+     * What each kind of liquid does, as data/tiles.dat says it: the game's own water and lava (data/tiles.dat in
+     * delver.jar, "t1" 3 and 24) and Doom Delver's slime and blood (the mod's data/tiles.dat), all but the
+     * numbers of their flowing and edge cells.
+     */
+    static final Map<String, String> LIQUIDS = new java.util.LinkedHashMap<>();
+    static {
+        LIQUIDS.put("WATER", "\"isWater\": true, \"mapColor\": {\"r\": 0, \"g\": 0.5, \"b\": 1}, \"particleTex\": 28, " + WET_STEPS
+                + ", \"ambientSound\": \"ambient/env_waterfall.mp3\", \"ambientSoundVolume\": 0.05, \"flowingSoundVolume\": 0.6, \"ambientSoundRadius\": 8");
+        LIQUIDS.put("LAVA", "\"isWater\": true, \"lightColor\": {\"r\": 0.6941, \"g\": 0.1686, \"b\": 0.1372}, \"mapColor\": {\"r\": 1, \"g\": 0, \"b\": 0}, "
+                + "\"hurts\": 1, \"damageType\": \"FIRE\", \"particleTex\": 24, \"particleFullbrite\": true, \"particleColor\": {\"r\": 1, \"g\": 0.2, \"b\": 0}, "
+                + "\"ambientSound\": \"ambient/env_lava.mp3\", \"ambientSoundRadius\": 9");
+        String slime = "\"particleTex\": 28, \"particleColor\": {\"r\": 0.55, \"g\": 1, \"b\": 0.3}, \"mapColor\": {\"r\": 0.3, \"g\": 0.8, \"b\": 0.15}, "
+                + WET_STEPS + ", \"flowingSoundVolume\": 0.6, \"lightColor\": {\"r\": 0.12, \"g\": 0.32, \"b\": 0.06}";
+        String blood = "\"particleTex\": 28, \"particleColor\": {\"r\": 0.7, \"g\": 0.06, \"b\": 0.05}, \"mapColor\": {\"r\": 0.6, \"g\": 0.05, \"b\": 0.05}, "
+                + WET_STEPS + ", \"flowingSoundVolume\": 0.6";
+        LIQUIDS.put("SLIME", "\"isWater\": true, " + slime);
+        LIQUIDS.put("SLIMEHURTS", "\"isWater\": true, \"hurts\": 1, \"damageType\": \"PHYSICAL\", " + slime);
+        LIQUIDS.put("BLOOD", "\"isWater\": true, " + blood);
+        LIQUIDS.put("BLOODHURTS", "\"isWater\": true, \"hurts\": 1, \"damageType\": \"PHYSICAL\", " + blood);
+    }
+
+    /**
+     * data/tiles.dat for a My Maps mod: what its liquid cells do, or null if it has none. A liquid falls with
+     * its own picture, and its edge is the cell after it.
+     */
+    static String tilesJson(File myMapsDir) throws IOException {
+        File list = new File(myMapsDir, LIST);
+        if (!list.exists()) return null;
+        Map<String, StringBuilder> sets = new java.util.TreeMap<>();
+        int nth = 0;
+        for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+            if (!line.startsWith("F ")) continue;
+            int n = nth++;
+            String[] part = line.split(" ")[1].split("~");
+            if (part.length != 2 || !LIQUIDS.containsKey(part[1])) continue;
+            int cell = n % CELLS;
+            StringBuilder set = sets.computeIfAbsent(setName('F', n / CELLS), k -> new StringBuilder());
+            set.append(set.length() > 0 ? ",\n" : "").append("            \"").append(cell)
+                    .append("\": {\"class\": \"com.interrupt.dungeoneer.tiles.TileData\", ").append(LIQUIDS.get(part[1]))
+                    .append(", \"flowTex\": ").append(cell).append(", \"edgeTex\": ").append(cell + 1).append("}");
+        }
+        if (sets.isEmpty()) return null;
+        StringBuilder out = new StringBuilder("{\n    \"tileData\": {");
+        boolean first = true;
+        for (Map.Entry<String, StringBuilder> e : sets.entrySet()) {
+            out.append(first ? "\n" : ",\n").append("        \"").append(e.getKey()).append("\": {\n").append(e.getValue()).append("\n        }");
+            first = false;
+        }
+        return out.append("\n    }\n}\n").toString();
+    }
+
     /** A flat's 64 by 64 pixels (ARGB) from the first of these WADs that has it, or null. */
     private int[] flatPixels(String key) {
         if (!hasPalette) return null;

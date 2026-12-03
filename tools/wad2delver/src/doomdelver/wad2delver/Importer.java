@@ -63,7 +63,6 @@ public final class Importer {
     private final JList<String> mapList = new JList<>(mapModel);
     private final JTextArea aboutText = new JTextArea();
     private final JLabel picture = new JLabel("", SwingConstants.CENTER);
-    private final JCheckBox things = new JCheckBox("Monsters, items and set pieces", true);
     private final JButton importButton = new Flat("Import maps", true);
     /** How maps are lit, as the player reads it and as {@link Converter.Options#lighting} names it. */
     private static final String[][] LIGHTING = {
@@ -394,11 +393,6 @@ public final class Importer {
         importButton.setEnabled(false);
         importButton.addActionListener(e -> importSelected());
         options.add(importButton);
-        things.setOpaque(false);
-        things.setForeground(TEXT);
-        things.setFont(font(Font.PLAIN, 12.5f));
-        things.setFocusPainted(false);
-        options.add(things);
         JLabel skills = new JLabel("Each map comes at three difficulties and as a roguelike; you pick in game.");
         skills.setFont(font(Font.PLAIN, 12.5f));
         skills.setForeground(DIM);
@@ -454,14 +448,14 @@ public final class Importer {
         sounds.setFocusPainted(false);
         sounds.setSelected(prefs.getBoolean("sounds", false) && myMaps.soundCount() > 0);
         sounds.addActionListener(e -> soundsToggled());
-        sounds.setToolTipText("Monsters, guns, doors and lifts use Doom's sound effects, copied from a WAD you own.");
+        sounds.setToolTipText("Monsters, guns, doors and lifts use Doom's sound effects, copied from a WAD you own. Off, they use Delver's.");
         settings.add(sounds);
         music.setOpaque(false);
         music.setForeground(TEXT);
         music.setFont(font(Font.PLAIN, 12.5f));
         music.setFocusPainted(false);
         music.setSelected(prefs.getBoolean("music", false));
-        music.setToolTipText("Each map plays its Doom music, converted from a WAD you own.");
+        music.setToolTipText("Each map plays its Doom music, converted from a WAD you own. Off, it plays Delver's own dungeon music.");
         music.addActionListener(e -> musicToggled());
         soundsNote.setFont(font(Font.PLAIN, 12.5f));
         soundsNote.setForeground(DIM);
@@ -482,7 +476,7 @@ public final class Importer {
             looks.add(box);
         }
         textures.setSelected(prefs.getBoolean("textures", false));
-        textures.setToolTipText("Floors, ceilings and walls use Doom's own textures, copied from a WAD you own.");
+        textures.setToolTipText("Floors, ceilings, walls and liquids use Doom's own textures, copied from a WAD you own. Off, they use Delver's.");
         textures.addActionListener(e -> texturesToggled());
         sprites.setSelected(prefs.getBoolean("sprites", false));
         sprites.setToolTipText("Ammo, the small bonuses, keys, barrels and decorations are drawn with Doom's own sprites, copied from a WAD you own.");
@@ -780,10 +774,14 @@ public final class Importer {
                 }));
     }
 
-    /** The converter's options as the window has them now. Also tells My Maps whether to use Doom sounds. */
+    /**
+     * The converter's options as the window has them now. Also tells My Maps whether to use Doom sounds.
+     * A map always gets its monsters and items, in Doom's places: the boxes choose only whether they look and
+     * sound like Doom's or Delver's. (The window once had a box that left them out, and a map imported with
+     * it unticked was simply empty.)
+     */
     private Converter.Options options() {
         Converter.Options o = new Converter.Options();
-        o.things = things.isSelected();
         o.lighting = LIGHTING[Math.max(0, lighting.getSelectedIndex())][1];
         myMaps.useSounds = sounds.isSelected();
         myMaps.useMusic = music.isSelected();

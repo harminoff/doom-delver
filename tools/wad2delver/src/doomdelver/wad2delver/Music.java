@@ -32,6 +32,9 @@ import java.util.zip.CRC32;
  * A level's music is named by the warp that leads into it (Game.warpToLevel copies TriggeredWarp.music to
  * Level.music), and every way into a slot's level is one of the hub's hidden warps. So the hub names a
  * fixed file per slot ({@link #track}); a slot without that file is simply silent.
+ *
+ * With Doom music off, that file holds one of Delver's own dungeon tracks instead ({@link #delver}): the
+ * hub's warps can't be told to name anything else, and the game reads a ".wav" as a WAV whatever is in it.
  */
 final class Music {
     /** Mono, 22 kHz: about 2.6 MB a minute. The game's WAV reader takes 16-bit PCM only. */
@@ -52,6 +55,104 @@ final class Music {
     /** A slot's track, relative to the mod folder. */
     static String file(int slot) {
         return "audio/music/" + track(slot);
+    }
+
+    /**
+     * Delver's own dungeon music: the tracks its four dungeon themes name (generator/.../section.dat in
+     * delver.jar), in the order the dungeon goes down. Slots take them in turn.
+     */
+    private static final String[] DELVER = {"01_call_of_adventure", "02_descending", "03_shimmering_caves", "04_swords_and_skulls",
+            "Nathan-1", "Nathan-3", "Nathan-2", "Nathan-4"};
+
+    /** Which of Delver's tracks a slot plays when it has no Doom music. */
+    static String delverTrack(int slot) {
+        return DELVER[Math.floorMod(slot - 1, DELVER.length)];
+    }
+
+    /** A slot's {@link MyMaps.Slot#music} when it plays one of Delver's tracks. */
+    static String delverStamp(String track) {
+        return "delver-" + track + "-" + VERSION;
+    }
+
+
+    /** Where one of Delver's tracks is kept as a WAV, relative to the mod folder: once, however many slots play it. */
+    static String delverFile(String track) {
+        return "audio/music/doomdelver/delver-" + track + ".wav";
+    }
+
+    /** Every track {@link #delverTrack} can name. */
+    static String[] delverTracks() {
+        return DELVER.clone();
+    }
+
+    /**
+     * Writes one of Delver's own tracks as a WAV like the Doom ones (mono, 22 kHz). The game has its music as
+     * MP3 in delver.jar, which the importer runs with, and brings its own MP3 reader. Returns the length in seconds.
+     *
+     * @throws IOException with a reason for the player, if the track isn't there or can't be read
+     */
+    static double delver(String track, File out) throws IOException {
+        java.io.ByteArrayOutputStream mono = new java.io.ByteArrayOutputStream(8 << 20);
+        int rate = 0;
+        try (java.io.InputStream in = Music.class.getClassLoader().getResourceAsStream("audio/music/" + track + ".mp3")) {
+            if (in == null) throw new IOException("the game has no " + track + ".mp3");
+            javazoom.jl.decoder.Bitstream bits = new javazoom.jl.decoder.Bitstream(new java.io.BufferedInputStream(in));
+            javazoom.jl.decoder.MP3Decoder decoder = new javazoom.jl.decoder.MP3Decoder();
+            javazoom.jl.decoder.OutputBuffer buffer = null;
+            int channels = 0, step = 1;
+            byte[] frame = new byte[4];
+            while (mono.size() < LONGEST * RATE * 2) {
+                javazoom.jl.decoder.Header header = bits.readFrame();
+                if (header == null) break;
+                if (buffer == null) {
+                    channels = header.mode() == javazoom.jl.decoder.Header.SINGLE_CHANNEL ? 1 : 2;
+                    rate = header.getSampleRate();
+                    step = Math.max(1, Math.round(rate / RATE)); // 44.1 kHz becomes 22.05
+                    buffer = new javazoom.jl.decoder.OutputBuffer(channels, false);
+                    decoder.setOutputBuffer(buffer);
+                }
+                try {
+                    decoder.decodeFrame(header, bits);
+                } catch (Exception skipped) {
+                    // a damaged frame: the game's own player carries on past it too
+                }
+                bits.closeFrame();
+                int length = buffer.reset();
+                byte[] pcm = buffer.getBuffer();
+                // Every "step" sample frames become one sample: their mean, over the channels as well.
+                int size = channels * 2 * step;
+                for (int i = 0; i + size <= length; i += size) {
+                    int sum = 0;
+                    for (int j = 0; j < size; j += 2) sum += (short) ((pcm[i + j] & 0xff) | (pcm[i + j + 1] << 8));
+                    int v = sum / (channels * step);
+                    frame[0] = (byte) v;
+                    frame[1] = (byte) (v >> 8);
+                    mono.write(frame, 0, 2);
+                }
+            }
+            if (buffer != null) rate /= step;
+        } catch (IOException ex) {
+            throw ex;
+        } catch (Exception | LinkageError ex) {
+            throw new IOException("the game's " + track + ".mp3 can't be read (" + ex + ")");
+        }
+        byte[] pcm = mono.toByteArray();
+        if (pcm.length < 2 * RATE || rate <= 0) throw new IOException("the game's " + track + ".mp3 has no sound in it");
+        writeWav(pcm, rate, out);
+        return pcm.length / 2 / (double) rate;
+    }
+
+    /** Writes 16-bit mono samples as a WAV file the game's reader takes. */
+    private static void writeWav(byte[] pcm, int rate, File out) throws IOException {
+        ByteBuffer wav = ByteBuffer.allocate(44 + pcm.length).order(ByteOrder.LITTLE_ENDIAN);
+        wav.put("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(36 + pcm.length);
+        wav.put("WAVEfmt ".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(16);
+        wav.putShort((short) 1).putShort((short) 1).putInt(rate).putInt(rate * 2).putShort((short) 2).putShort((short) 16);
+        wav.put("data".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(pcm.length).put(pcm);
+        out.getParentFile().mkdirs();
+        // Not written over: the file there may be one of Delver's tracks, which other slots share.
+        Files.deleteIfExists(out.toPath());
+        Files.write(out.toPath(), wav.array());
     }
 
     /** A music lump found for a map. */
@@ -181,13 +282,7 @@ final class Music {
             samples.putShort(i * 2, (short) Math.max(-32768, Math.min(32767, Math.round(v))));
         }
 
-        ByteBuffer wav = ByteBuffer.allocate(44 + pcm.length).order(ByteOrder.LITTLE_ENDIAN);
-        wav.put("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(36 + pcm.length);
-        wav.put("WAVEfmt ".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(16);
-        wav.putShort((short) 1).putShort((short) 1).putInt((int) RATE).putInt((int) RATE * 2).putShort((short) 2).putShort((short) 16);
-        wav.put("data".getBytes(java.nio.charset.StandardCharsets.US_ASCII)).putInt(pcm.length).put(pcm);
-        out.getParentFile().mkdirs();
-        Files.write(out.toPath(), wav.array());
+        writeWav(pcm, (int) RATE, out);
         return count / (double) RATE;
     }
 
