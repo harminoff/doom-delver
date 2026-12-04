@@ -228,7 +228,7 @@ final class Surfaces {
                 int sa = tileSector[i];
                 if (a.tileSpaceType != Tile.TileSpaceType.EMPTY) {
                     // A diagonal tile draws its own slanted wall with its default texture.
-                    Textures.Tex t = wallTex(diagonalRay(x, y, a.tileSpaceType), SOLID, sa, x + y);
+                    Textures.Tex t = wallTex(diagonalRay(x, y, a.tileSpaceType), SOLID, sa, x + y, x, y, null);
                     a.wallTex = t.index;
                     a.wallTexAtlas = t.atlas;
                 }
@@ -242,27 +242,31 @@ final class Surfaces {
                     int along = d[0] > 0 ? y : d[0] < 0 ? -y : d[1] > 0 ? -x : x;
                     Tile b = tiles[n];
                     if (b == null) {
-                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa, along);
+                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa, along, x, y, d);
                         Tile s = solid[n];
                         if (s == null) {
                             s = solid[n] = solidTile(t);
                             r.solidTiles++;
                         }
                         s.setWallTexture(face, t.index, t.atlas);
+                        offset(s, face, true);
                         continue;
                     }
                     if (b.tileSpaceType != Tile.TileSpaceType.EMPTY) {
                         // The closed half of a diagonal neighbour can face this tile.
-                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa, along);
+                        Textures.Tex t = wallTex(cast(x, y, d, SOLID), SOLID, sa, along, x, y, d);
                         b.setWallTexture(face, t.index, t.atlas);
+                        offset(b, face, true);
                     }
                     if (b.getMaxFloorHeight() > a.floorHeight + EPS) {
-                        Textures.Tex t = wallTex(cast(x, y, d, LOWER), LOWER, sa, along);
+                        Textures.Tex t = wallTex(cast(x, y, d, LOWER), LOWER, sa, along, x, y, d);
                         b.setBottomWallTexture(face, t.index, t.atlas);
+                        offset(b, face, false);
                     }
                     if (b.ceilHeight < a.ceilHeight - EPS) {
-                        Textures.Tex t = wallTex(cast(x, y, d, UPPER), UPPER, sa, along);
+                        Textures.Tex t = wallTex(cast(x, y, d, UPPER), UPPER, sa, along, x, y, d);
                         b.setWallTexture(face, t.index, t.atlas);
+                        offset(b, face, true);
                     }
                 }
             }
@@ -299,7 +303,64 @@ final class Surfaces {
     }
 
     /** Delver texture for a Doom texture name found by a ray, falling back to the sector's usual walls. */
-    private Textures.Tex wallTex(String found, int kind, int sector, int along) {
+    /**
+     * Where the face textured last has the top row of its texture, as the game's offset for that face: the
+     * game lays a wall cell from 1.5 tiles up, two tiles to a cell, and the offset moves that.
+     */
+    private float faceOffset;
+
+    /** Gives a face of a tile the offset of the texture it was just given (its upper part, or its lower). */
+    private void offset(Tile t, TileEdges face, boolean top) {
+        if (faceOffset == 0 && t.materials == null) return;
+        if (t.materials == null) t.materials = new com.interrupt.dungeoneer.tiles.TileMaterials();
+        com.interrupt.dungeoneer.tiles.TileSurface s = top ? t.materials.getTopSurface(face) : t.materials.getBottomSurface(face);
+        if (s == null) {
+            s = new com.interrupt.dungeoneer.tiles.TileSurface();
+            if (top) t.materials.setTopSurface(face, s);
+            else t.materials.setBottomSurface(face, s);
+        }
+        s.yOffset = faceOffset;
+    }
+
+    /**
+     * Doom's own texture for a face, placed as Doom places it. Along the wall: the texture starts at the
+     * left end of the Doom line as it is seen, moved by the side's x offset, so the face shows the part its
+     * left edge comes to. Up and down, by Doom's pegging: a wall's texture hangs from the ceiling, or stands
+     * on the floor if the line is "lower unpegged"; the texture over an opening stands on the opening's top,
+     * or hangs from the ceiling if "upper unpegged"; the one under an opening hangs from the step's top, or
+     * from the ceiling if "lower unpegged"; all moved by the side's y offset. A face no ray found a line for
+     * hangs from its sector's ceiling. {@code d} is which way the face is looked at, null for the slanted
+     * wall of a diagonal tile, which the game gives no offset.
+     */
+    private Textures.Tex ownWall(String name, boolean found, int sector, int along, int x, int y, int[] d) {
+        int phase = along * g.u;
+        double top = sector >= 0 ? map.sectors[sector].ceiling : 0;
+        if (found && hitLine >= 0 && d != null) {
+            DoomMap.Line l = map.lines[hitLine];
+            int from = hitFront ? l.v1 : l.v2, to = hitFront ? l.v2 : l.v1;
+            double ox = map.vx[from], oy = map.vy[from], dx = map.vx[to] - ox, dy = map.vy[to] - oy, len = Math.hypot(dx, dy);
+            // The face's left end as it is looked at: west when looking north, east looking south, and so on.
+            double px = cx(d[1] < 0 ? x : d[1] > 0 ? x + 1 : d[0] > 0 ? x + 1 : x);
+            double py = cy(d[1] < 0 ? y : d[1] > 0 ? y + 1 : d[0] > 0 ? y : y + 1);
+            DoomMap.Side side = map.sides[hitFront ? l.front : l.back];
+            int otherSide = hitFront ? l.back : l.front;
+            double run = len == 0 ? 0 : ((px - ox) * dx + (py - oy) * dy) / len;
+            int step = dx == 0 || dy == 0 ? 4 : 16; // a slanted line's faces each meet it somewhere else: fewer cells
+            phase = (int) Math.round((run + side.xOffset) / step) * step;
+            DoomMap.Sector near = map.sectors[side.sector], far = otherSide == DoomMap.NO_SIDE ? null : map.sectors[map.sides[otherSide].sector];
+            int tall = art.height(name) > 0 ? art.height(name) : 128;
+            boolean upperUnpegged = (l.flags & 8) != 0, lowerUnpegged = (l.flags & 16) != 0;
+            if (hitPart == 'U' && far != null) top = upperUnpegged ? near.ceiling : far.ceiling + tall;
+            else if (hitPart == 'L' && far != null) top = lowerUnpegged ? near.ceiling : far.floor;
+            else top = lowerUnpegged ? near.floor + tall : near.ceiling;
+            top += side.yOffset;
+        }
+        Textures.Tex own = art.wallAt(name, phase, 2 * g.v);
+        if (own != null && d != null) faceOffset = (float) (((top / g.v + Converter.BASE_HEIGHT - 1.5) % 2 + 2) % 2);
+        return own;
+    }
+
+    private Textures.Tex wallTex(String found, int kind, int sector, int along, int x, int y, int[] d) {
         String name = found;
         if (name == null && kind == LOWER) name = lower[sector];
         if (name == null && kind == UPPER) name = upper[sector];
@@ -307,7 +368,8 @@ final class Surfaces {
         if (name == null) name = mapMid;
         if (found == null) r.wallFacesByFallback++;
         Textures.Tex t = Textures.wall(name);
-        Textures.Tex own = art == null ? null : art.wall(name, along);
+        faceOffset = 0;
+        Textures.Tex own = art == null ? null : ownWall(name, found != null, sector, along, x, y, d);
         if (own != null) {
             r.wallMaterials.merge(t.material, 1, Integer::sum);
             return own;
@@ -371,8 +433,41 @@ final class Surfaces {
      * show from the start: for SOLID the first wall that closes the way, for LOWER the first step up, for
      * UPPER the first lower ceiling. Null if nothing fits.
      */
+    /** The Doom line the last ray took its texture from (-1: none), from which side, and which of its textures (U, M, L). */
+    private int hitLine = -1, candLine;
+    private boolean hitFront, candFront;
+    private char hitPart, candPart;
+
+    private static char part(String name, DoomMap.Side near) {
+        return name == near.lower ? 'L' : name == near.upper ? 'U' : 'M';
+    }
+
+    private String hit(String name, DoomMap.Side near, int line, boolean front) {
+        hitLine = name == null ? -1 : line;
+        hitFront = front;
+        hitPart = name == null ? 'M' : part(name, near);
+        return name;
+    }
+
+    private String keep(String name, DoomMap.Side near, int line, boolean front) {
+        if (name != null) {
+            candLine = line;
+            candFront = front;
+            candPart = part(name, near);
+        }
+        return name;
+    }
+
+    private String kept(String candidate) {
+        hitLine = candidate == null ? -1 : candLine;
+        hitFront = candFront;
+        hitPart = candPart;
+        return candidate;
+    }
+
     private String trace(double x0, double y0, double x1, double y1, int kind, int[] cells) {
         ray++;
+        hitLine = candLine = -1;
         List<double[]> hits = new ArrayList<>();
         double rx = x1 - x0, ry = y1 - y0;
         for (int k = 0; k + 1 < cells.length; k += 2) {
@@ -398,34 +493,36 @@ final class Surfaces {
 
         String candidate = null;
         for (double[] hit : hits) {
-            DoomMap.Line l = map.lines[(int) hit[1]];
+            int li = (int) hit[1];
+            DoomMap.Line l = map.lines[li];
             double ax = map.vx[l.v1], ay = map.vy[l.v1];
             double side = (map.vx[l.v2] - ax) * (y0 - ay) - (map.vy[l.v2] - ay) * (x0 - ax);
             // Negative = the start is on the line's right, its front side.
             int nearIndex = side < 0 ? l.front : l.back, farIndex = side < 0 ? l.back : l.front;
+            boolean front = side < 0;
             if (nearIndex == DoomMap.NO_SIDE) break; // behind a one-sided wall: inside the rock
             DoomMap.Side near = map.sides[nearIndex];
             if (farIndex == DoomMap.NO_SIDE) {
-                if (Textures.empty(near.middle)) return candidate;
-                return kind == SOLID || candidate == null ? near.middle : candidate;
+                if (Textures.empty(near.middle)) return kept(candidate);
+                return kind == SOLID || candidate == null ? hit(near.middle, near, li, front) : kept(candidate);
             }
             int ns = near.sector, fs = map.sides[farIndex].sector;
             if (kind == SOLID) {
                 boolean closed = ceil[fs] <= floor[ns] || floor[fs] >= ceil[ns] || ceil[fs] <= floor[fs];
                 if (closed) {
                     String found = floor[fs] >= ceil[ns] ? first(near.lower, near.upper, near.middle) : first(near.upper, near.lower, near.middle);
-                    return found != null ? found : candidate;
+                    return found != null ? hit(found, near, li, front) : kept(candidate);
                 }
-                if (candidate == null) candidate = first(floor[fs] > floor[ns] ? near.lower : null, ceil[fs] < ceil[ns] ? near.upper : null);
+                if (candidate == null) candidate = keep(first(floor[fs] > floor[ns] ? near.lower : null, ceil[fs] < ceil[ns] ? near.upper : null), near, li, front);
             } else if (kind == LOWER) {
-                if (floor[fs] > floor[ns] && !Textures.empty(near.lower)) return near.lower;
-                if (candidate == null && !Textures.empty(near.lower)) candidate = near.lower;
+                if (floor[fs] > floor[ns] && !Textures.empty(near.lower)) return hit(near.lower, near, li, front);
+                if (candidate == null && !Textures.empty(near.lower)) candidate = keep(near.lower, near, li, front);
             } else {
-                if (ceil[fs] < ceil[ns] && !Textures.empty(near.upper)) return near.upper;
-                if (candidate == null && !Textures.empty(near.upper)) candidate = near.upper;
+                if (ceil[fs] < ceil[ns] && !Textures.empty(near.upper)) return hit(near.upper, near, li, front);
+                if (candidate == null && !Textures.empty(near.upper)) candidate = keep(near.upper, near, li, front);
             }
         }
-        return candidate;
+        return kept(candidate);
     }
 
     private static String first(String... names) {
