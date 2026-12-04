@@ -1,50 +1,16 @@
-[h2]Doom Delver update: monsters that hear you, walk-over pickups, the automap, power-ups and Doom's liquids[/h2]
-After updating, open the importer and press [b]Update all[/b]. Your own maps need it for the power-ups and for Doom's liquids below: until then they keep the scrolls and potions that stood in for the power-ups, and Delver's liquids. The bundled maps need nothing.
+[h2]Doom Delver update: wall textures where Doom puts them[/h2]
+After updating, open the importer and press [b]Update all[/b]: your own maps keep the old placement until they are converted again. This is for maps imported with [b]Doom textures[/b] ticked. The bundled maps use Delver's textures and are unchanged.
 
-The first three sections are code. Delver only runs a mod's code with code mods switched on: tick [b]Doom status bar[/b] in the importer and it does that for you (it says what it changes first). Without it the mod plays as before, and the power-ups are scrolls to read.
-
-[h3]Monsters[/h3]
+[h3]Wall textures[/h3]
 [list]
-[*][b]Monsters hear your guns.[/b] A gunshot wakes the monsters that hear it, round corners but not through shut doors, and they come looking for you. They used to wait until they saw you.
-[*][b]Monsters fight each other.[/b] A monster hit by another monster's shot turns on it.
+[*][b]Along the wall.[/b] Each wall now shows the part of its texture that the map's author put there. Before, every tile started the texture again from its own edge, so a row of screens or a computer panel came out cut and shifted.
+[*][b]Up and down.[/b] A texture hangs from the ceiling, stands on the floor or sits over a doorway as it does in Doom, with the map's own offsets. Bands of panels and trim now run at the height Doom has them, and meet from wall to wall.
+[*][b]Doom's proportions.[/b] Textures are as tall on the wall as Doom draws them. They used to be stretched a little, which cut their bottom rows off.
 [/list]
 
-[h3]Picking things up[/h3]
+[h3]Not changed[/h3]
 [list]
-[*][b]Walk over things to pick them up.[/b] Ammo, guns, keys, armour and the rest are picked up by walking onto them, and a line says what you got. Use still picks things up, and what you drop stays dropped.
-[*]Health is left lying while you are at full health, to come back for. The small health and armour bonuses are always taken.
-[*]A gun you already carry is taken for its ammo. Armour better than what you wear is put on, and armour that is no better is left lying.
-[*][b]Doom's weapon numbers.[/b] 1 is the blade, 2 the pistol, 3 the shotguns (press it again for the other one), 4 the chaingun, 5 the rocket launcher, 6 the plasma gun, 7 the storm cannon. A new gun comes to hand as you pick it up.
-[/list]
-
-[h3]The automap[/h3]
-[list]
-[*]The map key ([b]M[/b]) or [b]Tab[/b] puts a map over the view while the game goes on, in place of Delver's map screen, which stops the game.
-[*]The floor you have seen is filled in, lighter where it is higher, with nukage, water and lava in their own colours. Walls are red and ledges too high to climb are brown.
-[*]Doors are orange bars, or bars in the colour of the key they want. The exit glows once you have seen it. You are the white arrow. [b]=[/b] and [b]-[/b] zoom.
-[*]It maps what you have had in view, much further than Delver's own map reaches, and stops at walls and shut doors.
-[/list]
-
-[h3]Power-ups[/h3]
-[list]
-[*]Invulnerability, the radiation suit, light goggles, the computer map and partial invisibility are things of their own, with their own pictures. They used to be the nearest Delver scroll or potion.
-[*]With code mods they are used as you walk onto them, as in Doom. Invulnerability lasts 30 seconds. The radiation suit keeps floors from hurting you for a minute. The light goggles light the whole level for two minutes. The computer map puts the whole level on the automap. Partial invisibility hides you from monsters for 30 seconds.
-[*]The screen is pale while you are invulnerable and green in the suit, and blinks in the last four seconds. They end when you leave the map.
-[*]Without code mods they are scrolls to read from your pack. Invulnerability, the computer map and partial invisibility do the same; the suit stops every physical hurt, and the goggles do nothing.
-[*]With [b]Doom item sprites[/b] on in the importer they are drawn with Doom's own sprites.
-[/list]
-
-[h3]Doom or Delver, box by box[/h3]
-Each box in the importer now chooses between Doom's and Delver's look or sound and nothing else. Press [b]Update all[/b] after changing one.
-[list]
-[*][b]Doom music[/b] unticked plays Delver's own dungeon music in your maps. It used to be silence.
-[*][b]Doom textures[/b] now covers liquids: nukage, water, lava and blood are drawn with Doom's own textures. They hurt, or don't, exactly as before.
-[*][b]Doom sounds[/b] now covers you: your death, your grunt when hurt, the teleporter and the pistol you start with use Doom's sounds in the maps you imported. This part is code, so it needs code mods switched on.
-[*]Still Delver's either way: how guns look in your hand.
-[/list]
-
-[h3]Fixes[/h3]
-[list]
-[*]The importer's [b]Monsters, items and set pieces[/b] box is gone. Unticked, it imported maps with no monsters or items at all. A map now always has them, in Doom's places. Whether they look like Doom's or Delver's is still chosen with [b]Doom item sprites[/b] and [b]Doom monster sprites[/b], and Delver's own monsters are the Roguelike choice in game. If your maps came out empty, press [b]Update all[/b].
-[*]The screen between maps counted what dead monsters dropped as items you had not picked up, so Items could read 0% in a map you had cleared. It now counts only the map's own items.
+[*]Walls at 45 degrees still start their texture from the tile.
+[*]Door panels and the thin walls of the [b]Thin walls[/b] box are drawn as before.
+[*]On a wall much taller than its texture, the texture repeats a little further apart than in Doom.
 [/list]
