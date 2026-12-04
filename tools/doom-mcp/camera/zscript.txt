@@ -1,0 +1,36 @@
+version "4.10"
+
+// Doom Delver's camera for a real Doom engine (UZDoom or GZDoom): the Doom MCP server (../server.py) starts the
+// engine with this folder loaded and tells it where to stand with the console command
+//   netevent ddlook:X:Y:Z:ANGLE:PITCH
+// X, Y in map units; Z the height of the player's feet, or "f" for the floor there; ANGLE in degrees as Doom
+// counts them (0 east, 90 north); PITCH in degrees, up is positive. Nothing else is changed.
+class DoomDelverCamera : EventHandler
+{
+	override void NetworkProcess(ConsoleEvent e)
+	{
+		Array<String> part;
+		e.Name.Split(part, ":");
+		if (part.Size() < 6 || part[0] != "ddlook") return;
+		let mo = players[consoleplayer].mo;
+		if (!mo) return;
+		Vector2 at = (part[1].ToDouble(), part[2].ToDouble());
+		Sector sec = Level.PointInSector(at);
+		double z = part[3] == "f" ? sec.floorplane.ZatPoint(at) : part[3].ToDouble();
+		mo.bNoGravity = true;
+		mo.bNoClip = true;
+		mo.bShootable = false;
+		mo.bPickup = false;
+		mo.vel = (0, 0, 0);
+		mo.SetOrigin((at.x, at.y, z), false);
+		mo.angle = part[4].ToDouble();
+		mo.pitch = -part[5].ToDouble();
+		mo.player.vel = (0, 0);
+		mo.player.bob = 0;
+		mo.player.viewheight = mo.ViewHeight;
+		mo.player.deltaviewheight = 0;
+		mo.player.cheats |= CF_NOTARGET | CF_NOCLIP;
+		Console.Printf("ddlook at %.1f %.1f %.1f, sector %d, floor %.1f, ceiling %.1f", at.x, at.y, z,
+			sec.Index(), sec.floorplane.ZatPoint(at), sec.ceilingplane.ZatPoint(at));
+	}
+}
