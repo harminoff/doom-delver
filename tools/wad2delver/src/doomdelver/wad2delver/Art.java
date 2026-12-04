@@ -23,9 +23,9 @@ import java.util.zip.CRC32;
  * own in the My Maps mod, and the converted tiles name those:
  * <ul>
  *   <li>a flat is one 64 by 64 cell, a tile's floor or ceiling;</li>
- *   <li>a wall texture is cut into strips 64 wide, each a cell 64 by 128: a tile's width, and two tiles
- *       high (a set's {@code rowScale}). Which strip a wall face gets goes by where its tile is along the
- *       wall, so a wide texture runs across several tiles. Shorter textures are repeated to fill the cell.</li>
+ *   <li>a wall texture is cut into cells 64 by 128, a tile's width and two tiles high (a set's
+ *       {@code rowScale}), one for each part of it a wall face shows: the part Doom's offsets bring to that
+ *       face (see {@link #wallAt}). Shorter textures are repeated to fill the cell.</li>
  * </ul>
  * A tile names its texture with a byte, so a set holds {@value #CELLS} cells and there are as many sets as
  * needed. {@value #LIST} lists every cell in order; a cell keeps its place for good, since levels already
@@ -43,7 +43,7 @@ final class Art {
     private final int[] palette = new int[256];
     private boolean hasPalette;
     /**
-     * Every cell, in order: "F name crc", "W name crc strip", "S lump crc" for a small sprite, or
+     * Every cell, in order: "F name crc", "W name crc pPHASE uUNITS" (older ones "W name crc strip"), "S lump crc" for a small sprite, or
      * "B owner lump crc" for a big one ({@value #BIG} pixels a side: a decoration, or a frame of a monster),
      * "H owner lump crc" for a huge one ({@value #HUGE} a side: a frame of a monster too big for a big cell,
      * the cyberdemon's or the spider mastermind's), "A DECOR lump crc" for one that hangs ({@value #BIG} a
@@ -54,7 +54,10 @@ final class Art {
     /** Pictures of cells added in this run, by place in {@link #cells}. */
     private final Map<Integer, int[]> added = new HashMap<>();
     private final Map<String, Textures.Tex> flats = new HashMap<>();
-    private final Map<String, Textures.Tex[]> walls = new HashMap<>();
+    /** Wall cells cut where a face needs them ({@link #wallAt}), and each texture composed once with its checksum. */
+    private final Map<String, Textures.Tex> aligned = new HashMap<>();
+    private final Map<String, int[]> composed = new HashMap<>();
+    private final Map<String, Long> composedCrc = new HashMap<>();
     private final Map<String, Textures.Tex> sprites = new HashMap<>();
     private final Map<String, TextureDef> defs = new HashMap<>();
 
@@ -334,30 +337,40 @@ final class Art {
     }
 
     /**
-     * The cell of a wall texture for a tile: {@code along} is the tile's place along the wall, which picks
-     * the strip of a texture wider than a tile. Null if these WADs don't have the texture.
+     * The cell of a wall texture as one tile face shows it: a tile's width of the texture starting
+     * {@code phase} units in from its left edge (Doom's offset along the wall), and from its top row down
+     * as much as two tiles of height hold. That is {@code cellUnits} Doom units, more than the 128 pixels of
+     * a cell when heights are squeezed to fit Doom's steps, so the rows are spread to keep the texture as
+     * tall on the wall as Doom draws it. Where on the wall the top row sits is the face's own offset (see
+     * Surfaces). Null if these WADs don't have the texture.
      */
-    Textures.Tex wall(String name, int along) {
+    Textures.Tex wallAt(String name, int phase, double cellUnits) {
         if (name == null || !hasPalette) return null;
         String key = name.toUpperCase(Locale.ROOT);
-        Textures.Tex[] strips = walls.get(key);
-        if (strips == null && !walls.containsKey(key)) {
-            TextureDef d = defs.get(key);
-            int[] full = d == null ? null : compose(d);
-            if (full != null) {
-                long crc = crc(full);
-                strips = new Textures.Tex[Math.max(1, d.width / SIZE)];
-                for (int s = 0; s < strips.length; s++) {
-                    int[] px = new int[SIZE * SIZE * 2];
-                    for (int y = 0; y < SIZE * 2; y++) {
-                        for (int x = 0; x < SIZE; x++) px[x + y * SIZE] = full[(s * SIZE + x) % d.width + (y % d.height) * d.width];
-                    }
-                    strips[s] = cell("W " + key + " " + crc + " " + s, px, 'W', key);
-                }
+        TextureDef d = defs.get(key);
+        if (d == null) return null;
+        int p = Math.floorMod(phase, d.width);
+        long units = Math.round(cellUnits * 100);
+        String id = key + " p" + p + " u" + units;
+        Textures.Tex t = aligned.get(id);
+        if (t == null && !aligned.containsKey(id)) {
+            int[] full = composed.get(key);
+            if (full == null && !composed.containsKey(key)) {
+                full = compose(d);
+                composed.put(key, full);
+                if (full != null) composedCrc.put(key, crc(full));
             }
-            walls.put(key, strips);
+            if (full != null) {
+                int[] px = new int[SIZE * SIZE * 2];
+                for (int y = 0; y < SIZE * 2; y++) {
+                    int row = (int) Math.floor((y + 0.5) * cellUnits / (SIZE * 2)) % d.height;
+                    for (int x = 0; x < SIZE; x++) px[x + y * SIZE] = full[(p + x) % d.width + row * d.width];
+                }
+                t = cell("W " + key + " " + composedCrc.get(key) + " p" + p + " u" + units, px, 'W', key);
+            }
+            aligned.put(id, t);
         }
-        return strips == null ? null : strips[Math.floorMod(along, strips.length)];
+        return t;
     }
 
     /**

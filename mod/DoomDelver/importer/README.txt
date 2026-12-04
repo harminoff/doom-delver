@@ -57,7 +57,7 @@ on; press "Update all" to convert the maps you already have again.
 - Doom textures: floors, ceilings and walls use Doom's own textures, not Delver's nearest look-alike.
   They come from the map's own WAD when it has some, otherwise from the Doom game's WAD, and the ones
   your maps use are copied into your My Maps folder. Outdoor areas get Doom's sky. Nukage, water,
-  lava and blood are drawn with Doom's textures too, and hurt (or don't) as before. A texture is placed by the tile, so it won't line up exactly as in Doom.
+  lava and blood are drawn with Doom's textures too, and hurt (or don't) as before. Wall textures are placed as Doom places them, by each wall's offsets.
 - Thin walls (experimental, needs Doom textures): a wall or window frame thinner than a tile is drawn
   at its own thickness, not as a whole tile. Supports between windows become posts and windows stop
   being tunnels. It is new: expect odd spots, and turn it off if a map looks wrong.

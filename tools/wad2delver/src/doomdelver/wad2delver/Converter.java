@@ -536,6 +536,9 @@ public final class Converter {
         if (o.thinMeshes && o.art != null) r.thinMeshTiles = ThinWalls.apply(map, g, tiles, ras.tileSector, floor, ceil, level, reserved, o.art);
         if (o.textures) Surfaces.apply(map, g, tiles, ras.tileSector, floor, ceil, level, r, o.art);
         if (o.sounds != null && !o.sounds.isEmpty()) Sounds.applyToFixtures(level, o.sounds);
+        // The game keeps what a tile's faces are offset by in a list of the level's own, beside the tiles, and
+        // gives each tile its entry back as the level loads: an offset left only on the tile would be lost.
+        for (int i = 0; i < level.tiles.length; i++) level.tileMaterials[i] = level.tiles[i] == null ? null : level.tiles[i].materials;
         r.level = level;
         return r;
     }
