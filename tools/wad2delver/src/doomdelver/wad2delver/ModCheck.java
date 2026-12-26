@@ -62,6 +62,7 @@ public final class ModCheck {
         warnAboutEnabledMods(gameDir, workshop, mod);
         failures += checkImporter(mod);
         failures += checkCodeHalf(mod);
+        failures += checkTools(mod);
 
         java.util.List<File> others = new java.util.ArrayList<>(extras); // game order: local mods, then Workshop
         others.addAll(required);
@@ -477,6 +478,27 @@ public final class ModCheck {
             System.out.println("code half: can't read " + dir + ": " + ex.getMessage());
             return 1;
         }
+    }
+
+    /** The windows tools/modtools.json puts under Mod Tools: each class it names must be in java/. */
+    static int checkTools(File mod) {
+        File list = new File(mod, "tools/modtools.json");
+        if (!list.isFile()) return 0;
+        int missing = 0, count = 0;
+        try {
+            for (com.badlogic.gdx.utils.JsonValue tool : new com.badlogic.gdx.utils.JsonReader().parse(new FileHandle(list)).get("tools")) {
+                count++;
+                String window = tool.getString("window");
+                if (new File(mod, "java/" + window.replace('.', '/') + ".class").isFile()) continue;
+                System.out.println("tools: " + window + ", named in tools/modtools.json, is not in java/");
+                missing++;
+            }
+        } catch (RuntimeException ex) {
+            System.out.println("tools: can't read " + list + ": " + ex.getMessage());
+            return 1;
+        }
+        if (missing == 0) System.out.println("tools: the " + count + " windows of tools/modtools.json are in java/");
+        return missing;
     }
 
     /** The game folder: where delver.jar (on our classpath) lives. */

@@ -9,9 +9,12 @@
 #   .\tools\devgame.ps1                 # build, start, wait until it answers
 #   .\tools\devgame.ps1 -WithMyMaps     # also the maps the player imported
 #   .\tools\devgame.ps1 -MyMapsDir D    # a My Maps folder of your own instead (made with MyMaps --dir D)
-#   .\tools\devgame.ps1 -WithHD         # also Delver HD (its shaders, and its code through delver.jar's loader)
-#   .\tools\devgame.ps1 -CodeMods       # code mods on (Doom Delver's status bar) through delver.jar's loader, without Delver HD
+#   .\tools\devgame.ps1 -WithHD         # also Delver HD (its shaders, and its code through the code mod loader)
+#   .\tools\devgame.ps1 -CodeMods       # code mods on (Doom Delver's status bar) through the code mod loader, without Delver HD
 #   .\tools\devgame.ps1 -Stop           # close it
+#
+# The code mod loader is the one this PC's Delver has: in delver.jar (the older setups), or Harminoff's Mod Loader,
+# which delver.l4j.ini names as a Java agent.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
     [string]$Folder = (Join-Path $env:LOCALAPPDATA 'DoomDelverDev'),
@@ -90,7 +93,7 @@ if ($HDDir) {
     if (-not $hd) { throw "Delver HD not found (Workshop or mods\HDDelver)" }
     Add-Link 'HDDelver' $hd.FullName
 }
-# Without Delver HD its filter can't be found and the game draws magenta: post processing off, as Play Doom Delver does.
+# Without Delver HD its filter can't be found and the game draws magenta: post processing off.
 $options = Join-Path $Folder 'save\options.txt'
 if (-not $WithHD -and (Test-Path -LiteralPath $options)) {
     $text = Get-Content -LiteralPath $options -Raw
@@ -103,7 +106,34 @@ if (-not $WithHD -and (Test-Path -LiteralPath $options)) {
 # Every mod in the folder on, in a fresh list.
 Remove-Item -LiteralPath (Join-Path $Folder 'save\modslist.dat') -ErrorAction SilentlyContinue
 
+# The jar that has the loader's class: delver.jar itself, or the one a -javaagent: line of delver.l4j.ini names.
+function Test-Loader([string]$file) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($file)
+    try { return $null -ne $zip.GetEntry('delvermods/loader/Loader.class') } finally { $zip.Dispose() }
+}
+function Find-Loader {
+    if (Test-Loader $jar) { return $jar }
+    $ini = Join-Path $GameDir 'delver.l4j.ini'
+    if (-not (Test-Path -LiteralPath $ini)) { return $null }
+    foreach ($line in Get-Content -LiteralPath $ini) {
+        $line = $line.Trim([char]0xFEFF, ' ', "`t").Replace('"', '')
+        if (-not $line.StartsWith('-javaagent:')) { continue }
+        $agent = $line.Substring(11).Replace('%EXEDIR%', $GameDir)
+        $options = $agent.IndexOf('.jar=', [StringComparison]::OrdinalIgnoreCase)
+        if ($options -ge 0) { $agent = $agent.Substring(0, $options + 4) }
+        if (-not [IO.Path]::IsPathRooted($agent)) { $agent = Join-Path $GameDir $agent }
+        if ((Test-Path -LiteralPath $agent -PathType Leaf) -and (Test-Loader $agent)) { return $agent }
+    }
+    return $null
+}
 $cp = "$jar;$classes"
+if ($WithHD -or $CodeMods) {
+    $loader = Find-Loader
+    if (-not $loader) { throw "This PC's Delver has no code mod loader: set up Harminoff's Mod Loader (workshop\loader-id.txt has its Workshop id)" }
+    if ($loader -ne $jar) { $cp += ";$loader" }
+    Write-Host "  code mods on, with the loader in $loader"
+}
 $hdOn = if ($WithHD -or $CodeMods) { 'true' } else { 'false' }
 $arguments = "-Ddoomdelver.port=$Port -Ddoomdelver.width=$Width -Ddoomdelver.height=$Height -Ddoomdelver.withHD=$hdOn -cp `"$cp`" doomdelver.devgame.Launch"
 # java.exe with its console hidden: the game's own window still shows. Its output goes to devgame-log.txt.

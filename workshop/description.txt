@@ -1,24 +1,48 @@
+;; The Steam Workshop page of Doom Delver, in Steam's BBCode. tools\upload-workshop.ps1 sends it as the item's
+;; description. Lines starting with ";;" (like these) are notes for whoever edits this file: they are never sent.
+;; {LOADER_ID} is replaced with the Workshop id of Harminoff's Mod Loader (workshop\loader-id.txt). Steam takes under
+;; 8000 bytes.
 [h1]Doom Delver[/h1]
 
 Play Doom maps inside Delver, with Delver's own art, monsters and items, or with Doom's own look from a Doom game you own.
 
-A new game starts in a gallery. Every map hangs there as a framed picture of its layout: walk into a picture to play that map, and its portal brings you back in front of it. With code mods switched on it opens on a Doom-style menu instead, and you can save, load and restart maps as in Doom.
+A new game starts in a gallery. Every map hangs there as a framed picture of its layout: walk into a picture to play that map, and its portal brings you back in front of it. With Harminoff's Mod Loader set up (once, see below) it opens on a Doom-style menu instead, you can save, load and restart maps as in Doom, and you can import maps of your own.
 
 [h2]What's in it[/h2]
 [list]
 [*]Four community-made Doom maps, converted and ready to play: Revolver, Lakeside, DooMgate Training Camp and Blinded by Fear.
-[*]An importer that converts [b]any Doom WAD you own[/b] into Delver levels: your own maps, community maps, or a Doom or Doom II game's own. As many maps as you like, each at easy, medium and hard, chosen in game. Each map is called by its own name where that is known ("Hangar", not "E1M1").
+[*][b]Import any Doom WAD you own, inside Delver:[/b] your own maps, community maps, or a Doom or Doom II game's own. As many as you like, each at easy, medium and hard.
 [*]A [b]roguelike[/b] version of every imported map, picked in the same menu: the map's layout, doors and keys, filled with Delver's own monsters and random loot, different every new game.
-[*][b]Play Doom Delver[/b]: one button in the importer switches on the mods Doom Delver needs, closes Delver first if it is running, and starts the game. Its Mods list shows all your mods, so you can choose the rest.
-[*]Optional Doom textures, sky, item and monster sprites, sound effects and music, taken by the importer from a Doom WAD you own (never included here).
+[*]Optional Doom textures, sky, item and monster sprites, sound effects and music, taken from a Doom WAD you own (never included here).
 [*]Doom's mechanisms, rebuilt from Delver's own parts: doors (secret ones too), coloured keys, switches, lifts, teleporters, rising and lowering floors, stairs, secrets, crushers, moving platforms, damaging floors, level exits, and the boss deaths that open the way on the episode ends.
 [*]Doom's bestiary on Delver's monsters, with Doom's speeds and attacks: zombiemen shoot, imps throw fireballs, demons rush you. Doom II's monsters too.
 [*]A pistol, shotguns, a chaingun, a rocket launcher, a plasma gun and a storm cannon. They and their ammo are the only weapons that drop.
 [*]Lighting that follows each Doom room's brightness, with glowing slime and lava.
 [/list]
 
+[h2]Setting it up[/h2]
+[b]Already have Doom Delver's status bar and map menu,[/b] or play with Delver HD's setup or that of another of our mods? They go on working. To import maps you need the window inside Delver now: subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id={LOADER_ID}]Harminoff's Mod Loader[/url] and start Delver again. Nothing else to do.
+
+[b]New here?[/b] Once, for all our mods, with no launch options:
+[olist]
+[*][b]Subscribe[/b] to this item and to [url=https://steamcommunity.com/sharedfiles/filedetails/?id={LOADER_ID}]Harminoff's Mod Loader[/url], [url=https://steamcommunity.com/sharedfiles/filedetails/?id=892124048]Guns![/url] (gun and ammo art) and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2806440139]Enemy Pack Mod[/url] (a few of the monsters).
+[*][b]On Windows:[/b] close Delver. In Steam, right-click Delver > [i]Manage > Browse local files[/i]. Click [i]steamapps[/i] in the address bar, open [i]workshop > content > 249630 > {LOADER_ID}[/i] and double-click [i]Install.cmd[/i].
+[*][b]On Steam Deck[/b] (meant to work, not tried yet): in Delver's [i]Properties > Compatibility[/i], force the current stable Proton. Then, in Desktop Mode, paste this in Konsole:
+[/olist]
+[code]bash ~/.local/share/Steam/steamapps/workshop/content/249630/{LOADER_ID}/install.sh[/code]
+Then press Play in Steam, and start a [b]new game[/b]. Without the loader the mod still plays, from the gallery's pictures and with Delver's one life.
+
+[h2]Importing your own maps[/h2]
+[olist]
+[*]On Delver's main menu press [b]Mod Tools[/b], then [b]Import Doom maps[/b].
+[*]Choose a .wad file (or a .zip or .pk3 holding one), leave out the maps you don't want, and press [b]Import[/b].
+[*]Start a [b]new game[/b]. Your first 30 maps hang east of where you start; all of them are in the map menu.
+[/olist]
+[b]How maps look and sound[/b], there too, chooses between Doom's and Delver's lighting, textures, item and monster sprites, sounds, music and status bar. Doom's are copied from a Doom WAD you own into your own My Maps folder, and stay on your computer. [b]My Maps[/b] renames, reorders, updates and removes your maps. After this mod updates, press [b]Update all[/b] there. It all works with a controller.
+
+Classic Doom format, "Doom in Hexen format" and UDMF maps work. Scripts (ACS), 3D floors and polyobjects are not converted.
+
 [h2]Maps and saving, closer to Doom[/h2]
-These are code, and need code mods switched on (see below):
 [list]
 [*][b]A map menu[/b]: Continue, New game, then a campaign, a map and a difficulty. The maps of one WAD are a campaign, and a Doom game's episodes are a campaign each. [b]F1[/b] opens it again.
 [*][b]Dying restarts the map[/b] with what you carried in. Delver's own one life deletes your save.
@@ -30,38 +54,18 @@ These are code, and need code mods switched on (see below):
 [*][b]Doom's weapon numbers[/b]: 1 is the blade, 2 the pistol, 3 the shotguns (press it again for the other one), 4 the chaingun, 5 the rocket launcher, 6 the plasma gun, 7 the storm cannon. A new gun comes to hand as you pick it up.
 [*][b]Doom's power-ups[/b]: invulnerability, radiation suit, light goggles, computer map and partial invisibility work as Doom's do.
 [*][b]Doom's automap[/b]: the map key (M) or Tab puts a map over the view while the game goes on: the floor you have seen filled in, red walls, doors as bars in their key's colour, the exit glowing, you as the white arrow. = and - zoom.
-[*][b]A Doom status bar[/b] along the bottom of the screen in place of Delver's health bar, laid out as Doom's and drawn in Delver's own style.
+[*][b]A Doom status bar[/b] along the bottom of the screen in place of Delver's health bar, laid out as Doom's. Switch it on under How maps look and sound.
 [/list]
-[b]Switching code mods on.[/b] Delver only runs a mod's code with a "code mod loader": two small files added to Delver's delver.jar, the same loader the Delver HD app installs. The importer adds it when you tick [b]Doom status bar[/b], or when it offers on your 31st map, and keeps the untouched game as delver.jar.original. With the loader in, any mod you switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify integrity of game files" takes it out again, and the importer offers to put it back. Without it the mod plays from the gallery's pictures.
-
-[h2]Required[/h2]
-Subscribe to both. The importer's [b]Play Doom Delver[/b] button switches them on for you, or switch them on yourself in [b]Manage Mods[/b]:
-[list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=892124048]Guns![/url] for the gun and ammo art.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2806440139]Enemy Pack Mod[/url] for a few of the monsters.
-[/list]
-
-[h2]Importing your own maps[/h2]
-The importer comes with this mod and needs nothing else installed; it runs on Delver's own Java.
-[olist]
-[*]Open the mod's folder: [i]<Steam>\steamapps\workshop\content\249630\3845461548\importer[/i]. With Steam in its usual place you can instead press Windows+R and paste: [i]"%ProgramFiles(x86)%\Steam\steamapps\workshop\content\249630\3845461548\importer\Import Maps.bat"[/i]
-[*]Double-click [b]Import Maps.bat[/b]. The first time, say yes to the desktop shortcut and you won't need that folder again.
-[*]Drop a .wad file (or a .zip or .pk3 holding one) on the window and press [b]Import maps[/b].
-[*]Press [b]Play Doom Delver[/b], then start a [b]new game[/b]. Your first 30 maps hang east of where you start; all of them are in the map menu.
-[/olist]
-Classic Doom format, "Doom in Hexen format" and UDMF maps all work, for Doom and Doom II. Scripts (ACS), 3D floors and polyobjects are not converted. After this mod updates, press [b]Update all[/b] in the importer to get the improvements in your maps.
-
-The settings under the Import button choose how maps look: lighting, Doom textures, Doom item and monster sprites, Doom sounds and music, thin walls (experimental: walls and window frames at their own thickness), the Doom status bar and Doom map names. Textures, sprites, sounds and music are copied from a Doom WAD you own into your own My Maps folder, and stay on your computer.
-
-Windows is the tested system. Launchers for Linux and macOS are included and untested.
 
 [h2]Good to know[/h2]
 [list]
 [*]Without the Doom settings, surfaces get the nearest Delver texture and things keep their Delver look; no Doom game data is used or included.
 [*]Maps are rebuilt on Delver's tile grid: 64 Doom units to a tile. Odd angles become steps, and walls are a tile thick unless thin walls are on.
-[*]Start a [b]new game[/b] after subscribing, after importing maps, and after switching mods: Delver reads its mod list only as it starts.
-[*]It replaces Delver's own dungeon while it is switched on. Switch it off in Manage Mods to play the normal game.
-[*]It works alongside Delver HD. Switching Delver HD off from the importer also switches off its screen filter.
+[*]It replaces Delver's own dungeon while it is switched on. Switch it off under Mods on the main menu to play the normal game.
+[*]It works alongside Delver HD.
+[*]Made for Windows. It does not run on the Linux Delver.
+[*]Mods with a [i]java[/i] folder are code, and code mods have the same access to your PC as the game: switch on only those you trust.
+[*][b]Uninstalling:[/b] is a line from one of our older setups in Delver's launch options? Take it out [b]before[/b] you unsubscribe from the mod it names, or Delver will not start from Steam. The loader's page says how to take the loader out.
 [/list]
 
 [h2]Credits[/h2]

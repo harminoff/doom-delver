@@ -16,8 +16,8 @@ import com.interrupt.dungeoneer.game.Options;
  *
  * It starts the game as Delver's own starting class does, except that it never talks to Steam (no
  * Workshop mods, no achievements), always opens a window of a fixed size, and runs {@link DevServer},
- * which answers on 127.0.0.1 only. With -Ddoomdelver.withHD=true the code mod loader in delver.jar (if
- * there is one) is switched on, so Delver HD's code runs too.
+ * which answers on 127.0.0.1 only. With -Ddoomdelver.withHD=true the code mod loader on the
+ * class path (delver.jar's own, or Harminoff's Mod Loader) is switched on, so the mods' code runs too.
  */
 public final class Launch {
     public static void main(String[] args) {
@@ -27,9 +27,9 @@ public final class Launch {
             try {
                 Object loader = Class.forName("delvermods.loader.Loader").newInstance();
                 ModManager.setScriptingApi((com.interrupt.dungeoneer.scripting.ScriptingApi) loader);
-                System.out.println("[devgame] code mods are on (Delver HD's loader)");
+                System.out.println("[devgame] code mods are on");
             } catch (Throwable problem) {
-                System.out.println("[devgame] no code mod loader in delver.jar: " + problem);
+                System.out.println("[devgame] no code mod loader on the class path: " + problem);
             }
         }
         Options.loadOptions();

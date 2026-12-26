@@ -5,3 +5,4 @@ doomdelver.monsters.Main
 doomdelver.items.Main
 doomdelver.automap.Main
 doomdelver.sounds.Main
+doomdelver.tools.Main

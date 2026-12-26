@@ -6,9 +6,10 @@
 # Why not upload mod\DoomDelver itself: a working copy can hold things that must not ship (levels converted
 # from a commercial game's WAD, a local dungeons.dat). This copy has only what git has.
 #
-# Upload it from DelvEdit: File > Upload Mod to Workshop, pick this folder, and choose its modPreview.png.
-# The first upload writes modInfo.json here with the Workshop id. Copy that file into mod\DoomDelver and
-# commit it: later uploads then update the same Workshop item (this script carries it over until you do).
+# {LOADER_ID} in the mod's own texts is filled in with the Workshop id of Harminoff's Mod Loader, from
+# workshop\loader-id.txt: while that is empty the folder is made, for trying, but won't be uploaded.
+#
+# tools\upload-workshop.ps1 makes this folder itself and uploads it. modInfo.json in it names the Workshop item it updates.
 param(
     [string]$OutDir,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver"
@@ -25,11 +26,6 @@ try {
         $dirty | ForEach-Object { Write-Host "   $_" }
     }
 
-    # The Workshop id from an earlier upload, if it hasn't been committed yet.
-    $kept = $null
-    $old = Join-Path $OutDir 'modInfo.json'
-    if (Test-Path -LiteralPath $old) { $kept = Get-Content -LiteralPath $old -Raw }
-
     if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $zip = Join-Path ([IO.Path]::GetTempPath()) ("doomdelver-" + [Guid]::NewGuid().ToString('N') + ".zip")
@@ -37,17 +33,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
     Expand-Archive -LiteralPath $zip -DestinationPath $OutDir -Force
     Remove-Item -LiteralPath $zip
-    # Shell launchers must have Unix line endings, whatever git's line-ending setting made of them here.
-    Get-ChildItem -LiteralPath $OutDir -Recurse -File | Where-Object { $_.Extension -in '.sh', '.command' } | ForEach-Object {
-        $text = [IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n"
-        [IO.File]::WriteAllText($_.FullName, $text, (New-Object Text.UTF8Encoding $false))
+    $loaderId = & (Join-Path $PSScriptRoot 'workshop\loader-id.ps1')
+    if (-not $loaderId) { Write-Warning "workshop\loader-id.txt is empty: {LOADER_ID} stays in the texts, and this folder can't be uploaded" }
+    Get-ChildItem -LiteralPath $OutDir -Recurse -File | Where-Object { $_.Extension -in '.txt', '.md', '.bat' } | ForEach-Object {
+        $text = [IO.File]::ReadAllText($_.FullName)
+        if ($loaderId -and $text.Contains('{LOADER_ID}')) {
+            [IO.File]::WriteAllText($_.FullName, $text.Replace('{LOADER_ID}', $loaderId), (New-Object Text.UTF8Encoding $false))
+        }
     }
-
     $info = Join-Path $OutDir 'modInfo.json'
-    if (-not (Test-Path -LiteralPath $info) -and $kept) {
-        Set-Content -LiteralPath $info -Value $kept -NoNewline -Encoding ascii
-        Write-Host "Kept modInfo.json from the last upload. Copy it to mod\DoomDelver and commit it."
-    }
 
     $files = Get-ChildItem -LiteralPath $OutDir -Recurse -File
     $size = ($files | Measure-Object Length -Sum).Sum
@@ -61,9 +55,9 @@ try {
     if (Test-Path -LiteralPath $info) {
         Write-Host "This updates the existing Workshop item: $(Get-Content -LiteralPath $info -Raw)"
     } else {
-        Write-Host "No modInfo.json yet: uploading this creates a NEW Workshop item."
+        throw "modInfo.json is missing from mod\DoomDelver: it names the Workshop item to update"
     }
-    Write-Host "Next: DelvEdit > File > Upload Mod to Workshop, pick the folder above. See workshop\UPLOAD.md."
+    Write-Host "Next: tools\upload-workshop.ps1 (-Plan or -Check first). See workshop\UPLOAD.md."
 } finally {
     Pop-Location
 }

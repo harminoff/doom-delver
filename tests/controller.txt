@@ -1,0 +1,57 @@
+# With a controller only, after Mod Tools is open: the mods found switched off are switched on, a setting is changed and a
+# map is imported. Needs a folder of WADs last chosen from (tests\import.txt, then -Keep), and Guns!, the Enemy Pack Mod
+# and My Maps switched off in save\modslist.dat.
+size 1280 800
+menu
+click Mod Tools
+wait 0.4
+# The first press shows what is chosen.
+pad a
+wait 0.3
+pad a
+wait 0.5
+shot 50-needs-mods
+see Doom Delver needs mods that are not switched on.
+pad a
+wait 0.5
+shot 51-mods-off
+pad a
+wait 0.6
+shot 52-mods-on
+pad b
+wait 0.5
+shot 53-start
+not Doom Delver needs mods that are not switched on.
+pad down 2
+wait 0.3
+shot 54-down
+pad b
+wait 0.4
+pad down 2
+pad a
+wait 0.4
+pad down
+pad right
+wait 0.4
+shot 55-lighting
+pad down 9
+wait 0.3
+shot 56-bottom
+pad b
+wait 3
+pad up 2
+pad a
+wait 0.5
+pad a
+wait 0.8
+shot 57-picker
+pad down 9
+pad a
+wait 4
+shot 58-chosen
+pad a
+wait 0.4
+pad down 3
+wait 0.4
+shot 59-list
+quit

@@ -1,0 +1,75 @@
+# A WAD chosen, its maps looked at, three of them imported, with Doom's look and sound.
+size 1280 800
+menu
+click Mod Tools
+see Import Doom maps
+wait 0.4
+shot 01-list
+click The mods Doom Delver needs
+wait 0.4
+shot 02-mods
+click Back
+click Import Doom maps
+wait 0.4
+shot 03-start
+click How maps look and sound
+wait 0.4
+shot 04-settings
+click Choose a Doom game's WAD
+see Places
+click Places
+field Go to={WADS}
+key enter
+see doom1.wad
+wait 0.3
+shot 05-picker
+click doom1.wad
+see 20 The settings are kept*
+wait 0.3
+shot 06-game-wad
+click Doom textures
+click Doom item sprites
+click Doom monster sprites
+click Doom status bar
+wait 0.3
+shot 07-settings-on
+point Look
+wheel 30
+wait 0.4
+shot 07-wheel
+click Doom sounds
+click Doom music
+wait 0.3
+shot 08-settings-end
+click Back
+wait 0.5
+shot 09-start-with-work
+wait 3
+click Choose a file
+see doom1.wad
+click doom1.wad
+see 20 36 of 36 maps to import.
+wait 0.4
+shot 10-maps
+click None
+click E1M1  Hangar
+click E1M2  Nuclear Plant
+click E1M3  Toxin Refinery
+see 5 3 of 36 maps to import.
+wait 0.3
+shot 11-three
+click Import 3 maps
+wait 3
+shot 12-importing
+see 60 3 maps from doom1.wad imported*
+wait 0.4
+shot 13-imported
+click My Maps
+wait 0.4
+shot 14-my-maps
+click 2  Nuclear Plant
+wait 0.4
+shot 15-map
+click Back
+click Back
+quit

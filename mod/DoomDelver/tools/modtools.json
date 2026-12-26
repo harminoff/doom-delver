@@ -1,0 +1,28 @@
+{
+  "tools": [
+    {
+      "name": "Import Doom maps",
+      "about": "Makes levels for Delver from the maps of any Doom WAD you own.",
+      "window": "doomdelver.tools.ImportWindow",
+      "order": 20
+    },
+    {
+      "name": "My Maps",
+      "about": "The maps you have imported: their order, their names, updating and removing them.",
+      "window": "doomdelver.tools.MyMapsWindow",
+      "order": 21
+    },
+    {
+      "name": "How maps look and sound",
+      "about": "Doom's own textures, sprites, sounds, music and status bar, or Delver's.",
+      "window": "doomdelver.tools.SettingsWindow",
+      "order": 22
+    },
+    {
+      "name": "The mods Doom Delver needs",
+      "about": "Whether Guns!, the Enemy Pack Mod and your maps are there and on.",
+      "window": "doomdelver.tools.ModsWindow",
+      "order": 23
+    }
+  ]
+}

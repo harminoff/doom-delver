@@ -27,3 +27,7 @@ dist/
 # The Doom MCP server: its build output and this PC's own paths (tools/doom-mcp/server.py)
 /tools/doom-mcp/build/
 /tools/doom-mcp/local.json
+
+# Throwaway copies of the game and what the tests in them made (tests/, tools/make-test-copy.ps1)
+/test/
+/tools/workshop/build/

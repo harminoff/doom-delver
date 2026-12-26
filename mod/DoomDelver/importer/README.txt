@@ -1,117 +1,121 @@
-Doom Delver importer
-====================
+Importing Doom maps
+===================
 
 Adds Doom maps to Doom Delver: maps you made yourself, community-made maps, or the maps of a
-Doom game you own.
-They go into your own "My Maps" mod, so updates to Doom Delver never touch them.
+Doom game you own. They go into your own "My Maps" mod, so updates to Doom Delver never touch them.
 
-Needs: Windows, and Delver installed through Steam. The importer runs on Delver's own Java;
-there's nothing else to install.
+It is done inside Delver, under Mod Tools on the main menu. This folder holds only what does the
+work ("DoomDelverImporter.jar"); there is nothing in it to start.
+
+
+Setting it up, once
+-------------------
+Mod Tools comes with Harminoff's Mod Loader, a Steam Workshop item:
+https://steamcommunity.com/sharedfiles/filedetails/?id={LOADER_ID}
+
+- New to it: subscribe to it, and do the few steps on its page.
+- You had Doom Delver's status bar or map menu already, or Delver HD's or another of our mods' setup:
+  subscribe to it, and start Delver again. There is nothing else to do.
 
 
 Using it
 --------
-1. Double-click "Import Maps.bat" in this folder. The first time, it offers to put a shortcut on
-   your desktop and in the Start menu, so you never have to find this folder again.
-   The Steam Workshop copy of this folder is
-   <Steam>\steamapps\workshop\content\249630\3845461548\importer
-   If Steam is installed in the usual place, press Windows+R and paste this line to start it:
-   "%ProgramFiles(x86)%\Steam\steamapps\workshop\content\249630\3845461548\importer\Import Maps.bat"
-2. Drop a .wad file on the window, or click "Choose a file...". A .zip or .pk3 with a WAD inside
-   works too. The window lists the maps, draws the one you click from above, and shows the text
-   file that came with it.
-3. Click "Import". Each map is imported at all three Doom skills, and once more as a roguelike.
-4. Click "Play Doom Delver". It switches on, in Delver's list of mods, Doom Delver, your My Maps
-   and the two Workshop mods Doom Delver needs (Guns! and the Enemy Pack), and switches off any
-   other copy of Doom Delver. Then it starts Delver through Steam. If Delver is running it asks to
-   close it first: Delver only reads its list of mods as it starts. "Mods..." lists all of
-   Delver's mods: the ones Doom Delver needs are ticked and can't be unticked, other copies of
-   Doom Delver can't be ticked, and the rest you switch as you like; your choices are made when
-   you press Play. Switching Delver HD off also switches off HD-Maps and its screen filter (left
-   on, the screen would come up magenta). The line beside the buttons says what Play will
-   switch, or what is missing.
-5. Start a NEW game in Delver. In the map selector your maps hang as pictures on the walls east
-   of where you start. Walk into a picture and pick easy, medium, hard or roguelike to play its map.
+1. On Delver's main menu press "Mod Tools". A mouse, the keyboard or a controller works all of it.
+2. "Import Doom maps", then "Choose a file": a .wad, or a .zip or .pk3 with a WAD inside. (Or
+   "Import a whole folder" for every one in it.) The window lists its maps, with a picture of each
+   from above, and shows the text file that came with it.
+3. Press the maps to leave out, then "Import". Each map is imported at all three Doom skills, and
+   once more as a roguelike. You can go on playing meanwhile, but don't close Delver. If you stop it,
+   the maps that were finished stay.
+4. Start a NEW game. There is no need to start Delver again. In the map selector your maps hang as
+   pictures on the walls east of where you start: walk into one and pick easy, medium, hard or
+   roguelike. In a game you had already, press F1 in the map selector for the map menu.
+
+"The mods Doom Delver needs" says whether Guns!, the Enemy Pack Mod and your My Maps are on, and
+switches them on. If another copy of Doom Delver is on as well, or Delver HD's screen filter is on
+without Delver HD (the screen is magenta), it offers to put that right.
 
 Roguelike is the same map filled by Delver instead of Doom: its monsters are Delver's own, picked
-at random, and its weapons, health and armor are random Delver loot, different every new game.
+at random, and its weapons, health and armour are random Delver loot, different every new game.
 Doors, keys, switches and bosses stay as they are, and you keep your pistol and find bullets for it.
 
-Nine settings sit under the Import button. They are remembered, and shape maps imported from then
-on; press "Update all" to convert the maps you already have again.
-- Lighting: "Moody" has pools of light and shadow, "Doom" lights each room as brightly as Doom
+
+How maps look and sound
+-----------------------
+These settings choose between Doom's look and sound and Delver's. How maps play is Doom's either
+way. They shape maps imported from then on: press "Update all my maps" there for the ones you have.
+
+Doom's own look and sound come from a Doom game's WAD you own (doom.wad, doom2.wad, or Freedoom's),
+which you choose at the top. What your maps use is copied from it into your My Maps folder, stays on
+your computer, and is not part of Doom Delver.
+
+- Lighting: "Moody" has pools of light and shadow, "As in Doom" lights each room as brightly as Doom
   does, "Bright" lights everything fully.
-- Doom sounds: monsters, guns, doors (fast ones too), lifts, switches and crushers use Doom's sound effects. They
-  are in a Doom game's own WAD (doom.wad, doom2.wad, or Freedoom's), not in most community maps,
-  so the first time you tick the box it asks for one and copies its sounds into your My Maps
-  folder. They stay on your computer and are not part of Doom Delver. With code
-  mods switched on (see below), your own death and pain, the teleporter and the pistol you start
-  with use Doom's sounds too, in the maps you imported; without, those four stay Delver's.
-- Doom music: each map plays its Doom music, looping. A map's own WAD is used when it has music
-  (MUS or MIDI); most community maps use the music of the Doom game they were made for, so the
-  first time you tick the box it asks for that game's WAD. Doom's music is a score, not a
-  recording, so the importer plays it with your computer's own MIDI instruments and saves the
-  result in your My Maps folder, about 2.5 MB per minute of music. It sounds like General MIDI, not like Doom's
-  original sound card. Delver's own music volume setting applies. Unticked, your maps play Delver's
-  own dungeon music, which the importer copies out of the game into your My Maps folder.
-- Doom textures: floors, ceilings and walls use Doom's own textures, not Delver's nearest look-alike.
-  They come from the map's own WAD when it has some, otherwise from the Doom game's WAD, and the ones
-  your maps use are copied into your My Maps folder. Outdoor areas get Doom's sky. Nukage, water,
-  lava and blood are drawn with Doom's textures too, and hurt (or don't) as before. Wall textures are placed as Doom places them, by each wall's offsets.
-- Thin walls (experimental, needs Doom textures): a wall or window frame thinner than a tile is drawn
-  at its own thickness, not as a whole tile. Supports between windows become posts and windows stop
-  being tunnels. It is new: expect odd spots, and turn it off if a map looks wrong.
-- Doom item sprites: ammo, the small health and armor bonuses, the power-ups (invulnerability,
+- Doom textures: floors, ceilings and walls use Doom's own textures, not Delver's nearest look-alike,
+  placed as Doom places them. They come from the map's own WAD when it has some, otherwise from the
+  Doom game's. Outdoor areas get Doom's sky. Nukage, water, lava and blood are drawn with Doom's
+  textures too, and hurt (or don't) as before.
+- Thin walls (new, needs Doom textures): a wall or window frame thinner than a tile is drawn at its
+  own thickness, not as a whole tile. Supports between windows become posts and windows stop being
+  tunnels. Expect odd spots, and turn it off if a map looks wrong.
+- Doom item sprites: ammo, the small health and armour bonuses, the power-ups (invulnerability,
   radiation suit, light goggles, computer map, partial invisibility), keys, barrels and the
   decorations that stand on the floor (lamps, torches, pillars, trees, corpses) are drawn with
-  Doom's own sprites, copied from the Doom game's WAD. Guns keep their look (a gun's picture is
-  also how it looks in your hand), and health and armor stay the Delver items they become.
+  Doom's own sprites. Guns keep their look (a gun's picture is also how it looks in your hand), and
+  health and armour stay the Delver items they become.
 - Doom monster sprites: the mod's monsters are drawn with Doom's own sprites, seen from the front.
   They move, fight and sound as before. A monster your WAD doesn't have (Doom II's, with a Doom WAD)
   keeps its Delver look. With Doom item sprites on, hanging bodies are Doom's too.
 - Doom status bar: a status bar along the bottom of the screen in place of Delver's health bar,
   laid out as Doom's and drawn in Delver's own style: ammo, health, level, Doom's face, armour, keys
-  and gold. The face comes from a Doom game's WAD you own. This one applies at once, with no
-  "Update all". The first time the importer opens it asks whether you want it.
-  The bar is code, and Delver only runs a mod's code with a "code mod loader": two small files
-  added to Delver's delver.jar (the same loader the Delver HD app installs). The importer adds it
-  when you turn the bar on, keeping the untouched game as delver.jar.original; its window closes
-  and opens again while it does that, and Delver must be closed. With the loader in, any mod you
-  switch on that has a "java" folder can run code on your PC. A game update or Steam's "verify
-  integrity of game files" takes the loader out again; the importer offers to put it back the next
-  time it opens. Turning the box off brings Delver's health bar back and leaves the loader in.
-  With the bar on, Delver's hotbar along the top is hidden while you play (the number keys still
-  choose its items) and shows while the inventory is open. The bar shows from the next time you
-  start Delver.
+  and gold. It shows from the next game you start or go on with, with nothing to update. With it on,
+  Delver's hotbar along the top is hidden while you play (the number keys still choose its items) and
+  shows while the inventory is open.
 - Doom map names (on to begin with): a map is called by its own name where that is known, "Hangar"
   and not "doom1 E1M1". A map you renamed yourself keeps your name.
+- Doom sounds: monsters, guns, doors (fast ones too), lifts, switches and crushers use Doom's sound
+  effects, and so do your own death and pain, the teleporter and the pistol you start with, in the
+  maps you imported.
+- Doom music: each map plays its Doom music, looping. A map's own WAD is used when it has music (MUS
+  or MIDI), otherwise the Doom game's. Doom's music is a score, not a recording, so it is played once
+  with your computer's own MIDI instruments and the result is kept in your My Maps folder, about
+  2.5 MB per minute of music. It sounds like General MIDI, not like Doom's original sound card.
+  Delver's own music volume setting applies. Off, your maps play Delver's own dungeon music.
 
-You can also add levels made in DelvEdit, Delver's own editor ("Add a DelvEdit level..."). They get
-a "BACK TO MAP SELECT" portal next to their player start.
 
-Your maps live in <Delver>\mods\DoomDelver-MyMaps. In the importer you can move them up and
-down (they hang in the game in that order), rename them and remove them. Do it there, not by
-deleting files.
+My Maps
+-------
+"My Maps" under Mod Tools lists the maps you have imported. Press one to rename it, move it, convert
+it again or remove it. "Update all" converts every map again from its WAD: do that after Doom Delver
+has been updated, to get its improvements. "Remove several" takes away a few at once. Importing a WAD
+you already imported replaces its maps where they are.
 
-You can import as many maps as you like. The gallery has room for 30 pictures: the first 30 in
-the importer's list hang there. Every map, those 30 and any past them, is also in Doom Delver's
-map menu, which opens when you arrive in the map selector and again on F1. It lists your maps by
-the WAD they came from (a Doom game's episodes each get a list of their own), then asks for the
-difficulty. "New game" starts a map from the beginning, "Continue" goes back into the last one as
-you left it, and with "Pistol start" on every new map starts with the starting kit. In a map, F6
-saves your game and F9 loads it (also after dying, in place of starting the map over), and F1 has
-both with "Restart map". When you finish a map you see your kills, items, secrets and time before
-the next one. The menu is code, so it needs code mods switched on in Delver: the importer offers to
-do that when you import your 31st map, and ticking "Doom status bar" does it too.
+"Add a level made in DelvEdit" adds a level from Delver's own editor. It gets a "BACK TO MAP SELECT"
+portal next to its player start.
 
-Importing a WAD you already imported replaces its maps where they are. "Update all" converts
-every map again from its WAD: do that after Doom Delver updates, to get its improvements.
+The maps live in <Delver>\mods\DoomDelver-MyMaps. Change them in the game, not by deleting files.
 
-On Linux or macOS, try "import-maps.sh" or "Import Maps.command" in this folder. They are untested.
+You can import as many maps as you like. The gallery has room for 30 pictures: the first 30 in the
+list hang there. Every map, those 30 and any past them, is also in Doom Delver's map menu, which opens
+when you arrive in the map selector and again on F1. It lists your maps by the WAD they came from (a
+Doom game's episodes each get a list of their own), then asks for the difficulty. "New game" starts a
+map from the beginning, "Continue" goes back into the last one as you left it, and with "Pistol start"
+on every new map starts with the starting kit. In a map, F6 saves your game and F9 loads it (also
+after dying, in place of starting the map over), and F1 has both with "Restart map". When you finish a
+map you see your kills, items, secrets and time before the next one.
 
 Any WAD you own works, including a game's own data file (an IWAD, such as DOOM.WAD or DOOM2.WAD).
 Imported maps stay on your computer. Before sharing maps converted from someone else's WAD, check
 the terms in its text file; a commercial game's maps are not yours to share.
+
+
+If something goes wrong
+-----------------------
+"modtools-log.txt" and "modloader-log.txt" in Delver's folder say what happened. If Mod Tools is not
+on the main menu, see that Harminoff's Mod Loader is switched on under Mods there.
+
+Made for Windows. On a Steam Deck it is meant to run through Proton, which has not been tried yet. It
+does not run on the Linux Delver.
 
 
 Making your own maps
