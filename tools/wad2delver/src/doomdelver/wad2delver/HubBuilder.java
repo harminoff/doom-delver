@@ -200,8 +200,9 @@ public final class HubBuilder {
         help.collision.set(0.6f, 0.3f, 1.6f);
         help.triggerType = Trigger.TriggerType.USE;
         help.useVerb = "READ";
-        help.message = "Any Doom WAD you own can be added here.\nOn Delver's main menu, press Mod Tools, then Import Doom maps.\n"
-                + "No Mod Tools there? Doom Delver's page on the Steam Workshop\nsays how to get it.";
+        // About 50 letters a line is all that fits across a 1280 by 800 screen.
+        help.message = "Any Doom WAD you own can be added here.\nOn Delver's main menu, press Mod Tools,\nthen Import Doom maps.\n"
+                + "No Mod Tools there? Doom Delver's page\non the Steam Workshop says how to get it.";
         help.messageTime = 12f;
         help.messageSize = 1f;
         help.triggerResets = true;

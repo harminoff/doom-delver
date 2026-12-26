@@ -57,7 +57,17 @@ Copy-Item -Recurse (Join-Path $root 'mod\DoomDelver') (Join-Path $mods 'DoomDelv
 foreach ($id in '892124048', '2806440139') { Copy-Item -Recurse (Join-Path $GameDir "..\..\workshop\content\249630\$id") (Join-Path $mods $id) }
 if (-not $NoLoaderItem) { Copy-Item -Recurse (Join-Path $loader 'item') (Join-Path $mods 'HarminoffModLoader') }
 
-$parts = @(@{ name = 'ToolsDriver'; from = @((Join-Path $loader 'tests\driver\src')); main = 'modtoolsdriver.Driver' })
+$driver = Join-Path $loader 'tests\driver\src'
+if ($Port) {
+    # The driver closes the game after three minutes, also when its script is done: here only while the script goes on.
+    $kept = Join-Path $test 'driver'
+    New-Item -ItemType Directory -Force $kept | Out-Null
+    $source = [IO.File]::ReadAllText((Join-Path $driver 'modtoolsdriver\Driver.java'))
+    if (-not $source.Contains('if (clock > 180f)')) { throw 'The driver ends its scripts in another way now: see to it in tools\test-tools.ps1' }
+    [IO.File]::WriteAllText((Join-Path $kept 'Driver.java'), $source.Replace('if (clock > 180f)', 'if (clock > 180f && at < script.size())'))
+    $driver = $kept
+}
+$parts = @(@{ name = 'ToolsDriver'; from = @($driver); main = 'modtoolsdriver.Driver' })
 if ($Port) { $parts += @{ name = 'ToolsBridge'; from = @((Join-Path $root 'tests\bridge'), (Join-Path $root 'tools\devgame\src')); main = 'doomdelver.devgame.Bridge' } }
 foreach ($part in $parts) {
     $java = Join-Path $mods "$($part.name)\java"
