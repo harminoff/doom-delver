@@ -59,6 +59,14 @@ public final class Wad {
         return type.equals("IWAD");
     }
 
+    /**
+     * Whether it is a game's own WAD. One says so in its header. Some copies say otherwise, so one that holds a whole
+     * game (its colours, its textures, its status bar, well over a thousand lumps) counts as well.
+     */
+    public boolean isGame() {
+        return isIwad() || (lumps.size() >= 1000 && indexOf("PLAYPAL", 0) >= 0 && indexOf("TEXTURE1", 0) >= 0 && indexOf("STBAR", 0) >= 0);
+    }
+
     public int indexOf(String name, int from) {
         for (int i = from; i < lumps.size(); i++) {
             if (lumps.get(i).name.equalsIgnoreCase(name)) return i;

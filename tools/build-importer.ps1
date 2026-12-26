@@ -1,6 +1,6 @@
-# Builds the player-facing importer: mod\DoomDelver\importer\DoomDelverImporter.jar.
-# It holds the wad2delver classes, compiled for Java 8 against delver.jar, and runs on Delver's own Java
-# through "Import Maps.bat" (delver.jar is put on the class path there, never copied).
+# Builds the importer the mod ships: mod\DoomDelver\importer\DoomDelverImporter.jar.
+# It holds the wad2delver classes, compiled for Java 8 against delver.jar. The windows under Mod Tools (java-src,
+# doomdelver.tools) run it in a process of its own on Delver's own Java; delver.jar is never copied into it.
 #
 # The jar is committed, so the mod (and its Workshop upload) always has a working importer. Rebuild it
 # after changing the converter: it carries a fingerprint of the source it was built from, and
@@ -29,6 +29,6 @@ if ($LASTEXITCODE -ne 0) { throw "ImporterStamp failed with exit code $LASTEXITC
 
 # A fixed date on every entry makes the jar repeatable (jar 19 or later).
 if (Test-Path $out) { Remove-Item -Force $out }
-& jar --create --file $out --date=2026-01-01T00:00:00Z --main-class doomdelver.wad2delver.Importer -C $classes .
+& jar --create --file $out --date=2026-01-01T00:00:00Z --main-class doomdelver.wad2delver.MyMaps -C $classes .
 if ($LASTEXITCODE -ne 0) { throw "jar failed with exit code $LASTEXITCODE" }
 Write-Host "Built $((Resolve-Path $out).Path)"

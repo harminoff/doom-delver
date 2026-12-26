@@ -46,11 +46,7 @@ final class MapNames {
                 if (name.find() && !name.group(1).trim().isEmpty()) return name.group(1).trim();
             }
         }
-        // A game's own WAD says so in its header. Some copies say otherwise, so one that holds a whole game
-        // (its colours, its textures, its status bar, well over a thousand lumps) counts as well.
-        boolean game = wad.isIwad() || (wad.lumps.size() >= 1000 && wad.indexOf("PLAYPAL", 0) >= 0
-                && wad.indexOf("TEXTURE1", 0) >= 0 && wad.indexOf("STBAR", 0) >= 0);
-        if (!game) return null;
+        if (!wad.isGame()) return null;
         String file = fileName.toLowerCase(Locale.ROOT);
         for (String other : OTHER_GAMES) if (file.contains(other)) return null;
         if (m.matches("E[1-4]M[1-9]")) return DOOM[m.charAt(1) - '1'][m.charAt(3) - '1'];

@@ -200,8 +200,8 @@ public final class HubBuilder {
         help.collision.set(0.6f, 0.3f, 1.6f);
         help.triggerType = Trigger.TriggerType.USE;
         help.useVerb = "READ";
-        help.message = "Any Doom WAD you own can be added here.\nClose Delver, open the Doom Delver mod's folder and run\n"
-                + "\"Import Maps.bat\" in its \"importer\" folder.\nIts README says where the folder is.";
+        help.message = "Any Doom WAD you own can be added here.\nOn Delver's main menu, press Mod Tools, then Import Doom maps.\n"
+                + "No Mod Tools there? Doom Delver's page on the Steam Workshop\nsays how to get it.";
         help.messageTime = 12f;
         help.messageSize = 1f;
         help.triggerResets = true;

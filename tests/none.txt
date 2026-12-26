@@ -1,0 +1,8 @@
+# Without the Mod Loader's Workshop item (-NoLoaderItem): the game starts and plays, and the log says once why the tools
+# are missing.
+size 1280 800
+menu
+not Mod Tools
+wait 1
+shot 40-no-tools
+quit

@@ -3,8 +3,11 @@
 # .\tools\wad2delver.ps1 -Check compares with the source, as it does for the importer).
 #
 # Delver ships its own Java 8 with no compiler, so the classes are committed with the mod. The game runs them
-# only where a code mod loader is installed in delver.jar (the importer offers one; Delver HD's app installs
-# the same); otherwise the folder is ignored. The build is repeatable: unchanged source gives the same files.
+# only where a code mod loader is installed (Harminoff's Mod Loader puts one in); otherwise the folder is ignored.
+# The build is repeatable: unchanged source gives the same files.
+#
+# The windows (doomdelver.tools) are made with Mod Tools, which comes with Harminoff's Mod Loader. tools\lib\modtools.jar
+# is a copy of its classes to compile against, made by that repository's tools\build.ps1 -ApiTo; it never ships.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
     [string]$ModName = "DoomDelver"
@@ -20,15 +23,18 @@ $original = Join-Path $GameDir 'delver.jar.original'
 if (Test-Path -LiteralPath $original) { $jar = $original }
 if (-not (Test-Path -LiteralPath $jar)) { throw "delver.jar not found in $GameDir (pass -GameDir)" }
 
+$modTools = Join-Path $PSScriptRoot 'lib\modtools.jar'
+if (-not (Test-Path -LiteralPath $modTools)) { throw "$modTools is missing: make it with the Mod Loader repository's tools\build.ps1 -ApiTo" }
+
 $files = @(Get-ChildItem $src -Recurse -Filter *.java -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { $_.FullName })
 if ($files.Count -eq 0) { throw "No .java files under $src" }
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
-& javac -Xlint:-options --release 8 -encoding UTF-8 -cp $jar -d $out @files
+& javac -Xlint:-options --release 8 -encoding UTF-8 -cp "$jar;$modTools" -d $out @files
 if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 
-$main = "# Classes a code mod loader starts when the game loads this mod, one a line (see java-src).`ndoomdelver.statusbar.Main`ndoomdelver.lives.Main`ndoomdelver.monsters.Main`ndoomdelver.items.Main`ndoomdelver.automap.Main`ndoomdelver.sounds.Main`n"
+$main = "# Classes a code mod loader starts when the game loads this mod, one a line (see java-src).`ndoomdelver.statusbar.Main`ndoomdelver.lives.Main`ndoomdelver.monsters.Main`ndoomdelver.items.Main`ndoomdelver.automap.Main`ndoomdelver.sounds.Main`ndoomdelver.tools.Main`n"
 [IO.File]::WriteAllText((Join-Path $out 'main.txt'), $main, (New-Object Text.UTF8Encoding $false))
 
 # The fingerprint, worked out by the importer's own ImporterStamp (the importer jar is committed).

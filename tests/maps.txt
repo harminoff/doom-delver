@@ -1,0 +1,92 @@
+# After import (-Keep): the maps there are, renamed, moved, updated, removed; a zip, a folder and a level of DelvEdit's;
+# work stopped in the middle; the whole of it with the keys and a controller here and there.
+size 1280 800
+menu
+click Mod Tools
+see Import Doom maps
+click My Maps
+wait 0.4
+key down
+key enter
+wait 0.4
+see Name
+shot 20-map
+field Name=!
+key enter
+see 20 It is called*
+wait 0.4
+shot 21-renamed
+click Down
+wait 0.3
+see 5 Place 2 of 3. It hangs in the gallery.
+shot 22-moved
+pad b
+wait 2
+shot 23-order
+click Update all
+wait 0.4
+shot 24-ask
+click Update all
+wait 2
+shot 25-updating
+click Stop
+wait 3
+shot 26-stopped
+click 3  Toxin Refinery
+wait 0.3
+click Update it
+wait 6
+shot 27-updated
+click Back
+click Remove several
+wait 0.3
+click 1  Nuclear Plant
+wait 0.3
+shot 28-remove
+click Remove 1 map
+wait 0.3
+shot 29-ask
+click Remove
+wait 3
+shot 30-removed
+click Back
+click Import Doom maps
+click Choose a file
+see Places
+click Places
+wait 0.3
+shot 31-places
+field Go to={WADS}
+key enter
+wait 0.4
+click dgtc.zip
+wait 3
+shot 32-zip
+click Its text file
+wait 0.4
+shot 33-text
+click Back
+click Another file
+wait 0.5
+click notes.zip
+wait 3
+shot 34-no-wad
+click Import a whole folder
+wait 0.5
+shot 35-folder
+click Choose this folder
+wait 14
+shot 36-folder-done
+click My Maps
+wait 0.5
+shot 37-all
+click Add a level made in DelvEdit
+see Places
+click Places
+field Go to={WADS}
+key enter
+wait 0.5
+click mylevel.bin
+wait 4
+shot 38-level
+quit

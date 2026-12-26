@@ -84,11 +84,18 @@ final class Sounds {
      * many were written; 0 for a WAD with no sounds, which is most community maps.
      */
     static int extract(Wad wad, File myMapsDir) throws IOException {
+        return extract(wad, myMapsDir, false);
+    }
+
+    /** The same; {@code missing}: only sounds the library has not. */
+    static int extract(Wad wad, File myMapsDir, boolean missing) throws IOException {
+        Set<String> held = missing ? library(myMapsDir) : java.util.Collections.<String>emptySet();
         File out = new File(myMapsDir, DIR);
         Set<String> written = new TreeSet<>(); // a WAD may hold a lump twice; the later one counts
         for (int i = 0; i < wad.lumps.size(); i++) {
             Wad.Lump lump = wad.lumps.get(i);
             if (!lump.name.startsWith("DS") || lump.size < 9 || !lump.name.matches("[A-Z0-9_]+")) continue;
+            if (held.contains(lump.name.toLowerCase(Locale.ROOT))) continue;
             ByteBuffer b = wad.lumpData(i);
             int format = b.getShort(0) & 0xffff, rate = b.getShort(2) & 0xffff;
             long count = b.getInt(4) & 0xffffffffL;

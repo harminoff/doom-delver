@@ -1,4 +1,2 @@
-
-# Shell launchers must keep Unix line endings, or they won't run.
-*.sh text eol=lf
-*.command text eol=lf
+# A batch file needs Windows line endings, in the packaged copy too.
+*.bat text eol=crlf
