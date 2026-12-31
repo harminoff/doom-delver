@@ -57,9 +57,13 @@ You need Windows, Delver 1.08 and a JDK of 9 or later on the path (22 or later t
 
 ## Licence
 
-There is no open-source licence on this repository yet, so ordinary copyright applies: read it, build it and play it, but ask before
-putting any of it in something you publish.
+[MIT](LICENSE): use it, change it and share it, and keep the notice.
 
-The four maps are their authors' work, used by the terms in `mod/DoomDelver/credits`: keep those files beside them.
+The licence covers what was made for this mod, not what is other people's:
 
-Delver is by Priority Interrupt; this is an unofficial fan mod, and needs your own copy of the game. No game code is in here.
+- Delver, its art and its data are Priority Interrupt's, also where they show in pictures and in the entries of
+  `mod/DoomDelver/data` that began as its own.
+- The four maps (`mod/DoomDelver/levels`) are their authors' work, used by the terms in `mod/DoomDelver/credits`: keep those files
+  beside them.
+
+This is an unofficial fan mod, and needs your own copy of the game. No game code is in here.
