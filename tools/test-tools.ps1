@@ -14,8 +14,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Name,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
-    [string]$LoaderRepo = "C:\Programming\Repos\Delver Mod Loader",
-    [string]$Wads = "C:\Programming\Repos\Doom Delver",
+    [string]$LoaderRepo,
+    [string]$Wads,
     [switch]$Keep,
     [switch]$NoLoaderItem,
     [switch]$OldLoader,
@@ -24,6 +24,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+if (-not $LoaderRepo) { $LoaderRepo = & (Join-Path $PSScriptRoot 'find-repo.ps1') 'delver-mod-loader', 'Delver Mod Loader' }
+if (-not $LoaderRepo) { $LoaderRepo = 'https://github.com/harminoff/delver-mod-loader.git' }
+if (-not $Wads) { $Wads = & (Join-Path $PSScriptRoot 'find-repo.ps1') 'doom-delver', 'Doom Delver' }   # this repository's main checkout, whose WADs are git-ignored
+if (-not $Wads) { $Wads = $root }
 $test = Join-Path $root 'test'
 $copy = Join-Path $test 'game'
 $loader = Join-Path $test 'loader'
