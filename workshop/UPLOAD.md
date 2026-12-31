@@ -32,4 +32,4 @@ Who can see the item stays as it is, unless `-Visibility public`, `friends` or `
 3. Import a map there, start a new game, and check the gallery, a bundled map, your imported map, and the way back.
 4. Put the link back when you are done.
 
-Before uploading, `tools\test-tools.ps1` tries the windows in a throwaway copy of the game (see the README, **Trying the windows**).
+Before uploading, `tools\test-tools.ps1` tries the windows in a throwaway copy of the game (see `docs\HOW-IT-WORKS.md`, **Trying the windows**).
